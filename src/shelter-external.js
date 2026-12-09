@@ -1,4 +1,4 @@
-import {modelSpecs,modelPaths,splitPath} from './asset-manifest.js?v=0.4.0';
+import {modelSpecs,modelPaths,splitPath} from './asset-manifest.js?v=0.4.3';
 export {modelSpecs};
 export function fitModel(min,max,target,limit){
  const extent=max.map((n,i)=>n-min[i]);

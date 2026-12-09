@@ -26,3 +26,10 @@ These files are stored in assets/polyhaven and served from this repository, not 
 ## Winter background layers
 - Zuujis, Snow Mountains, CC0 1.0: https://github.com/zuujis-cc0/free-game-assets-backgrounds/tree/main/snow-mountains
 - Five original PNG layers stored in `assets/backgrounds/snow-mountains/`, unchanged from upstream. Phase tint and camera parallax are applied at runtime.
+
+## Additional furniture 0.4.3 (CC0, bundled GLB)
+- coffeetable_01 · https://polyhaven.com/a/CoffeeTable_01
+- classicnightstand_01 · https://polyhaven.com/a/ClassicNightstand_01
+- shelf_01 · https://polyhaven.com/a/Shelf_01
+- woodentable_01 · https://polyhaven.com/a/WoodenTable_01
+- cassette_player · https://polyhaven.com/a/cassette_player

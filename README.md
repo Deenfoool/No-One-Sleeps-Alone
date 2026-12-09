@@ -36,3 +36,7 @@
 ### Visual update 0.4.2
 
 Five local CC0 winter parallax layers (Zuujis Snow Mountains) replace the distant procedural forest when all textures are ready. Each depth has independent camera displacement, aspect-correct cropping and phase-dependent tint. Near 3D terrain and shelter remain unchanged. The earlier landscape stays available as a loading/failure fallback.
+
+### Visual update 0.4.3
+
+Three selectable orthographic camera angles: left, front, right. The oblique views expose top and side surfaces while opening the camera-facing walls and trimming roof depth. Five more local CC0 models replace or supplement furniture; see ASSET_ROADMAP.md for the next asset categories.

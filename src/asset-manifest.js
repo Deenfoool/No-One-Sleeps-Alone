@@ -11,7 +11,12 @@ export const modelSpecs=[
  {id:'pot_enamel_01',position:[-7.12,.93,-1.70],size:[.34,.32,.34],hide:['pot','lid']},
  {id:'barrel_stove',fallback:'wood stove',size:[.92,1.03,.82],preserve:['flue','pot','lid','glow']},
  {id:'metal_toolbox',position:[3.0,-1.92,-1.58],size:[.50,.34,.35]},
- {id:'armchair_01',position:[5.55,0,-.55],size:[.91,1.06,.92]}
+ {id:'armchair_01',position:[5.55,0,-.55],size:[.91,1.06,.92]},
+ {id:'coffeetable_01',fallback:'low table',size:[1.2,.52,.65]},
+ {id:'classicnightstand_01',position:[-4.60,3.15,-1.9],size:[.49,.72,.48]},
+ {id:'shelf_01',fallback:'shelf',size:[1,1.90,.60],preserve:['tin','label']},
+ {id:'woodentable_01',fallback:'workbench',size:[2.35,.87,.95],preserve:['vise','tool']},
+ {id:'cassette_player',position:[5.16,4.02,-1.42],size:[.35,.23,.26]}
 ];
 export function texturePaths(id,kind){return ['./assets/polyhaven/textures/'+id+'/'+id+'_'+kind+'_1k.jpg']}
 export function modelPaths(id){return ['./assets/polyhaven/models/'+id+'.glb']}
