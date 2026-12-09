@@ -44,7 +44,7 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  const p=o.getVerticesData(B.VertexBuffer.PositionKind),n=o.getVerticesData(B.VertexBuffer.NormalKind),uv=o.getVerticesData(B.VertexBuffer.UVKind);
  if(p&&n&&uv){for(let i=0;i<p.length/3;i++){const j=i*3,k=i*2,px=p[j]+x,py=p[j+1]+y,pz=p[j+2]+z;if(Math.abs(n[j+1])>.5){uv[k]=px/2;uv[k+1]=pz/2}else if(Math.abs(n[j])>.5){uv[k]=pz/2;uv[k+1]=py/2}else{uv[k]=px/2;uv[k+1]=py/2}}o.setVerticesData(B.VertexBuffer.UVKind,uv)}
  o.receiveShadows=true;shadow.addShadowCaster(o);
- const kind=['outside wall cut','exposed masonry edge','garage end wall','garage passage edge','garage passage header','garage passage rear'].includes(id)?'side':['partition edge','partition lintel'].includes(id)?'partition':['roof','snow cap','rafter','garage roof','garage snow'].includes(id)?'roof':null;if(!parent&&kind)cutawayMeshes.push({mesh:o,kind,x,z,depth:d});return o}
+ const kind=['outside wall cut','exposed masonry edge','garage end wall','garage passage edge','garage passage header','garage passage rear'].includes(id)?'side':['partition edge','partition lintel'].includes(id)?'partition':['roof','snow cap','rafter','roof seam','garage roof','garage snow'].includes(id)?'roof':null;if(!parent&&kind)cutawayMeshes.push({mesh:o,kind,x,z,depth:d});return o}
  function cyl(id,x,y,z,diam,h,mat,parent=null){const o=B.MeshBuilder.CreateCylinder(id,{diameter:diam,height:h,tessellation:16},scene);if(parent)o.parent=parent;o.position=V(x,y,z);o.material=mat;o.receiveShadows=true;shadow.addShadowCaster(o);return o}
  function wall(x,y,w,h,mat,window=false){
   const z=-2.65;if(!window){box('rear wall',x,y+h/2,z,w,h,.28,mat);return}
