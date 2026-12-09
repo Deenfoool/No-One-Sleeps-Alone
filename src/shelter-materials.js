@@ -1,4 +1,5 @@
 // Original, deterministic canvas textures; no network needed for the base scene.
+import {textureIds,texturePaths,available} from './asset-manifest.js';
 export const specs={
  plaster:{color:'#8a8b7b',kind:'plaster',asset:'painted_plaster_wall',rough:.94},
  brick:{color:'#825d50',kind:'brick',asset:'wall_bricks_plaster',rough:.96},
@@ -24,13 +25,21 @@ export function createMaterials(B,scene){
   if(s.kind==='tile'){c.strokeStyle='#444b47';c.lineWidth=3;for(let i=0;i<512;i+=64){c.beginPath();c.moveTo(i,0);c.lineTo(i,512);c.moveTo(0,i);c.lineTo(512,i);c.stroke()}}
   if(['plaster','concrete','metal'].includes(s.kind)){for(let i=0;i<32;i++){const x=r()*512,y=r()*512,rr=12+r()*60;const g=c.createRadialGradient(x,y,0,x,y,rr);g.addColorStop(0,s.kind==='metal'?'rgba(94,43,22,.55)':'rgba(37,34,29,.28)');g.addColorStop(1,'rgba(30,30,30,0)');c.fillStyle=g;c.fillRect(x-rr,y-rr,rr*2,rr*2)}for(let i=0;i<14;i++){c.strokeStyle='rgba(25,27,25,.33)';c.lineWidth=.5+r();c.beginPath();let x=r()*512,y=r()*512;c.moveTo(x,y);for(let j=0;j<5;j++){x+=r()*18-9;y+=r()*24;c.lineTo(x,y)}c.stroke()}}
   if(s.kind==='cloth'){c.fillStyle='rgba(15,15,12,.12)';for(let i=0;i<512;i+=4){c.fillRect(i,0,1,512);c.fillRect(0,i,512,1)}}
+  // Fine surface grain and physically interpretable tangent-space normal map.
+  const pixels=c.getImageData(0,0,512,512),d=pixels.data;
+  for(let i=0;i<d.length;i+=4){const noise=(r()-.5)*(s.kind==='snow'?15:29);for(let j=0;j<3;j++)d[i+j]=Math.max(0,Math.min(255,d[i+j]+noise))}
+  c.putImageData(pixels,0,0);
+  const relief=new B.DynamicTexture('relief-'+id,{width:512,height:512},scene,true),rc=relief.getContext(),normal=rc.createImageData(512,512),nd=normal.data;
+  const height=(x,y)=>{const a=((y+512)%512*512+(x+512)%512)*4;return (d[a]*.3+d[a+1]*.59+d[a+2]*.11)/255};
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){const i=(y*512+x)*4,dx=(height(x-1,y)-height(x+1,y))*2,dy=(height(x,y-1)-height(x,y+1))*2,len=Math.hypot(dx,dy,1);nd[i]=128+127*dx/len;nd[i+1]=128+127*dy/len;nd[i+2]=128+127/len;nd[i+3]=255}
+  rc.putImageData(normal,0,0);relief.update(false);relief.gammaSpace=false;relief.level=s.kind==='cloth'?.2:.48;relief.wrapU=relief.wrapV=B.Texture.WRAP_ADDRESSMODE;
   tex.update();tex.wrapU=tex.wrapV=B.Texture.WRAP_ADDRESSMODE;
-  const m=new B.PBRMaterial(id,scene);m.albedoTexture=tex;m.roughness=s.rough;m.metallic=s.metal||0;m.environmentIntensity=.45;m.maxSimultaneousLights=8;result[id]=m;
-  if(s.asset){pending.push({id,s,local:tex,material:m})}
+  const m=new B.PBRMaterial(id,scene);m.albedoTexture=tex;m.bumpTexture=relief;m.roughness=s.rough;m.metallic=s.metal||0;m.environmentIntensity=.45;m.maxSimultaneousLights=8;result[id]=m;
+  if(textureIds[id])pending.push({id,local:tex,relief,material:m})
  }
  const flat=(id,hex,metallic=0,roughness=.85)=>{const m=new B.PBRMaterial(id,scene);m.albedoColor=B.Color3.FromHexString(hex);m.metallic=metallic;m.roughness=roughness;m.maxSimultaneousLights=8;return m};
- // Use CDN maps only after successful download. The generated originals remain available if CORS/network fails.
- const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/';
- function upgrade(){for(const {s,local,material} of pending){const root=base+s.asset+'/'+s.asset+'_';let color; color=new B.Texture(root+'diff_1k.jpg',scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>{color.wrapU=color.wrapV=B.Texture.WRAP_ADDRESSMODE;material.albedoTexture=color;local.dispose();let normal;normal=new B.Texture(root+'nor_gl_1k.jpg',scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>{normal.level=.65;material.bumpTexture=normal},()=>normal?.dispose());let arm;arm=new B.Texture(root+'arm_1k.jpg',scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>{material.metallicTexture=arm;material.useAmbientOcclusionFromMetallicTextureRed=true;material.useRoughnessFromMetallicTextureGreen=true;material.useRoughnessFromMetallicTextureAlpha=false;material.useMetallnessFromMetallicTextureBlue=true;material.roughness=1;material.metallic=1},()=>arm?.dispose());},()=>color?.dispose());}}
+ // Local and remote replacements are independent; failed requests never remove the fallback.
+ async function load(urls,linear=false){for(const url of urls){if(url.startsWith('./')&&!await available(url))continue;const t=await new Promise(resolve=>{let tex;tex=new B.Texture(url,scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>resolve(tex),()=>{tex?.dispose();resolve(null)});tex.gammaSpace=!linear});if(t){t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;return t}}return null}
+ async function upgrade(){for(const {id,local,relief,material} of pending){const asset=textureIds[id];const color=await load(texturePaths(asset,'diff'));if(!color)continue;material.albedoTexture=color;local.dispose();const normal=await load(texturePaths(asset,'nor_gl'),true);if(normal){normal.level=.65;material.bumpTexture=normal;relief.dispose()}const arm=await load(texturePaths(asset,'arm'),true);if(arm){material.metallicTexture=arm;material.useAmbientOcclusionFromMetallicTextureRed=true;material.useRoughnessFromMetallicTextureGreen=true;material.useRoughnessFromMetallicTextureAlpha=false;material.useMetallnessFromMetallicTextureBlue=true;material.roughness=1;material.metallic=1}}}
  return {m:result,flat,upgrade};
 }

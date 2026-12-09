@@ -1,4 +1,4 @@
-# No One Sleeps Alone · PRE-ALPHA 0.2.0
+# No One Sleeps Alone · PRE-ALPHA 0.3.0
 Зимняя браузерная стратегия выживания, Babylon.js, GitHub Pages.
 
 ## Запуск
@@ -13,3 +13,9 @@
 
 ## Ограничения
 Чердак и гараж пока визуальные зоны. Переходы персонажей мгновенные, анимаций нет. Фургон условный, не точная модель Соболя. Внешние URL и браузерный WebGL требуют реальной проверки. Игровая логика и баланс остаются прототипом.
+
+## Visual overhaul 0.3.0
+- Corrected gable, garage passage, foundation, roof details and room-specific dressing; local albedo and normal maps, optional CC0 replacements.
+- Three lighting phases, lamp diffusers, snowfall and chimney smoke, optional ACES/FXAA/bloom, graphics quality switch.
+- Articulated custom survivor silhouettes with idle/task animation and compact stat bars. No simulation or save schema changes.
+- `python tools/fetch-assets.py` optionally downloads verified Poly Haven files into the local static asset tree. No downloaded binaries are included in this commit. Browser CDN assets can fail; procedural fallbacks remain active. Browser rendering and frame rate still need real-device validation.

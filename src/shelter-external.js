@@ -1,18 +1,13 @@
-// Optional real, textured CC0 furniture from Poly Haven. Each import is isolated.
-export const modelSpecs=[
- {id:'wooden_table_02',fallback:'dining table',size:[1.95,.85,.92]},
- {id:'wooden_crate_01',fallback:'wooden crate',size:[.72,.5,.5]},
- {id:'wooden_chair_01',fallback:'chair',size:[.52,1.05,.55]},
- {id:'ArmChair_01',position:[5.5,0,-.55],size:[.95,1.12,.95]}
-];
+import {modelSpecs,modelPaths,splitPath,available} from './asset-manifest.js';
+export {modelSpecs};
 export async function upgradeFurniture(B,scene,shadow,onResult=()=>{}){
- const base='https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/';
+
  // Sequential loads keep the initial render responsive and limit simultaneous downloads.
  for(const spec of modelSpecs){
   let container,wrapper;
   try{
-   const folder=base+spec.id+'/';
-   container=await B.SceneLoader.LoadAssetContainerAsync(folder,spec.id+'_1k.gltf',scene);
+   for(const url of modelPaths(spec.id)){if(url.startsWith('./')&&!await available(url))continue;try{const [folder,name]=splitPath(url);container=await B.SceneLoader.LoadAssetContainerAsync(folder,name,scene);break}catch(e){console.warn('Asset source unavailable',url)}}
+   if(!container)throw Error('All sources unavailable');
    const meshes=container.meshes.filter(m=>m.getTotalVertices()>0);
    if(!meshes.length)throw Error('Empty model');
    const old=spec.fallback?scene.transformNodes.find(n=>n.name===spec.fallback&&n.isEnabled()):null;
