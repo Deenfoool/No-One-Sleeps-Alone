@@ -26,3 +26,9 @@
 - Live model/material counters and FPS, zoom/pan and camera reset. 
 - No simulation or localStorage schema changes. The Babylon.js runtime still needs the CDN; actual browser rendering must be validated separately.
 - npm test includes binary structure and asset manifest checks.
+
+### Visual update 0.4.1
+
+- Batched winter forest, tapered branches, snow-covered spruces, driveway tracks and frozen foundation strata.
+- Distance fog, phase-dependent light colors, warm emissive lamps and contact occlusion.
+- Snowfall masked over the shelter, world-space chimney smoke, high-DPI weather overlay and quality-dependent shadow filtering.

@@ -1,5 +1,5 @@
 // Original, deterministic canvas textures; no network needed for the base scene.
-import {textureIds,texturePaths} from './asset-manifest.js?v=0.4.0';
+import {textureIds,texturePaths} from './asset-manifest.js?v=0.4.1';
 export const specs={
  plaster:{color:'#8a8b7b',kind:'plaster',asset:'painted_plaster_wall',rough:.94},
  brick:{color:'#825d50',kind:'brick',asset:'wall_bricks_plaster',rough:.96},
@@ -39,7 +39,7 @@ export function createMaterials(B,scene){
  }
  const flat=(id,hex,metallic=0,roughness=.85)=>{const m=new B.PBRMaterial(id,scene);m.albedoColor=B.Color3.FromHexString(hex);m.metallic=metallic;m.roughness=roughness;m.maxSimultaneousLights=8;return m};
  // Local and remote replacements are independent; failed requests never remove the fallback.
- async function load(urls,linear=false){for(const url of urls){const t=await new Promise(resolve=>{let tex;tex=new B.Texture(url,scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>resolve(tex),()=>{tex?.dispose();resolve(null)});tex.gammaSpace=!linear});if(t){t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;return t}}return null}
+ async function load(urls,linear=false){for(const url of urls){const t=await new Promise(resolve=>{let tex;tex=new B.Texture(url,scene,false,true,B.Texture.TRILINEAR_SAMPLINGMODE,()=>resolve(tex),()=>{tex?.dispose();resolve(null)});tex.gammaSpace=!linear});if(t){t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;t.anisotropicFilteringLevel=8;return t}}return null}
  async function upgrade(onResult=()=>{}){for(const {id,local,relief,material} of pending){const asset=textureIds[id];const [color,normal,arm]=await Promise.all([load(texturePaths(asset,'diff')),load(texturePaths(asset,'nor_gl'),true),load(texturePaths(asset,'arm'),true)]);if(color){material.albedoTexture=color;local.dispose()}if(normal){normal.level=id==='snow'?.32:.60;material.bumpTexture=normal;relief.dispose()}if(arm){material.metallicTexture=arm;material.useAmbientOcclusionFromMetallicTextureRed=true;material.useRoughnessFromMetallicTextureGreen=true;material.useRoughnessFromMetallicTextureAlpha=false;material.useMetallnessFromMetallicTextureBlue=true;material.roughness=1;material.metallic=1}onResult(id,!!color,[color,normal,arm].filter(Boolean).length)}}
  return {m:result,flat,upgrade};
 }

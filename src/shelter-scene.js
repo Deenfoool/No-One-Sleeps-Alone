@@ -1,12 +1,14 @@
-import {rooms,levels,cameraBounds,roomById,actorPosition} from './shelter-layout.js?v=0.4.0';
-import {createMaterials,random} from './shelter-materials.js?v=0.4.0';
-import {furnish} from './shelter-props.js?v=0.4.0';
-import {upgradeFurniture} from './shelter-external.js?v=0.4.0';
-import {dressShelter} from './shelter-details.js?v=0.4.0';
-import {createAtmosphere,phaseLight} from './shelter-atmosphere.js?v=0.4.0';
-import {makeSurvivor} from './shelter-actors.js?v=0.4.0';
-import {cameraFrame,clampPan} from './shelter-camera.js?v=0.4.0';
-import {modelSpecs,textureIds} from './asset-manifest.js?v=0.4.0';
+import {rooms,levels,cameraBounds,roomById,actorPosition} from './shelter-layout.js?v=0.4.1';
+import {createMaterials,random} from './shelter-materials.js?v=0.4.1';
+import {furnish} from './shelter-props.js?v=0.4.1';
+import {upgradeFurniture} from './shelter-external.js?v=0.4.1';
+import {dressShelter} from './shelter-details.js?v=0.4.1';
+import {createAtmosphere,phaseLight} from './shelter-atmosphere.js?v=0.4.1';
+import {buildLandscape} from './shelter-landscape.js?v=0.4.1';
+import {addContactOcclusion} from './shelter-contact.js?v=0.4.1';
+import {makeSurvivor} from './shelter-actors.js?v=0.4.1';
+import {cameraFrame,clampPan} from './shelter-camera.js?v=0.4.1';
+import {modelSpecs,textureIds} from './asset-manifest.js?v=0.4.1';
 export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,roomFor}){
  if(!B)throw Error('Babylon.js не загрузился');
  const engine=new B.Engine(canvas,true,{stencil:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;
@@ -29,7 +31,8 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  const sun=new B.DirectionalLight('winter light',V(-.4,-1,-.7),scene);sun.position=V(8,15,12);sun.diffuse=C('#d9e0e6');
  const shadow=new B.ShadowGenerator(2048,sun);shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;shadow.bias=.001;shadow.normalBias=.025;sun.autoCalcShadowZBounds=true;sun.shadowMinZ=1;sun.shadowMaxZ=55;
  const {m,flat,upgrade}=createMaterials(B,scene),cut=flat('cut masonry','#333b3d'),trim=flat('old paint','#696b59'),dark=flat('night background','#252d34'),windowDark=flat('window outdoors','#42515b');
- const lamps=[];
+ const lamps=[],bulbs=[];
+ scene.fogMode=B.Scene.FOGMODE_LINEAR;scene.fogStart=36;scene.fogEnd=73;
  function box(id,x,y,z,w,h,d,mat,parent=null){const o=B.MeshBuilder.CreateBox(id,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position=V(x,y,z);o.material=mat;
  // UVs in metres: wall and floor patterns remain the same size across different mesh dimensions.
  const p=o.getVerticesData(B.VertexBuffer.PositionKind),n=o.getVerticesData(B.VertexBuffer.NormalKind),uv=o.getVerticesData(B.VertexBuffer.UVKind);
@@ -74,12 +77,13 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  ground.dispose();for(const [x,w,z,d] of [[-19,20,-7,22],[22,19,-7,22],[1.8,25,-13,20]])box('snow terrain',x,-.18,z,w,.16,d,m.snow);
  box('earth under house',1.9,-3.18,-.2,22,.54,6.2,m.concrete);
  const rand=random(55);
- for(let i=0;i<24;i++){const x=-34+i*2.8,z=-12-rand()*12,h=3+rand()*5;const t=cyl('bare trunk',x,h/2-.12,z,.13+rand()*.16,h,m.wood);t.isPickable=false;for(let k=0;k<4;k++){const a=box('bare branch',x+(k%2?-.4:.4),h*.55+k*.43,z,.85,.065,.07,m.wood);a.rotation.z=(k%2?-1:1)*.7;a.isPickable=false}}
+ buildLandscape(B,scene,{m,flat});
  for(let i=0;i<11;i++){const x=-22+i*1.25;if(x>-9&&x<14)continue;box('fence post',x,.48,-4.1,.13,1.25,.13,m.wood);box('fence slat',x,.52,-4.1,1.23,.12,.08,m.wood)}
  const objects=furnish(B,scene,{box,cyl,m,flat});
  dressShelter(B,scene,{box,cyl,m,flat,shadow,rooms});
+ addContactOcclusion(B,scene,rooms);
  const atmosphere=createAtmosphere(B,scene,engine,camera,canvas);
- for(const r of rooms.filter(r=>r.id!=='attic'&&r.id!=='garage')){const light=new B.PointLight('lamp '+r.id,V(r.x,r.y+2.25,-.65),scene);light.diffuse=C('#efb97a');light.range=5.1;light.intensity=.35;lamps.push(light);cyl('lamp stem',r.x,r.y+r.h-.18,-.65,.035,.3,m.metal);cyl('lamp shade',r.x,r.y+r.h-.37,-.65,.35,.13,trim);const bulb=flat('bulb '+r.id,'#d7c09d',0,.35);bulb.emissiveColor=C('#8c6841');cyl('lamp diffuser',r.x,r.y+r.h-.455,-.65,.23,.055,bulb)}
+ for(const r of rooms.filter(r=>r.id!=='attic'&&r.id!=='garage')){const light=new B.PointLight('lamp '+r.id,V(r.x,r.y+2.25,-.65),scene);light.diffuse=C('#efb97a');light.range=5.1;light.intensity=.35;lamps.push(light);cyl('lamp stem',r.x,r.y+r.h-.18,-.65,.035,.3,m.metal);cyl('lamp shade',r.x,r.y+r.h-.37,-.65,.35,.13,trim);const bulb=flat('bulb '+r.id,'#d7c09d',0,.35);bulb.emissiveColor=C('#8c6841');bulbs.push(bulb);cyl('lamp diffuser',r.x,r.y+r.h-.455,-.65,.23,.055,bulb)}
  // Transparent picking planes sit in front of geometry and never cast shadows.
  const pickMaterial=new B.StandardMaterial('room hit area',scene);pickMaterial.alpha=0;pickMaterial.backFaceCulling=false;
  let outline=null;
@@ -88,8 +92,9 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  for(const r of rooms){const b=document.createElement('button');b.textContent=r.name;b.dataset.room=r.id;b.onclick=()=>choose(r);roomButtons.append(b);const hit=B.MeshBuilder.CreatePlane('hit '+r.id,{width:r.w,height:r.h},scene);hit.position=V(r.x,r.y+r.h/2,2.91);hit.material=pickMaterial;hit.metadata={room:r.id}}
  scene.onPointerObservable.add(pi=>{if(pi.type!==B.PointerEventTypes.POINTERPICK||pi.event?.button!==0)return;const mesh=pi.pickInfo?.pickedMesh;if(mesh?.metadata?.room)choose(roomById(mesh.metadata.room));else{const p=pi.pickInfo?.pickedPoint;if(p){const r=rooms.find(r=>Math.abs(p.x-r.x)<r.w/2&&p.y>=r.y&&p.y<=r.y+r.h);if(r)choose(r)}}});
  const actors=getState().people.map((p,i)=>makeSurvivor(B,scene,shadow,flat,m,i,p.name));
- const quality=document.getElementById('graphics-quality');if(quality){let pref='normal';try{pref=localStorage.getItem('nosa-graphics')||pref}catch{}quality.value=['low','normal','high'].includes(pref)?pref:'normal';atmosphere.setQuality(quality.value);quality.onchange=()=>{atmosphere.setQuality(quality.value);try{localStorage.setItem('nosa-graphics',quality.value)}catch{}}}
- function update(){const s=getState(),night=s.phase===2,L=phaseLight(s.phase);sky.intensity=L.sky;sun.intensity=L.sun;scene.clearColor=new B.Color4(...L.color);for(const l of lamps)l.intensity=L.room;atmosphere.update(s.phase);const count={};s.people.forEach((p,i)=>{const r=roomById(roomFor[p.task]||'living'),k=count[r.id]||0;count[r.id]=k+1;actors[i].root.position=V(...actorPosition(r,k));actors[i].root.setEnabled(p.health>0)});if(selected)status.textContent=selected.name;else status.textContent='Убежище · 8 зон · '+(night?'ночь':'день')}
+ function applyQuality(q){atmosphere.setQuality(q);shadow.filteringQuality=q==='high'?B.ShadowGenerator.QUALITY_HIGH:q==='low'?B.ShadowGenerator.QUALITY_LOW:B.ShadowGenerator.QUALITY_MEDIUM;resize()}
+ const quality=document.getElementById('graphics-quality');if(quality){let pref='normal';try{pref=localStorage.getItem('nosa-graphics')||pref}catch{}quality.value=['low','normal','high'].includes(pref)?pref:'normal';applyQuality(quality.value);quality.onchange=()=>{applyQuality(quality.value);try{localStorage.setItem('nosa-graphics',quality.value)}catch{}}}
+ function update(){const s=getState(),night=s.phase===2,L=phaseLight(s.phase);sky.intensity=L.sky;sun.intensity=L.sun;scene.clearColor=new B.Color4(...L.color);scene.fogColor=new B.Color3(...L.color.slice(0,3));sun.diffuse=C(night?'#8eaad1':s.phase===1?'#e1c4a4':'#d9e0e6');sky.diffuse=C(night?'#91a7cd':'#d6dbe0');for(const l of lamps)l.intensity=L.room;for(const bulb of bulbs)bulb.emissiveColor=C('#eeb77b').scale(night?1.2:.32);atmosphere.update(s.phase);const count={};s.people.forEach((p,i)=>{const r=roomById(roomFor[p.task]||'living'),k=count[r.id]||0;count[r.id]=k+1;actors[i].root.position=V(...actorPosition(r,k));actors[i].root.setEnabled(p.health>0)});if(selected)status.textContent=selected.name;else status.textContent='Убежище · 8 зон · '+(night?'ночь':'день')}
  let time=0,lastStats=0;update();engine.runRenderLoop(()=>{const dt=Math.min(.05,engine.getDeltaTime()/1000);time+=dt;const s=getState();actors.forEach((a,i)=>{if(s.people[i]?.health>0)a.animate(time,s.people[i].task)});scene.render();atmosphere.frame(dt);if(time-lastStats>.5){lastStats=time;showStats()}});upgrade((id,ok,count)=>{if(ok)assets.materials++;else assets.errors++;assets.maps+=count;showStats()}).catch(console.warn);upgradeFurniture(B,scene,shadow,(id,ok,count)=>{if(ok){assets.models++;assets.instances+=count}else assets.errors++;showStats()}).catch(console.warn);
  return {update,scene,objects};
 }
