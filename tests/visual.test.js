@@ -17,3 +17,8 @@ assert.equal(clampPan(999,-999)[0],11);assert.equal(clampPan(999,-999)[1],-3);
 assert.ok(phaseLight(2).sky < phaseLight(1).sky);
 assert.ok(phaseLight(2).room > phaseLight(1).room);
 assert.ok(phaseLight(0).color[0] > phaseLight(2).color[0]);
+
+import {backgroundUV,backgroundPaths,parallaxDepth} from '../src/shelter-background.js';
+assert.equal(backgroundPaths.length,5);assert.equal(parallaxDepth.length,5);
+for(const a of [.45,1,1.77,3.8])for(const x of [-11,2.1,11])for(const y of [-3,2.75,9])for(const z of [.32,1,1.55])for(const d of parallaxDepth){const v=backgroundUV(a,16/9,x,y,z,d);assert.ok(v.uOffset>=0&&v.vOffset>=0);assert.ok(v.uOffset+v.uScale<=1.000001&&v.vOffset+v.vScale<=1.000001);assert.ok(Math.abs(v.uScale/v.vScale-a/(16/9))<1e-8)}
+assert.ok(backgroundUV(16/9,16/9,5,2.75,1,1).uOffset>backgroundUV(16/9,16/9,5,2.75,1,.04).uOffset);

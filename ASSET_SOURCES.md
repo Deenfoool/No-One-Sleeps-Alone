@@ -22,3 +22,7 @@ Original model names are preserved except lowercase ArmChair_01 -> armchair_01 i
 - rusty_metal_sheet · https://polyhaven.com/a/rusty_metal_sheet · diffuse, OpenGL normal, packed AO/roughness/metallic
 - snow_02 · https://polyhaven.com/a/snow_02 · diffuse, OpenGL normal, packed AO/roughness/metallic
 These files are stored in assets/polyhaven and served from this repository, not a third-party CDN. The Babylon.js runtime is still loaded from its official CDN. All remaining procedural models and materials were authored for this project. 
+
+## Winter background layers
+- Zuujis, Snow Mountains, CC0 1.0: https://github.com/zuujis-cc0/free-game-assets-backgrounds/tree/main/snow-mountains
+- Five original PNG layers stored in `assets/backgrounds/snow-mountains/`, unchanged from upstream. Phase tint and camera parallax are applied at runtime.

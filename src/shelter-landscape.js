@@ -1,8 +1,8 @@
-import {random} from './shelter-materials.js?v=0.4.1';
+import {random} from './shelter-materials.js?v=0.4.2';
 
 // Decorative geometry is batched and never participates in room picking.
 export function buildLandscape(B,scene,{m,flat}){
- const r=random(1829),V=(x,y,z)=>new B.Vector3(x,y,z),groups=new Map();
+ const r=random(1829),V=(x,y,z)=>new B.Vector3(x,y,z),groups=new Map(),fallback=[];
  const bark=flat('weathered bark','#494743'),twigs=flat('distant branches','#555b5d'),needles=flat('winter spruce','#344543'),snowShade=flat('packed snow','#919ea6'),track=flat('icy tire rut','#717f87'),stone=flat('frozen soil','#57534c');
  function add(mesh,mat,x,y,z){mesh.position.set(x,y,z);mesh.material=mat;mesh.isPickable=false;mesh.receiveShadows=true;if(!groups.has(mat))groups.set(mat,[]);groups.get(mat).push(mesh);return mesh}
  const box=(n,x,y,z,w,h,d,mat)=>add(B.MeshBuilder.CreateBox(n,{width:w,height:h,depth:d},scene),mat,x,y,z);
@@ -13,7 +13,7 @@ export function buildLandscape(B,scene,{m,flat}){
   if(axis.lengthSquared()>1e-8)mesh.rotationQuaternion=B.Quaternion.RotationAxis(axis.normalize(),Math.acos(dot));else if(dot<0)mesh.rotation.x=Math.PI;
  }
  // Terrain behind the cutaway; no surface in front of the basement.
- const distant=B.MeshBuilder.CreateGround('distant snowfield',{width:100,height:40},scene);distant.position.set(1,-.21,-39);distant.material=m.snow;distant.isPickable=false;distant.receiveShadows=true;
+ const distant=B.MeshBuilder.CreateGround('distant snowfield',{width:100,height:40},scene);distant.position.set(1,-.21,-39);distant.material=m.snow;distant.isPickable=false;distant.receiveShadows=true;fallback.push(distant);
  for(let row=0;row<2;row++)for(let i=0;i<17;i++){
   const x=-38+i*4.6+(r()-.5)*2.8,z=-14-row*13-r()*5,h=3.6+r()*4.6;
   if((i+row)%3===0){
@@ -41,5 +41,6 @@ export function buildLandscape(B,scene,{m,flat}){
  // Exposed frozen soil strata on the visible cut edge below the basement.
  for(let i=0;i<25;i++){const x=-8.45+i*.79;const o=box('soil stratum',x,-3.19+(r()-.5)*.11,2.93,.84,.12+r()*.09,.08,stone);o.rotation.z=(r()-.5)*.08}
  // Merge by material to avoid hundreds of separate draw calls for the forest.
- for(const [mat,meshes] of groups){const merged=B.Mesh.MergeMeshes(meshes,true,true);if(merged){merged.name='landscape '+mat.name;merged.material=mat;merged.isPickable=false;merged.receiveShadows=true}}
+ for(const [mat,meshes] of groups){const merged=B.Mesh.MergeMeshes(meshes,true,true);if(merged){merged.name='landscape '+mat.name;merged.material=mat;merged.isPickable=false;merged.receiveShadows=true;if([bark,twigs,needles,snowShade].includes(mat))fallback.push(merged)}}
+ return {hideDistant(){for(const mesh of fallback)mesh.setEnabled(false)}};
 }

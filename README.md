@@ -32,3 +32,7 @@
 - Batched winter forest, tapered branches, snow-covered spruces, driveway tracks and frozen foundation strata.
 - Distance fog, phase-dependent light colors, warm emissive lamps and contact occlusion.
 - Snowfall masked over the shelter, world-space chimney smoke, high-DPI weather overlay and quality-dependent shadow filtering.
+
+### Visual update 0.4.2
+
+Five local CC0 winter parallax layers (Zuujis Snow Mountains) replace the distant procedural forest when all textures are ready. Each depth has independent camera displacement, aspect-correct cropping and phase-dependent tint. Near 3D terrain and shelter remain unchanged. The earlier landscape stays available as a loading/failure fallback.
