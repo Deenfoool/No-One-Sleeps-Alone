@@ -1,9 +1,14 @@
-# Ресурсы (пока не загружены)
-- https://polyhaven.com/models — реалистичные предметы CC0; https://polyhaven.com/license
-- https://hydethebooty98.itch.io/home-and-interior-props — 182 предмета, проверить лицензию пакета.
-- https://ambientcg.com/ — PBR текстуры CC0.
-- https://mint.gg/free-3d-models/collection/post-apocalyptic/realistic — проверить происхождение и лицензию каждой модели.
-- https://quaternius.com/packs/universalbasecharacters.html — CC0, стилизованные временные модели.
-- https://quaternius.com/packs/universalanimationlibrary.html — CC0 анимации.
-- https://www.mixamo.com/ — не публиковать исходные ресурсы отдельно без разрешения.
-Приоритет: кровати, печь, верстак, генератор, радио, фильтр воды, ящики, зимние персонажи, фургон, заброшенные здания.
+# Источники материалов и моделей
+Локальные текстуры и составные меши создаются кодом проекта.
+Дополнительные карты: Poly Haven (CC0), https://polyhaven.com/license
+- https://polyhaven.com/a/old_wood_floor
+- https://polyhaven.com/a/painted_plaster_wall
+- https://polyhaven.com/a/wall_bricks_plaster
+- https://polyhaven.com/a/concrete_floor_01
+- https://polyhaven.com/a/rusty_metal_02
+- https://polyhaven.com/a/snow_floor
+
+Прямые CDN URL построены по формату ссылок Poly Haven. При недоступности используются оригинальные материалы проекта.
+Внешние модели не включены в этот коммит; кандидаты для следующего импорта:
+- https://polyhaven.com/a/wooden_table_02
+- https://polyhaven.com/a/wooden_crate_01
