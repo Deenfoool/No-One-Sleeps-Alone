@@ -1,4 +1,4 @@
-# No One Sleeps Alone · PRE-ALPHA 0.3.0
+# No One Sleeps Alone · PRE-ALPHA 0.4.0
 Зимняя браузерная стратегия выживания, Babylon.js, GitHub Pages.
 
 ## Запуск
@@ -19,3 +19,10 @@
 - Three lighting phases, lamp diffusers, snowfall and chimney smoke, optional ACES/FXAA/bloom, graphics quality switch.
 - Articulated custom survivor silhouettes with idle/task animation and compact stat bars. No simulation or save schema changes.
 - `python tools/fetch-assets.py` optionally downloads verified Poly Haven files into the local static asset tree. No downloaded binaries are included in this commit. Browser CDN assets can fail; procedural fallbacks remain active. Browser rendering and frame rate still need real-device validation.
+
+## Asset pass 0.4.0
+- 10 real textured, self-contained GLB prop files and seven 1K PBR material sets (21 JPEG maps) stored in the repository. No Poly Haven network calls for these bundled assets at runtime.
+- Local prop importer fits meshes to authored placements, shares geometry/materials for repeated chairs, and preserves procedural fallbacks if import fails. 
+- Live model/material counters and FPS, zoom/pan and camera reset. 
+- No simulation or localStorage schema changes. The Babylon.js runtime still needs the CDN; actual browser rendering must be validated separately.
+- npm test includes binary structure and asset manifest checks.

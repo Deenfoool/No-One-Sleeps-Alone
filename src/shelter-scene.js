@@ -1,19 +1,30 @@
-import {rooms,levels,cameraBounds,roomById,actorPosition} from './shelter-layout.js';
-import {createMaterials,random} from './shelter-materials.js';
-import {furnish} from './shelter-props.js';
-import {upgradeFurniture} from './shelter-external.js';
-import {dressShelter} from './shelter-details.js';
-import {createAtmosphere,phaseLight} from './shelter-atmosphere.js';
-import {makeSurvivor} from './shelter-actors.js';
+import {rooms,levels,cameraBounds,roomById,actorPosition} from './shelter-layout.js?v=0.4.0';
+import {createMaterials,random} from './shelter-materials.js?v=0.4.0';
+import {furnish} from './shelter-props.js?v=0.4.0';
+import {upgradeFurniture} from './shelter-external.js?v=0.4.0';
+import {dressShelter} from './shelter-details.js?v=0.4.0';
+import {createAtmosphere,phaseLight} from './shelter-atmosphere.js?v=0.4.0';
+import {makeSurvivor} from './shelter-actors.js?v=0.4.0';
+import {cameraFrame,clampPan} from './shelter-camera.js?v=0.4.0';
+import {modelSpecs,textureIds} from './asset-manifest.js?v=0.4.0';
 export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,roomFor}){
  if(!B)throw Error('Babylon.js не загрузился');
  const engine=new B.Engine(canvas,true,{stencil:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;
  const V=(x,y,z)=>new B.Vector3(x,y,z),C=(hex)=>B.Color3.FromHexString(hex);
- const camera=new B.FreeCamera('cutaway',V(1.7,4.65,30),scene);camera.mode=B.Camera.ORTHOGRAPHIC_CAMERA;camera.setTarget(V(1.7,2.75,0));scene.activeCamera=camera;
- let zoom=1,selected=null;
- function resize(){engine.resize();const a=engine.getRenderWidth()/Math.max(1,engine.getRenderHeight()),w=Math.max((cameraBounds.right-cameraBounds.left)/2,(cameraBounds.top-cameraBounds.bottom)/2*a)*zoom;camera.orthoLeft=-w;camera.orthoRight=w;camera.orthoTop=w/a;camera.orthoBottom=-w/a}
+ const camera=new B.FreeCamera('cutaway',V(2.1,5.25,30),scene);camera.mode=B.Camera.ORTHOGRAPHIC_CAMERA;camera.setTarget(V(2.1,2.75,0));scene.activeCamera=camera;
+ let zoom=1,selected=null,pan=[2.1,2.75],drag=null;
+ function resize(){engine.resize();const bounds=cameraFrame(engine.getRenderWidth(),engine.getRenderHeight(),zoom);camera.orthoLeft=bounds.left;camera.orthoRight=bounds.right;camera.orthoTop=bounds.top;camera.orthoBottom=bounds.bottom}
+ function setPan(x,y){pan=clampPan(x,y);camera.position.set(pan[0],pan[1]+2.5,30);camera.setTarget(V(pan[0],pan[1],0))}
+ function resetCamera(){zoom=1;setPan(2.1,2.75);resize()}
  window.addEventListener('resize',resize);resize();
- canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(1.45,Math.max(.55,zoom*(e.deltaY>0?1.09:.92)));resize()},{passive:false});
+ canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(1.55,Math.max(.32,zoom*(e.deltaY>0?1.10:.91)));resize()},{passive:false});
+ canvas.addEventListener('contextmenu',e=>e.preventDefault());
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==1&&e.button!==2)return;e.preventDefault();drag={x:e.clientX,y:e.clientY,pan:[...pan]};canvas.setPointerCapture?.(e.pointerId);canvas.classList.add('panning')});
+ canvas.addEventListener('pointermove',e=>{if(!drag)return;const w=(camera.orthoRight-camera.orthoLeft)/Math.max(1,canvas.clientWidth),h=(camera.orthoTop-camera.orthoBottom)/Math.max(1,canvas.clientHeight);setPan(drag.pan[0]-(e.clientX-drag.x)*w,drag.pan[1]+(e.clientY-drag.y)*h)});
+ const endDrag=()=>{drag=null;canvas.classList.remove('panning')};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('lostpointercapture',endDrag);
+ document.getElementById('camera-reset')?.addEventListener('click',resetCamera);
+ const assets={models:0,materials:0,instances:0,maps:0,errors:0};const stats=document.getElementById('render-stats');
+ function showStats(){if(stats)stats.textContent='Модели '+assets.models+'/'+modelSpecs.length+' · материалы '+assets.materials+'/'+Object.keys(textureIds).length+' · '+Math.round(engine.getFps())+' FPS'+(assets.errors?' · резерв '+assets.errors:'')}
  const sky=new B.HemisphericLight('overcast',V(0,1,0),scene);sky.groundColor=C('#414448');sky.diffuse=C('#d6dbe0');
  const sun=new B.DirectionalLight('winter light',V(-.4,-1,-.7),scene);sun.position=V(8,15,12);sun.diffuse=C('#d9e0e6');
  const shadow=new B.ShadowGenerator(2048,sun);shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;shadow.bias=.001;shadow.normalBias=.025;sun.autoCalcShadowZBounds=true;sun.shadowMinZ=1;sun.shadowMaxZ=55;
@@ -75,10 +86,10 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  function choose(r){selected=r;outline?.dispose();const z=2.94,l=r.x-r.w/2,h=r.x+r.w/2;outline=B.MeshBuilder.CreateLines('room outline',{points:[V(l,r.y+.03,z),V(h,r.y+.03,z),V(h,r.y+r.h-.03,z),V(l,r.y+r.h-.03,z),V(l,r.y+.03,z)]},scene);outline.color=C('#e3bb79');outline.isPickable=false;status.textContent=r.name+(r.id==='garage'||r.id==='attic'?' · пока визуальная зона':'');for(const b of roomButtons.children)b.classList.toggle('active',b.dataset.room===r.id)}
  roomButtons.replaceChildren();
  for(const r of rooms){const b=document.createElement('button');b.textContent=r.name;b.dataset.room=r.id;b.onclick=()=>choose(r);roomButtons.append(b);const hit=B.MeshBuilder.CreatePlane('hit '+r.id,{width:r.w,height:r.h},scene);hit.position=V(r.x,r.y+r.h/2,2.91);hit.material=pickMaterial;hit.metadata={room:r.id}}
- scene.onPointerObservable.add(pi=>{if(pi.type!==B.PointerEventTypes.POINTERPICK)return;const mesh=pi.pickInfo?.pickedMesh;if(mesh?.metadata?.room)choose(roomById(mesh.metadata.room));else{const p=pi.pickInfo?.pickedPoint;if(p){const r=rooms.find(r=>Math.abs(p.x-r.x)<r.w/2&&p.y>=r.y&&p.y<=r.y+r.h);if(r)choose(r)}}});
+ scene.onPointerObservable.add(pi=>{if(pi.type!==B.PointerEventTypes.POINTERPICK||pi.event?.button!==0)return;const mesh=pi.pickInfo?.pickedMesh;if(mesh?.metadata?.room)choose(roomById(mesh.metadata.room));else{const p=pi.pickInfo?.pickedPoint;if(p){const r=rooms.find(r=>Math.abs(p.x-r.x)<r.w/2&&p.y>=r.y&&p.y<=r.y+r.h);if(r)choose(r)}}});
  const actors=getState().people.map((p,i)=>makeSurvivor(B,scene,shadow,flat,m,i,p.name));
  const quality=document.getElementById('graphics-quality');if(quality){let pref='normal';try{pref=localStorage.getItem('nosa-graphics')||pref}catch{}quality.value=['low','normal','high'].includes(pref)?pref:'normal';atmosphere.setQuality(quality.value);quality.onchange=()=>{atmosphere.setQuality(quality.value);try{localStorage.setItem('nosa-graphics',quality.value)}catch{}}}
  function update(){const s=getState(),night=s.phase===2,L=phaseLight(s.phase);sky.intensity=L.sky;sun.intensity=L.sun;scene.clearColor=new B.Color4(...L.color);for(const l of lamps)l.intensity=L.room;atmosphere.update(s.phase);const count={};s.people.forEach((p,i)=>{const r=roomById(roomFor[p.task]||'living'),k=count[r.id]||0;count[r.id]=k+1;actors[i].root.position=V(...actorPosition(r,k));actors[i].root.setEnabled(p.health>0)});if(selected)status.textContent=selected.name;else status.textContent='Убежище · 8 зон · '+(night?'ночь':'день')}
- let time=0;update();engine.runRenderLoop(()=>{const dt=Math.min(.05,engine.getDeltaTime()/1000);time+=dt;const s=getState();actors.forEach((a,i)=>{if(s.people[i]?.health>0)a.animate(time,s.people[i].task)});scene.render();atmosphere.frame(dt)});upgrade().catch(console.warn);upgradeFurniture(B,scene,shadow).catch(console.warn);
+ let time=0,lastStats=0;update();engine.runRenderLoop(()=>{const dt=Math.min(.05,engine.getDeltaTime()/1000);time+=dt;const s=getState();actors.forEach((a,i)=>{if(s.people[i]?.health>0)a.animate(time,s.people[i].task)});scene.render();atmosphere.frame(dt);if(time-lastStats>.5){lastStats=time;showStats()}});upgrade((id,ok,count)=>{if(ok)assets.materials++;else assets.errors++;assets.maps+=count;showStats()}).catch(console.warn);upgradeFurniture(B,scene,shadow,(id,ok,count)=>{if(ok){assets.models++;assets.instances+=count}else assets.errors++;showStats()}).catch(console.warn);
  return {update,scene,objects};
 }
