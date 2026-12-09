@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/simulation.test.js"
+    "test": "node tests/simulation.test.js && node tests/shelter.test.js"
   }
 }

@@ -1,6 +1,7 @@
 import {rooms,levels,cameraBounds,roomById,actorPosition} from './shelter-layout.js';
 import {createMaterials,random} from './shelter-materials.js';
 import {furnish} from './shelter-props.js';
+import {upgradeFurniture} from './shelter-external.js';
 export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,roomFor}){
  if(!B)throw Error('Babylon.js не загрузился');
  const engine=new B.Engine(canvas,true,{stencil:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;
@@ -15,7 +16,11 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
  const shadow=new B.ShadowGenerator(1024,sun);shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;shadow.bias=.001;
  const {m,flat,upgrade}=createMaterials(B,scene),cut=flat('cut masonry','#333b3d'),trim=flat('old paint','#696b59'),dark=flat('night background','#252d34'),windowDark=flat('window outdoors','#42515b');
  const lamps=[];
- function box(id,x,y,z,w,h,d,mat,parent=null){const o=B.MeshBuilder.CreateBox(id,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position=V(x,y,z);o.material=mat;o.receiveShadows=true;shadow.addShadowCaster(o);return o}
+ function box(id,x,y,z,w,h,d,mat,parent=null){const o=B.MeshBuilder.CreateBox(id,{width:w,height:h,depth:d},scene);if(parent)o.parent=parent;o.position=V(x,y,z);o.material=mat;
+ // UVs in metres: wall and floor patterns remain the same size across different mesh dimensions.
+ const p=o.getVerticesData(B.VertexBuffer.PositionKind),n=o.getVerticesData(B.VertexBuffer.NormalKind),uv=o.getVerticesData(B.VertexBuffer.UVKind);
+ if(p&&n&&uv){for(let i=0;i<p.length/3;i++){const j=i*3,k=i*2,px=p[j]+x,py=p[j+1]+y,pz=p[j+2]+z;if(Math.abs(n[j+1])>.5){uv[k]=px/2;uv[k+1]=pz/2}else if(Math.abs(n[j])>.5){uv[k]=pz/2;uv[k+1]=py/2}else{uv[k]=px/2;uv[k+1]=py/2}}o.setVerticesData(B.VertexBuffer.UVKind,uv)}
+ o.receiveShadows=true;shadow.addShadowCaster(o);return o}
  function cyl(id,x,y,z,diam,h,mat,parent=null){const o=B.MeshBuilder.CreateCylinder(id,{diameter:diam,height:h,tessellation:16},scene);if(parent)o.parent=parent;o.position=V(x,y,z);o.material=mat;o.receiveShadows=true;shadow.addShadowCaster(o);return o}
  function wall(x,y,w,h,mat,window=false){
   const z=-2.65;if(!window){box('rear wall',x,y+h/2,z,w,h,.28,mat);return}
@@ -71,6 +76,6 @@ export function createShelterScene(B,canvas,{status,rooms:roomButtons,getState,r
   return n
  });
  function update(){const s=getState(),night=s.phase===2;sky.intensity=night?.29:.82;sun.intensity=night?.20:2.05;scene.clearColor=new B.Color4(...(night?[.055,.075,.105,1]:[.25,.30,.34,1]));for(const l of lamps)l.intensity=night?1.1:.35;const count={};s.people.forEach((p,i)=>{const r=roomById(roomFor[p.task]||'living'),k=count[r.id]||0;count[r.id]=k+1;actors[i].position=V(...actorPosition(r,k));actors[i].setEnabled(p.health>0)});if(selected)status.textContent=selected.name;else status.textContent='Убежище · 8 зон · '+(night?'ночь':'день')}
- update();engine.runRenderLoop(()=>scene.render());upgrade();
+ update();engine.runRenderLoop(()=>scene.render());upgrade();upgradeFurniture(B,scene,shadow);
  return {update,scene,objects};
 }

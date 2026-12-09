@@ -9,6 +9,9 @@
 - https://polyhaven.com/a/snow_floor
 
 Прямые CDN URL построены по формату ссылок Poly Haven. При недоступности используются оригинальные материалы проекта.
-Внешние модели не включены в этот коммит; кандидаты для следующего импорта:
+Внешние модели подключены через CDN (не хранятся в Git):
 - https://polyhaven.com/a/wooden_table_02
 - https://polyhaven.com/a/wooden_crate_01
+
+- https://polyhaven.com/a/wooden_chair_01
+- https://polyhaven.com/a/ArmChair_01
