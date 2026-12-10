@@ -227,7 +227,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true)}}
+		"session":_get_fields(s,SESSION_FIELDS),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
@@ -335,6 +335,7 @@ static func restore(s,data: Variant) -> bool:
 		s.critical.enabled = policy["critical_enabled"]
 		s.critical.previous = policy["critical_previous"].duplicate(true)
 		s.life_log = policy["life_log"].duplicate(true)
+		s.encounters.contacts = policy.get("encounters",{}).duplicate(true)
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]
 	s.clock.tactical_paused = time["paused"]

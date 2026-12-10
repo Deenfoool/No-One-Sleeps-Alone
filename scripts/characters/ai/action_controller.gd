@@ -178,6 +178,7 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 		if not danger and offer.kind == "escape" and not manual: continue
 		if offer.kind == "defend" and not manual and combat_mode(id) != "defend": continue
 		if not manual and not offer.autonomous: continue
+		if not manual and combat_mode(id) == "hold" and tier < Policy.CRITICAL_TIER: continue
 		if not manual and not bool(a["autonomous"]) and tier < Policy.CRITICAL_TIER: continue
 		# Preserve FIFO while blocked, but allow emergency actions.
 		if not head.is_empty() and not manual and tier < Policy.CRITICAL_TIER: continue

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Priorities: 0 off, 1 highest, 4 lowest. Only real available offers are promoted.
-const JOBS := ["cooking","heating","repair","craft","medicine","guard"]
-const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0,"medicine":0,"guard":0}
+const JOBS := ["cooking","heating","repair","craft"]
+const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0}
 var priorities: Dictionary = {}
 var meal_target: int = 8
 var wood_reserve: int = 3

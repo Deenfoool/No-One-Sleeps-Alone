@@ -23,6 +23,10 @@ signal main_menu_requested
 signal slot_save_requested(slot: String)
 signal slot_load_requested(slot: String)
 signal slot_back_requested
+signal duty_changed(actor: String,job: String,priority: int)
+signal combat_mode_changed(actor: String,mode: String)
+signal reserve_changed(meals: int,wood: int)
+signal critical_pause_changed(enabled: bool)
 
 var _hud: PanelContainer
 var _resources: GridContainer
@@ -199,7 +203,7 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	scroll.add_child(_window)
 	return _window
 
-func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = []) -> void:
+func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],extra: Dictionary = {}) -> void:
 	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
 	var appearance: Dictionary = profile.get("appearance",{})
 	Portraits.view(v,str(appearance.get("portrait_id","")),Vector2(120,120))
@@ -231,6 +235,53 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = []) -
 	v.add_child(UI.label("ОТНОШЕНИЯ",20,UI.AMBER))
 	for r in relations:
 		v.add_child(UI.wrap_label("%s  /  %s" % [r.get("name",""),r.get("label","")]))
+	if not extra.is_empty(): add_dossier_policy(v,str(profile.get("id","")),extra)
+
+func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> void:
+	v.add_child(UI.label("РЕШЕНИЕ AI",20,UI.AMBER))
+	v.add_child(UI.wrap_label(str(extra.get("decision","—"))))
+	v.add_child(UI.label("ОБЯЗАННОСТИ",20,UI.AMBER))
+	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов"}
+	for job in labels:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		row.add_child(UI.label(labels[job]))
+		var select := OptionButton.new()
+		for value in ["Выкл.","1 — высокий","2","3","4 — низкий"]: select.add_item(value)
+		select.select(int(extra.get("priorities",{}).get(job,0)))
+		select.item_selected.connect(func(value): duty_changed.emit(actor,job,value))
+		row.add_child(select)
+	var meals := SpinBox.new()
+	meals.min_value = 0
+	meals.max_value = 100
+	meals.value = int(extra.get("meal_target",8))
+	var wood := SpinBox.new()
+	wood.min_value = 0
+	wood.max_value = 100
+	wood.value = int(extra.get("wood_reserve",3))
+	for pair in [["Цель готовых порций",meals],["Минимум дров для автозапуска печи",wood]]:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		row.add_child(UI.label(pair[0]))
+		row.add_child(pair[1])
+	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value)))
+	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value)))
+	var pause := CheckButton.new()
+	pause.text = "Автопауза при критических событиях"
+	pause.button_pressed = bool(extra.get("critical_enabled",false))
+	pause.toggled.connect(func(value): critical_pause_changed.emit(value))
+	v.add_child(pause)
+	var mode := OptionButton.new()
+	var modes := ["avoid","defend","hold"]
+	for label in ["Избегать боя","Защищаться","Удерживать позицию"]: mode.add_item(label)
+	mode.select(maxi(0,modes.find(extra.get("combat_mode","avoid"))))
+	mode.item_selected.connect(func(index): combat_mode_changed.emit(actor,modes[index]))
+	v.add_child(mode)
+	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
+	for item in extra.get("life_log",[]):
+		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
+	for item in extra.get("memories",[]):
+		v.add_child(UI.wrap_label("Воспоминание: "+str(item.get("kind",""))))
 
 func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩА") -> void:
 	# Open from a physical storage interaction; no permanent HUD inventory shortcut.

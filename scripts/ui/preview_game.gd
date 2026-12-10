@@ -86,6 +86,10 @@ func _ready() -> void:
 	hud.slot_save_requested.connect(_choose_save)
 	hud.slot_load_requested.connect(_choose_load)
 	hud.slot_back_requested.connect(_pause)
+	hud.duty_changed.connect(func(actor,job,value): session.home.actions.duties.set_priority(actor,job,value); session._refresh(actor))
+	hud.reserve_changed.connect(func(meals,wood): session.home.actions.duties.set_targets(meals,wood))
+	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
+	hud.critical_pause_changed.connect(func(value): session.critical.enabled = value)
 	_confirm = ConfirmationDialog.new()
 	_confirm.ok_button_text = "Подтвердить"
 	_confirm.cancel_button_text = "Отмена"
@@ -238,7 +242,7 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"name":other["first_name"],"label":r.get("label","—")})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations)
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id)})
 			return
 
 func _switch_zone() -> void:
@@ -291,6 +295,7 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.is_empty(): continue
 		var label: String = str(LABELS.get(verb,verb))
 		if verb.begins_with("take:"): label = "Взять "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
+		if verb.begins_with("leave:"): label = "Оставить "+str(Items.ITEMS.get(verb.trim_prefix("leave:"),verb))
 		if verb.begins_with("treat:"): label = "Лечить травму"
 		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""})
 	if target == "shelf" and zone == "home": actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})

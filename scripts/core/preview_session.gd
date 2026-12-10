@@ -42,6 +42,8 @@ const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
 var life_log: Dictionary = {}
+const Encounters = preload("res://scripts/events/npc_encounters.gd")
+var encounters := Encounters.new()
 
 func setup(data: Dictionary) -> bool:
 	if initialized: return false

@@ -16,6 +16,8 @@ var page: Control
 var root_margin: MarginContainer
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
+var _capture_action: String = ""
+var _capture_button: Button
 var _quit_dialog: ConfirmationDialog
 var _delete_dialog: ConfirmationDialog
 var _delete_id: String = ""
@@ -74,6 +76,7 @@ func _ready() -> void:
 
 func _page(id: String) -> VBoxContainer:
 	page_name = id
+	_capture_action = ""
 	if is_instance_valid(page):
 		root_margin.remove_child(page)
 		page.queue_free()
@@ -375,8 +378,19 @@ func show_settings() -> void:
 			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value)
 			_volume(content,"Окружение",settings.ambient_volume,func(value): settings.ambient_volume=value)
 		"controls":
-			for pair in [["ЛКМ","Выбор"],["ПКМ","Движение / действие"],["Shift + ПКМ","Очередь приказов"],["Ctrl + ЛКМ","Групповой выбор"],["WASD / колесо","Камера / зум"],["1–9","Выбор пешки"],["Space","Тактическая пауза"],["F1 / F2 / F3","Скорость x1 / x2 / x4"],["Esc","Отмена / пауза"]]:
-				_setting_row(content,pair[0],UI.label(pair[1],16,UI.MUTED))
+			var scroll := ScrollContainer.new()
+			scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			content.add_child(scroll)
+			var rows := VBoxContainer.new()
+			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			scroll.add_child(rows)
+			for action in Controls.defaults:
+				if action == "cancel_or_menu": continue
+				var b := UI.button(OS.get_keycode_string(Controls.binding(action)))
+				b.pressed.connect(_capture_key.bind(action,b))
+				_setting_row(rows,action,b)
+			rows.add_child(UI.wrap_label("ЛКМ / ПКМ, модификаторы мыши и Esc пока фиксированы.",UI.MUTED))
+			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): Controls.reset_bindings(); Controls.save_bindings(); show_settings()))
 		"game":
 			content.add_child(UI.wrap_label("Язык: русский. Параметры сложности и интерфейса будут добавлены после интеграции кампании.",UI.MUTED))
 	_gap(content)
@@ -434,6 +448,26 @@ func show_about() -> void:
 	p.add_child(UI.wrap_label("DEV 0.0.10. Технический 3D-полигон с тестовым сохранением. Финальная кампания и модели ещё не подключены.",UI.MUTED))
 	_gap(p)
 	v.add_child(UI.button("НАЗАД",show_main))
+
+func _capture_key(action: String,b: Button) -> void:
+	_capture_action = action
+	_capture_button = b
+	b.text = "Нажмите клавишу"
+
+func _input(event: InputEvent) -> void:
+	if _capture_action.is_empty() or not event is InputEventKey or not event.pressed or event.echo: return
+	get_viewport().set_input_as_handled()
+	if not is_instance_valid(_capture_button):
+		_capture_action = ""
+		return
+	if event.physical_keycode == KEY_ESCAPE:
+		_capture_button.text = OS.get_keycode_string(Controls.binding(_capture_action))
+	elif Controls.rebind(_capture_action,event.physical_keycode):
+		Controls.save_bindings()
+		_capture_button.text = OS.get_keycode_string(Controls.binding(_capture_action))
+	else:
+		_capture_button.text = "Занята / запрещена"
+	_capture_action = ""
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"): return
