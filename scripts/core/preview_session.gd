@@ -38,6 +38,10 @@ var _waiting_at_exit: Dictionary = {}
 var pending_exits: Dictionary = {}
 var journal: Array = []
 var initialized: bool = false
+const Critical = preload("res://scripts/core/critical_pause.gd")
+const Explain = preload("res://scripts/characters/ai/decision_text.gd")
+var critical := Critical.new()
+var life_log: Dictionary = {}
 
 func setup(data: Dictionary) -> bool:
 	if initialized: return false
@@ -77,11 +81,12 @@ func setup(data: Dictionary) -> bool:
 	group.ai.travel_requested.connect(_travel)
 	group.ai.action_finished.connect(_finished)
 	group.ai.result_requested.connect(_result)
-	group.ai.order_failed.connect(func(actor,action,reason): _log(actor+": "+action+" / "+reason))
+	group.ai.order_failed.connect(func(actor,action,reason): _log(actor+": "+action+" / "+Explain.reason(reason)))
 	home.actions.radio_checked.connect(func(_actor,_radio): _log("Радио: эфир проверен. Новых сообщений нет."))
 	world.director_event.connect(func(event): _log(str(event["kind"])); world.director.resolve(event["id"],true))
 	world.expedition_event.connect(func(event): _log(str(event["trip_id"])+": "+str(event["kind"])))
 	group.after_world_tick.connect(_tick)
+	group.survivor_updated.connect(_on_survivor_updated)
 	for i in range(profiles.size()):
 		var p: Dictionary = profiles[i]
 		var profile := Profile.new()
@@ -169,7 +174,22 @@ func _travel(id: String,token: String,target: String) -> void:
 		return
 	destinations[id] = {"token":token,"point":p,"target":target}
 
+func _on_survivor_updated(id: String) -> void:
+	var s = group.get_state(id)
+	var flags: Array = group._needs.critical_flags(s)
+	if group._contexts[id].perceived_threat >= 0.65: flags.append("danger")
+	for flag in critical.observe(id,flags):
+		_record_life(id,flag)
+		_log(id+": "+flag)
+		if critical.enabled and not clock.tactical_paused: clock.toggle_tactical_pause()
+
+func _record_life(id: String,message: String) -> void:
+	if not life_log.has(id): life_log[id] = []
+	life_log[id].append({"minute":clock.elapsed_minutes,"text":message})
+	if life_log[id].size() > 200: life_log[id].pop_front()
+
 func _finished(id: String,token: String,action: String,reason: String) -> void:
+	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _record_life(id,action+" / "+Explain.reason(reason))
 	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 

@@ -143,6 +143,18 @@ func collect(id: String,actor: String,container: String,item: String,quantity: i
 	_record(id,"loot_collected")
 	return true
 
+func deposit(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
+	if not _can_interact(id,actor) or quantity <= 0: return false
+	var t: Dictionary = _trips[id]
+	var available: int = int(t["cargo"].get(item,0))
+	if available < quantity: return false
+	var loc: Location = _locations[t["location"]]
+	if not loc.site.deposit(container,item,quantity): return false
+	if available == quantity: t["cargo"].erase(item)
+	else: t["cargo"][item] = available-quantity
+	_record(id,"loot_left")
+	return true
+
 func _can_interact(id: String,actor: String) -> bool:
 	return _trips.has(id) and _trips[id]["phase"] == "on_site" and actor in living_members(id)
 

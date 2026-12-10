@@ -59,7 +59,8 @@ func refresh_offers(id: String) -> bool:
 		o.id = "combat:defend:"+target
 		o.target_id = target
 		o.kind = "defend"
-		o.autonomous = false
+		o.autonomous = _group.ai.combat_mode(id) == "defend"
+		o.assigned = o.autonomous
 		o.activity = "heavy_work"
 		o.duration_minutes = 1
 		offers.append(o)

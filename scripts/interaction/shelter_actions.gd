@@ -7,6 +7,8 @@ const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const AI = preload("res://scripts/characters/ai/action_controller.gd")
 
+const Duties = preload("res://scripts/characters/ai/duty_policy.gd")
+var duties := Duties.new()
 var shelter: Shelter
 var ai: AI
 var _states: Dictionary = {}
@@ -100,6 +102,7 @@ func offers_for(id: String) -> Array:
 				# Provisional: skilled work takes up to 25% less time.
 				if not offer.skill_id.is_empty():
 					offer.duration_minutes = maxi(1,ceili(float(offer.duration_minutes)*(1.0-0.25*clampf(offer.skill_level,0.0,20.0)/20.0)))
+				duties.apply(id,offer,shelter)
 				result.append(offer)
 	return result
 

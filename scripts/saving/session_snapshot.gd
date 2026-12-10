@@ -154,10 +154,15 @@ static func _ai(ai) -> Dictionary:
 		for key in AGENT_FIELDS: data[key] = _copy(a[key])
 		data["queue"] = a["queue"].snapshot()
 		var offers: Dictionary = {}
-		for key in a["offers"]: offers[key] = _get_fields(a["offers"][key],OFFER_FIELDS)
+		for key in a["offers"]:
+			offers[key] = _get_fields(a["offers"][key],OFFER_FIELDS)
+			offers[key]["duty_bonus"] = a["offers"][key].duty_bonus
 		data["offers"] = offers
 		var active: Dictionary = a["active"].duplicate()
-		if not active.is_empty(): active["offer"] = _get_fields(active["offer"],OFFER_FIELDS)
+		if not active.is_empty():
+			var bonus: float = active["offer"].duty_bonus
+			active["offer"] = _get_fields(active["offer"],OFFER_FIELDS)
+			active["offer"]["duty_bonus"] = bonus
 		data["active"] = active
 		agents[id] = data
 	return {"minute":ai.current_minute,"serial":ai._serial,"agents":agents,"reservations":ai.reservations.snapshot()}
@@ -165,6 +170,7 @@ static func _ai(ai) -> Dictionary:
 static func _offer(data: Variant):
 	var o := Offer.new()
 	if not _put_fields(o,data,OFFER_FIELDS) or not o.valid(): return null
+	o.duty_bonus = clampf(float(data.get("duty_bonus",0.0)),0.0,48.0)
 	return o
 
 static func _load_ai(ai,data: Variant,minute: int) -> bool:
@@ -221,7 +227,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS)}
+		"session":_get_fields(s,SESSION_FIELDS),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
@@ -321,6 +327,14 @@ static func restore(s,data: Variant) -> bool:
 		var d = s.destinations[id]
 		var active: Dictionary = s.group.ai.snapshot(id).get("active",{})
 		if not states.has(id) or not d is Dictionary or not d.get("point") is Vector2 or not d["point"].is_finite() or d.get("token") != active.get("token") or active.get("phase") != "travel" or not d.get("target") is String: return false
+	var policy: Dictionary = data.get("policy",{})
+	if not policy.is_empty():
+		if not s.home.actions.duties.restore(policy["duties"]): return false
+		for id in policy["combat_modes"]:
+			if not s.group.ai.set_combat_mode(id,policy["combat_modes"][id]): return false
+		s.critical.enabled = policy["critical_enabled"]
+		s.critical.previous = policy["critical_previous"].duplicate(true)
+		s.life_log = policy["life_log"].duplicate(true)
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]
 	s.clock.tactical_paused = time["paused"]

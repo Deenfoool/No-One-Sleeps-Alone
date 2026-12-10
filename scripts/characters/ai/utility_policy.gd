@@ -25,7 +25,7 @@ func ongoing_damage(state: State) -> bool:
 	return false
 
 func tier(state: State, context: Context, offer: Offer, player: bool) -> int:
-	if offer.kind == "defend" and player and danger(state,context) and state.fear < 90.0:
+	if offer.kind == "defend" and (player or offer.assigned) and danger(state,context) and state.fear < 90.0:
 		return SAFE_TIER + 10
 	if offer.kind == "escape" and danger(state,context):
 		return SAFE_TIER
@@ -42,6 +42,10 @@ func tier(state: State, context: Context, offer: Offer, player: bool) -> int:
 func score(state: State, context: Context, offer: Offer, opinion: Dictionary) -> float:
 	var value: float = 0.0
 	match offer.kind:
+		"interact":
+			value = 30.0 if offer.assigned else 0.0
+		"defend":
+			value = 75.0 if offer.assigned else 0.0
 		"escape":
 			value = 100.0 if danger(state,context) else 0.0
 		"eat":
@@ -73,4 +77,4 @@ func score(state: State, context: Context, offer: Offer, opinion: Dictionary) ->
 	var risk_factor: float = 35.0 + state.fear*0.25
 	if state.has_trait("cowardly"): risk_factor *= 1.4
 	if state.has_trait("brave"): risk_factor *= 0.75
-	return value - float(offer.travel_minutes)*0.8 - clampf(offer.risk,0.0,1.0)*risk_factor
+	return value + clampf(offer.duty_bonus,0.0,48.0) - float(offer.travel_minutes)*0.8 - clampf(offer.risk,0.0,1.0)*risk_factor

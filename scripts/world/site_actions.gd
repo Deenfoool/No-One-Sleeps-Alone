@@ -73,6 +73,9 @@ func refresh(actor: String) -> bool:
 			var items: Array = contents.keys()
 			items.sort()
 			for item in items: verbs.append("take:"+item)
+			var cargo: Array = trip["cargo"].keys()
+			cargo.sort()
+			for item in cargo: verbs.append("leave:"+item)
 		for verb in verbs:
 			var o := Offer.new()
 			o.id = "site:loot|%s|%s" % [id,verb]
@@ -85,14 +88,15 @@ func refresh(actor: String) -> bool:
 			o.risk = known[id]["risk"]
 			o.activity = "light_work"
 			o.duration_minutes = 5 if verb == "search" else 1
-			o.enabled = verb == "search" or trips.cargo_size(trip["id"]) < trips.living_members(trip["id"]).size()*Trips.CAPACITY_PER_LIVING_MEMBER
+			o.enabled = verb == "search" or verb.begins_with("leave:") or trips.cargo_size(trip["id"]) < trips.living_members(trip["id"]).size()*Trips.CAPACITY_PER_LIVING_MEMBER
 			result.append(o)
 	for target in loc.site.combat.defense_targets(actor,loc.site.environment):
 		var o := Offer.new()
 		o.id = "site:defend:"+target
 		o.target_id = target
 		o.kind = "defend"
-		o.autonomous = false
+		o.autonomous = ai.combat_mode(actor) == "defend"
+		o.assigned = o.autonomous
 		o.activity = "heavy_work"
 		o.duration_minutes = 1
 		result.append(o)
@@ -117,5 +121,6 @@ func execute_result(actor: String,token: String,action: String) -> bool:
 			if not info.is_empty() and p.get("point","") == info["point"] and p.get("room","") == info["room"]:
 				if parts[2] == "search": ok = trips.search_container(id,actor,parts[1])
 				elif parts[2].begins_with("take:"): ok = trips.collect(id,actor,parts[1],parts[2].trim_prefix("take:"),1)
+				elif parts[2].begins_with("leave:"): ok = trips.deposit(id,actor,parts[1],parts[2].trim_prefix("leave:"),1)
 	ai.report_result(actor,token,ok,"site_requirements_changed")
 	return ok

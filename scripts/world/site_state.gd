@@ -39,6 +39,11 @@ func take(id: String,item: String,quantity: int) -> bool:
 	var stock: Stock = _containers[id]["stock"]
 	return stock.take(item,quantity)
 
+func deposit(id: String,item: String,quantity: int) -> bool:
+	if quantity <= 0 or not _containers.has(id) or not _containers[id]["searched"]: return false
+	var stock: Stock = _containers[id]["stock"]
+	return stock.add(item,quantity)
+
 func snapshot() -> Dictionary:
 	var containers: Dictionary = {}
 	for id in _containers:

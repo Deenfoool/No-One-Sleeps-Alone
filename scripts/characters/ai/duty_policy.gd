@@ -1,0 +1,60 @@
+extends RefCounted
+## Priorities: 0 off, 1 highest, 4 lowest. Only real available offers are promoted.
+const JOBS := ["cooking","heating","repair","craft","medicine","guard"]
+const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0,"medicine":0,"guard":0}
+var priorities: Dictionary = {}
+var meal_target: int = 8
+var wood_reserve: int = 3
+
+func set_priority(actor: String,job: String,value: int) -> bool:
+	if actor.is_empty() or job not in JOBS or value < 0 or value > 4: return false
+	if not priorities.has(actor): priorities[actor] = DEFAULTS.duplicate()
+	priorities[actor][job] = value
+	return true
+
+func priority(actor: String,job: String) -> int:
+	return int(priorities.get(actor,{}).get(job,0))
+
+func set_targets(meals: int,wood: int) -> bool:
+	if meals < 0 or meals > 100 or wood < 0 or wood > 100: return false
+	meal_target = meals
+	wood_reserve = wood
+	return true
+
+func apply(actor: String,offer,world) -> void:
+	var verb: String = offer.id.get_slice("|",1)
+	var job: String = ""
+	var wanted: bool = false
+	var obj = world.get_object(offer.target_id)
+	if obj == null: return
+	if verb == "recipe:cook_meals":
+		job = "cooking"
+		wanted = world.stock.amount("meal") < meal_target
+	elif verb == "switch_on" and obj.kind == "heater":
+		job = "heating"
+		wanted = float(world.room(obj.room_id).get("temperature",0.0)) < 18.0 and (world.powered if obj.electric else world.stock.amount("wood") > wood_reserve or int(world._burn.get(obj.id,0)) > 0)
+	elif verb == "repair":
+		job = "repair"
+		wanted = obj.integrity < 65.0
+	elif verb == "recipe:make_bandage":
+		job = "craft"
+		wanted = world.stock.amount("bandage") < 2
+	var p: int = priority(actor,job)
+	if p > 0 and wanted and offer.enabled:
+		offer.autonomous = true
+		offer.assigned = true
+		offer.duty_bonus = float(5-p)*12.0
+
+func snapshot() -> Dictionary:
+	return {"priorities":priorities.duplicate(true),"meal_target":meal_target,"wood_reserve":wood_reserve}
+
+func restore(data: Dictionary) -> bool:
+	if typeof(data.get("meal_target")) != TYPE_INT or typeof(data.get("wood_reserve")) != TYPE_INT or not data.get("priorities") is Dictionary: return false
+	if not set_targets(data["meal_target"],data["wood_reserve"]): return false
+	priorities.clear()
+	for actor in data["priorities"]:
+		if not actor is String or not data["priorities"][actor] is Dictionary: return false
+		for job in data["priorities"][actor]:
+			var p = data["priorities"][actor][job]
+			if typeof(p) != TYPE_INT or not set_priority(actor,job,p): return false
+	return true

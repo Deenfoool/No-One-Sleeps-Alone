@@ -22,6 +22,15 @@ var _policy := Policy.new()
 var _agents: Dictionary = {}
 var _serial: int = 0
 var current_minute: int = 0
+var combat_modes: Dictionary = {}
+
+func set_combat_mode(id: String,mode: String) -> bool:
+	if not _agents.has(id) or mode not in ["avoid","defend","hold"]: return false
+	combat_modes[id] = mode
+	return true
+
+func combat_mode(id: String) -> String:
+	return str(combat_modes.get(id,"avoid"))
 
 func register_actor(state: State) -> bool:
 	if state == null or state.survivor_id.is_empty() or _agents.has(state.survivor_id):
@@ -122,7 +131,7 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 			invalid = live.target_id != offer.target_id or live.slot_id != offer.slot_id or live.kind != offer.kind
 		if invalid:
 			_finish(id,"target_unavailable",false,true)
-		elif danger and offer.kind != "escape" and not (offer.kind == "defend" and bool(active["player"]) and state.fear < 90.0):
+		elif danger and offer.kind != "escape" and not (offer.kind == "defend" and (bool(active["player"]) or combat_mode(id) == "defend") and state.fear < 90.0):
 			_finish(id,"interrupted_by_danger",true)
 		elif bool(a["replace"]) and active_tier < Policy.CRITICAL_TIER:
 			_finish(id,"replaced_by_order",false)
@@ -165,8 +174,9 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 			continue
 		if int(a["retry"].get(key,0)) > current_minute: continue
 		var tier: int = _policy.tier(state,context,offer,manual)
-		if danger and offer.kind != "escape" and not (offer.kind == "defend" and manual and state.fear < 90.0): continue
+		if danger and offer.kind != "escape" and not (offer.kind == "defend" and (manual or combat_mode(id) == "defend") and state.fear < 90.0): continue
 		if not danger and offer.kind == "escape" and not manual: continue
+		if offer.kind == "defend" and not manual and combat_mode(id) != "defend": continue
 		if not manual and not offer.autonomous: continue
 		if not manual and not bool(a["autonomous"]) and tier < Policy.CRITICAL_TIER: continue
 		# Preserve FIFO while blocked, but allow emergency actions.

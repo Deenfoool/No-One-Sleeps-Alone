@@ -11,6 +11,7 @@ var reachable: bool = true
 var enabled: bool = true
 var autonomous: bool = true
 var assigned: bool = false
+var duty_bonus: float = 0.0
 var travel_minutes: int = 0 # estimate for choosing only; arrival is externally confirmed
 var duration_minutes: int = 1
 var risk: float = 0.0 # perceived risk at destination
@@ -33,6 +34,7 @@ func clone() -> RefCounted:
 	c.enabled = enabled
 	c.autonomous = autonomous
 	c.assigned = assigned
+	c.duty_bonus = duty_bonus
 	c.travel_minutes = travel_minutes
 	c.duration_minutes = duration_minutes
 	c.risk = risk
