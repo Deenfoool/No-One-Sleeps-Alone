@@ -18,3 +18,6 @@ Review of current Godot implementation, not a new game design. Approved GDD rema
 3. Save/load in travel, work, on-site, returning, with corruption and no duplication of resources.
 4. 7-day slice: food, heat, sleep, combat/escape, a real expedition, death, save/load, known information only. Record balance and frame-time measurements before scaling to 30 days.
 5. Art, animation, audio, NPC and final evacuation still require implementation. This review does not change story or the seven personal indicators.
+
+## Additional applied fixes
+Continue tries every candidate in descending save timestamp and skips states that cannot actually be restored. A checksum-valid but semantically invalid primary cannot overwrite a valid backup. NavigationActor is an opt-in CharacterBody3D + NavigationAgent3D bridge with map-sync wait, stable interaction markers, token validation, physics movement, pause and failure if the path ends outside the intended point. It is not wired into the old grid preview. NavigationLink traversal, multi-floor physics, obstacle avoidance and final speed tuning require real models and runtime testing.

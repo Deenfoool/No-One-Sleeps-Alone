@@ -41,7 +41,7 @@ func candidates(slot: String) -> Array[Dictionary]:
 func exists(slot: String) -> bool:
 	return slot in SLOTS and (FileAccess.file_exists(_path(slot)) or FileAccess.file_exists(_path(slot)+".bak"))
 
-func write(slot: String,data: Dictionary) -> bool:
+func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 	if slot not in SLOTS or data.get("slot") != slot: return false
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory)) != OK: return false
 	var bytes := var_to_bytes(data)
@@ -63,7 +63,7 @@ func write(slot: String,data: Dictionary) -> bool:
 	if not ok or read_file(tmp) != data: return false
 	# Keep the last complete copy even if replacing a corrupt primary.
 	if FileAccess.file_exists(path):
-		if not read_file(path).is_empty():
+		if keep_primary and not read_file(path).is_empty():
 			if FileAccess.file_exists(bak) and DirAccess.remove_absolute(ProjectSettings.globalize_path(bak)) != OK: return false
 			if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(bak)) != OK: return false
 		elif DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return false

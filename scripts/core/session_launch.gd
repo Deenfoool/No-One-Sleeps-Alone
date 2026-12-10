@@ -135,25 +135,43 @@ func read_save() -> Dictionary:
 	var data := _candidates(slot)
 	return {} if data.is_empty() else data[0]["data"]
 
+func _restore_candidate(data: Dictionary) -> bool:
+	var candidate := Session.new()
+	var ok: bool = candidate.restore(data)
+	candidate.free()
+	return ok
+
 func load_game(slot: String = "") -> bool:
 	last_notice = ""
 	last_error = ""
 	pending.clear()
-	if slot.is_empty(): slot = latest_slot()
+	var candidates: Array[Dictionary] = []
 	if slot.is_empty():
-		last_error = "Сохранений пока нет."
+		# Continue may fall back across slots, not just to the backup of the newest.
+		for id in Store.SLOTS: candidates.append_array(_candidates(id))
+		candidates.append_array(_candidates("legacy"))
+		candidates.sort_custom(func(a,b):
+			var x: Dictionary = a["data"]
+			var y: Dictionary = b["data"]
+			var tx: int = int(x.get("saved_at_ms",int(x.get("saved_at",0))*1000))
+			var ty: int = int(y.get("saved_at_ms",int(y.get("saved_at",0))*1000))
+			if tx != ty: return tx > ty
+			if bool(a["recovered"]) != bool(b["recovered"]): return not bool(a["recovered"])
+			return str(x.get("slot","legacy")) < str(y.get("slot","legacy")))
+	else:
+		candidates = _candidates(slot)
+	if candidates.is_empty():
+		last_error = "Нет доступных сохранений."
 		return false
-	# Validate full checkpoint on a new detached candidate before replacing active scene.
-	for candidate in _candidates(slot):
+	for i in range(candidates.size()):
+		var candidate: Dictionary = candidates[i]
 		var data: Dictionary = candidate["data"]
-		var session := Session.new()
-		var restored: bool = session.restore(data)
-		session.free()
-		if restored:
-			pending = data.duplicate(true)
-			if candidate["recovered"]: last_notice = "Загружена резервная копия."
-			if data["version"] == 1: last_notice = "Старый формат загружен. Сохраните игру в новом слоте."
-			return true
+		if not _restore_candidate(data): continue
+		pending = data.duplicate(true)
+		if candidate["recovered"]: last_notice = "Загружена резервная копия."
+		elif i > 0: last_notice = "Последнее сохранение недоступно. Загружено более раннее."
+		if data["version"] == 1: last_notice = "Старый формат загружен. Сохраните игру в новом слоте."
+		return true
 	last_error = "Не удалось восстановить сохранение. Текущая игра не изменена."
 	return false
 
@@ -162,10 +180,7 @@ func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	if slot not in Store.SLOTS or data.get("version") != VERSION or not data.has("state") or not valid(data):
 		last_error = "Некорректное состояние или слот."
 		return false
-	var candidate := Session.new()
-	var restorable: bool = candidate.restore(data)
-	candidate.free()
-	if not restorable:
+	if not _restore_candidate(data):
 		last_error = "Состояние не прошло проверку восстановления. Старый файл сохранён."
 		return false
 	var payload := data.duplicate(true)
@@ -173,7 +188,9 @@ func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	var now: float = Time.get_unix_time_from_system()
 	payload["saved_at"] = int(now)
 	payload["saved_at_ms"] = int(now*1000.0)
-	if not store.write(slot,payload):
+	var primary: Dictionary = store.read_file(store._path(slot))
+	var keep_primary: bool = not primary.is_empty() and primary.get("slot") == slot and primary.get("version") == VERSION and primary.has("state") and valid(primary) and _restore_candidate(primary)
+	if not store.write(slot,payload,keep_primary):
 		last_error = "Не удалось записать файл сохранения."
 		return false
 	return true

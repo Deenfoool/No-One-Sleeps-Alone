@@ -130,7 +130,7 @@ func show_main() -> void:
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.12   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("DEV 0.0.13   /   GODOT 4",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))

@@ -72,6 +72,19 @@ func run() -> void:
 	check(not launch.last_notice.is_empty(),"recovery notice")
 	check(launch.save_game(a.save_data(),"manual_1"),"overwrite damaged primary")
 	check(launch.load_game("manual_2"),"other slot unaffected")
+	# A checksum-valid but semantically invalid primary must not replace a good backup.
+	check(launch.save_game(saved,"manual_3"),"backup test first")
+	var malformed: Dictionary = saved.duplicate(true)
+	malformed["state"]["survivors"][id]["health"] = -10.0
+	malformed["slot"] = "manual_3"
+	malformed["saved_at"] = 9999999999
+	malformed["saved_at_ms"] = 9999999999000
+	check(launch.store.write("manual_3",malformed),"inject invalid state")
+	check(launch.load_game(),"continue skips invalid newest checkpoint")
+	check(launch.save_game(a.save_data(),"manual_3"),"replace invalid primary")
+	check(launch.store.candidates("manual_3").size() == 2,"backup retained")
+	var retained: Dictionary = launch.store.candidates("manual_3")[1]["data"]
+	check(retained["state"] == saved["state"],"invalid primary never becomes backup")
 	check(not launch.save_game(saved,"../outside"),"slot whitelist")
 	check(not launch.load_game("manual_5"),"missing slot")
 	check(launch.pending.is_empty(),"failed load clears pending")

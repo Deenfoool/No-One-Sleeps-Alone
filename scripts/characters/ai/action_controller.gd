@@ -194,6 +194,9 @@ func _start(id: String, choice: Dictionary) -> void:
 	# Even zero travel estimate needs actual arrival confirmation.
 	travel_requested.emit(id,token,offer.target_id)
 
+func is_travelling(id: String,token: String) -> bool:
+	return not _matching(id,token,"travel").is_empty()
+
 func report_arrival(id: String, token: String, success: bool) -> bool:
 	var active: Dictionary = _matching(id,token,"travel")
 	if active.is_empty(): return false
