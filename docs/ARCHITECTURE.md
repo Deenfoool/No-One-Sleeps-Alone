@@ -26,3 +26,5 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 Добавлены Stockpile, ItemCatalog, RecipeCatalog, WorldObject, ShelterState, ShelterActions и ShelterRuntime. Среда обновляется до потребностей по before_survivor_tick; подтверждённые результаты AI выполняются атомарно. Реальная навигация, физический инвентарь, строительные сцены и визуальные адаптеры ещё отсутствуют. См. SHELTER_RUNTIME.md.
 
 Добавлены InfectedState, InfectedPerception, CombatSimulation и CombatRuntime. Восприятие и контакт задаёт сцена, результат боя изменяет логические состояния; after_world_tick обновляет угрозу и предложения до потребностей и AI. См. COMBAT_RUNTIME.md. Директор и распространение шума ещё не реализованы.
+
+Добавлены LocationState, LocationCatalog, ExpeditionSimulation, EventDirector и WorldRuntime. Абстрактные вылазки исключают участников из локального AI/боя; груз доставляется однократно при подтверждении возвращения. Директор использует факты среды и существующих заражённых; не спавнит их. См. WORLD_RUNTIME.md.

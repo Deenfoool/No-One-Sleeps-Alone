@@ -21,6 +21,7 @@ var _infected: Dictionary = {}
 var _survivors: Dictionary = {}
 var _observations: Dictionary = {}
 var _contacts: Dictionary = {}
+var _away: Dictionary = {}
 var _equipment: Dictionary = {}
 var _last_defense: Dictionary = {}
 var _serial: int = 0
@@ -47,7 +48,20 @@ func remove_survivor(id: String) -> void:
 	_survivors.erase(id)
 	_equipment.erase(id)
 	_contacts.erase(id)
+	_away.erase(id)
 	_last_defense.erase(id)
+
+func set_away(id: String,away: bool) -> void:
+	if not _survivors.has(id): return
+	if away: _away[id] = true
+	else: _away.erase(id)
+	_contacts.erase(id)
+	# Remove observations of that person; scene must submit fresh contact on return.
+	for zid in _observations:
+		var filtered: Array = []
+		for item in _observations[zid]:
+			if str(item.get("target_id","")) != id: filtered.append(item)
+		_observations[zid] = filtered
 
 func infected(id: String) -> Infected:
 	return _infected.get(id) as Infected
@@ -61,7 +75,7 @@ func set_observations(id: String, observations: Array) -> bool:
 
 func set_contacts(id: String, contacts: Dictionary) -> bool:
 	# Survivor-specific perceived targets: infected id -> distance, visible, contact.
-	if not _survivors.has(id): return false
+	if not _survivors.has(id) or _away.has(id): return false
 	for target in contacts:
 		if not contacts[target] is Dictionary: return false
 		var distance: float = float(contacts[target].get("distance",-1.0))
@@ -102,7 +116,7 @@ func step(minute: int, shelter: Shelter) -> bool:
 			var target: String = str(observation.get("target_id",""))
 			if not target.is_empty():
 				var s: State = _survivors.get(target) as State
-				if s == null or not s.is_alive(): continue
+				if s == null or not s.is_alive() or _away.has(target): continue
 			candidates.append(observation)
 		var seen := _perception.choose(candidates)
 		if seen.is_empty():
@@ -154,7 +168,7 @@ func _hit_survivor(z: Infected,s: State) -> void:
 func can_defend(id: String,target: String,shelter: Shelter) -> bool:
 	var s: State = _survivors.get(id) as State
 	var z := infected(target)
-	if s == null or not s.is_alive() or z == null or not z.is_alive(): return false
+	if _away.has(id) or s == null or not s.is_alive() or z == null or not z.is_alive(): return false
 	var c: Dictionary = _contacts.get(id,{}).get(target,{})
 	if c.is_empty() or not bool(c.get("visible",false)) or bool(c.get("blocked",false)): return false
 	var weapon: Dictionary = WEAPONS[_equipment[id]["weapon"]]
@@ -188,4 +202,4 @@ func defense_targets(id: String,shelter: Shelter) -> Array[String]:
 func snapshot() -> Dictionary:
 	var zombies: Dictionary = {}
 	for id in _infected: zombies[id] = _infected[id].snapshot()
-	return {"minute":current_minute,"infected":zombies,"equipment":_equipment.duplicate(true),"last_defense":_last_defense.duplicate(),"serial":_serial,"rng_state":_rng.state}
+	return {"minute":current_minute,"infected":zombies,"equipment":_equipment.duplicate(true),"away":_away.duplicate(),"last_defense":_last_defense.duplicate(),"serial":_serial,"rng_state":_rng.state}

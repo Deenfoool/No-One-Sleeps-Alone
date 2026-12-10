@@ -11,6 +11,7 @@ var _group: Group
 var _home: ShelterRuntime
 var _contexts: Dictionary = {}
 var _background: Dictionary = {}
+var _away: Dictionary = {}
 
 func bind_group(group: Group, home: ShelterRuntime, seed_value: int = 0) -> bool:
 	if group == null or home == null or home.actions == null or is_instance_valid(_group): return false
@@ -44,8 +45,14 @@ func set_background_threat(id: String, value: float) -> bool:
 	_background[id] = clampf(value,0.0,1.0)
 	return true
 
+func set_away(id: String,away: bool) -> void:
+	if not _contexts.has(id): return
+	if away: _away[id] = true
+	else: _away.erase(id)
+	combat.set_away(id,away)
+
 func refresh_offers(id: String) -> bool:
-	if not _contexts.has(id): return false
+	if not _contexts.has(id) or _away.has(id): return false
 	var offers: Array = _home.actions.offers_for(id)
 	for target in combat.defense_targets(id,_home.shelter):
 		var o := Offer.new()
@@ -66,10 +73,12 @@ func _on_tick(minute: int) -> void:
 			_home.external_offer_actors.erase(id)
 			_contexts.erase(id)
 			_background.erase(id)
+			_away.erase(id)
 	combat.step(minute,_home.shelter)
 	ids = _contexts.keys()
 	ids.sort()
 	for id in ids:
+		if _away.has(id): continue
 		var c: Context = _contexts[id]
 		c.perceived_threat = maxf(float(_background[id]),combat.threat_for(id))
 		refresh_offers(id)

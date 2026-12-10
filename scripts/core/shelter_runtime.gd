@@ -9,6 +9,7 @@ var shelter := Shelter.new()
 var actions: Actions
 var _group: Group
 var _contexts: Dictionary = {}
+var away_actors: Dictionary = {}
 var external_offer_actors: Dictionary = {} # CombatRuntime merges offers for these actors.
 
 func bind_group(group: Group) -> bool:
@@ -34,6 +35,7 @@ func register_actor(state: State, context: Context, skills: Dictionary = {}, int
 func remove_actor(id: String) -> void:
 	_contexts.erase(id)
 	external_offer_actors.erase(id)
+	away_actors.erase(id)
 	if actions != null: actions.remove_actor(id)
 
 func _on_tick(_minute: int) -> void:
@@ -44,6 +46,7 @@ func _on_tick(_minute: int) -> void:
 		if _group.get_state(id) == null:
 			remove_actor(id)
 			continue
+		if away_actors.has(id): continue
 		var c: Context = _contexts[id]
 		var room_id: String = actions.location(id)
 		var room: Dictionary = shelter.room(room_id)
