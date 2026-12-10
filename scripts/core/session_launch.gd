@@ -1,21 +1,27 @@
 extends Node
-## Technical-session launch payload and one local replay save slot.
-const PATH := "user://preview_session.dat"
-const VERSION := 1
+## Session launch and local save slots. New checkpoints never replay history.
+const Store = preload("res://scripts/saving/slot_store.gd")
+const Session = preload("res://scripts/core/preview_session.gd")
+const LEGACY_PATH := "user://preview_session.dat"
+const VERSION := 2
+const MANUAL_SLOTS := ["manual_1","manual_2","manual_3","manual_4","manual_5"]
+const AUTOSAVE_MINUTES := 60
+var store := Store.new()
 var pending: Dictionary = {}
 var last_error: String = ""
+var last_notice: String = ""
 
 func new_game(seed_value: int,profiles: Array[Dictionary],house: String) -> void:
-	pending = {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"commands":[],"speed":1}
+	pending = {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1}
+	last_notice = ""
 
 func valid(data: Variant) -> bool:
 	if not data is Dictionary: return false
-	if data.get("version") != VERSION or data.get("house") != "preview_house": return false
+	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
 	if data["minute"] < 0 or data["minute"] > 43200 or data.get("speed") not in [1,2,4]: return false
 	var profiles = data.get("profiles")
-	var commands = data.get("commands")
-	if not profiles is Array or profiles.size() != 4 or not commands is Array or commands.size() > 20000: return false
+	if not profiles is Array or profiles.size() != 4: return false
 	var ids: Dictionary = {}
 	for p in profiles:
 		if not p is Dictionary or not p.get("id") is String or p["id"].is_empty() or ids.has(p["id"]): return false
@@ -32,6 +38,20 @@ func valid(data: Variant) -> bool:
 				if not trait is String: return false
 		if typeof(p.get("age")) != TYPE_INT or p["age"] < 18 or p["age"] > 65: return false
 		ids[p["id"]] = true
+	if data["version"] == VERSION:
+		if not data.has("state"): return data["minute"] == 0 and not data.has("slot")
+		if not data["state"] is Dictionary: return false
+		var clock = data["state"].get("clock")
+		if not clock is Dictionary or clock.get("minute") != data["minute"] or clock.get("speed") != data["speed"]: return false
+		if data.has("view"):
+			var view = data["view"]
+			if not view is Dictionary or view.get("zone") not in ["home","site"] or not view.get("camera_position") is Vector3 or not view["camera_position"].is_finite() or not view.get("camera_rotation") is Vector3 or not view["camera_rotation"].is_finite(): return false
+			if not view.get("fov") is float or not is_finite(view["fov"]) or view["fov"] < 24.0 or view["fov"] > 70.0 or not view.get("selected") is Array: return false
+			for id in view["selected"]:
+				if not ids.has(id): return false
+		return true
+	var commands = data.get("commands")
+	if not commands is Array or commands.size() > 20000: return false
 	var previous: int = 0
 	for cmd in commands:
 		if not cmd is Dictionary or typeof(cmd.get("minute")) != TYPE_INT or cmd["minute"] < previous or cmd["minute"] > data["minute"]: return false
@@ -40,39 +60,113 @@ func valid(data: Variant) -> bool:
 		if cmd["kind"] == "order" and (not cmd.get("action") is String or typeof(cmd.get("append")) != TYPE_BOOL): return false
 		if cmd["kind"] == "depart":
 			if cmd.get("location") != "preview_shop" or not cmd.get("members") is Array or cmd["members"].is_empty() or cmd["members"].size() > 4: return false
-			var members_seen: Dictionary = {}
+			var seen: Dictionary = {}
 			for id in cmd["members"]:
-				if members_seen.has(id): return false
-				members_seen[id] = true
-			for id in cmd["members"]:
-				if not ids.has(id): return false
+				if not ids.has(id) or seen.has(id): return false
+				seen[id] = true
 		if cmd["kind"] == "exit" and not cmd.get("trip") is String: return false
 		previous = cmd["minute"]
 	return true
 
-func read_save() -> Dictionary:
-	for path in [PATH,PATH+".bak"]:
+func slot_label(slot: String) -> String:
+	if slot == "auto": return "Автосохранение"
+	if slot == "legacy": return "Старое сохранение (формат 1)"
+	return "Слот "+slot.trim_prefix("manual_")
+
+func _legacy() -> Dictionary:
+	for path in [LEGACY_PATH,LEGACY_PATH+".bak"]:
 		if not FileAccess.file_exists(path): continue
 		var f := FileAccess.open(path,FileAccess.READ)
-		if f == null or f.get_length() > 16000000: continue
+		if f == null or f.get_length() > Store.MAX_BYTES: continue
 		var data = f.get_var(false)
 		f.close()
-		if valid(data): return data
+		if valid(data) and data["version"] == 1: return data
 	return {}
 
-func load_game() -> bool:
-	pending = read_save()
-	return not pending.is_empty()
+func _candidates(slot: String) -> Array[Dictionary]:
+	if slot == "legacy":
+		var old := _legacy()
+		return [] if old.is_empty() else [{"data":old,"recovered":false}]
+	var result: Array[Dictionary] = []
+	for candidate in store.candidates(slot):
+		var data: Dictionary = candidate["data"]
+		if data.get("version") == VERSION and data.has("state") and typeof(data.get("saved_at")) == TYPE_INT and valid(data): result.append(candidate)
+	return result
 
-func save_game(data: Dictionary) -> bool:
-	if not valid(data): return false
-	var f := FileAccess.open(PATH+".tmp",FileAccess.WRITE)
-	if f == null: return false
-	f.store_var(data,false)
-	f.flush()
-	var ok: bool = f.get_error() == OK
-	f.close()
-	if not ok: return false
-	if FileAccess.file_exists(PATH):
-		if DirAccess.rename_absolute(ProjectSettings.globalize_path(PATH),ProjectSettings.globalize_path(PATH+".bak")) != OK: return false
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(PATH+".tmp"),ProjectSettings.globalize_path(PATH)) == OK
+func slot_info(slot: String) -> Dictionary:
+	var candidates := _candidates(slot)
+	var label := slot_label(slot)
+	if candidates.is_empty():
+		return {"id":slot,"title":label,"exists":store.exists(slot),"available":false,"detail":"Повреждено или несовместимо" if store.exists(slot) else "Пустой слот","saved_at":0}
+	var data: Dictionary = candidates[0]["data"]
+	var date: int = int(data.get("saved_at",0))
+	var m: int = data["minute"]
+	var alive: int = 4
+	if data.has("state"):
+		var states = data["state"].get("survivors",{})
+		if states is Dictionary:
+			alive = 0
+			for s in states.values():
+				if s is Dictionary and float(s.get("health",0)) > 0.0: alive += 1
+	var detail: String = "День %d · %02d:%02d · живых %d" % [floori(float(m)/1440.0)+1,floori(float(m%1440)/60.0),m%60,alive]
+	if date > 0: detail += " · "+Time.get_datetime_string_from_unix_time(date,true)+" UTC"
+	if candidates[0]["recovered"]: detail += " · резервная копия"
+	return {"id":slot,"title":label,"exists":true,"available":true,"detail":detail,"saved_at":date}
+
+func slots() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for slot in Store.SLOTS: result.append(slot_info(slot))
+	if not _legacy().is_empty(): result.append(slot_info("legacy"))
+	return result
+
+func latest_slot() -> String:
+	var latest: String = ""
+	var stamp: int = -1
+	for info in slots():
+		if info["available"] and int(info["saved_at"]) > stamp:
+			stamp = info["saved_at"]
+			latest = info["id"]
+	return latest
+
+func read_save() -> Dictionary:
+	var slot := latest_slot()
+	if slot.is_empty(): return {}
+	var data := _candidates(slot)
+	return {} if data.is_empty() else data[0]["data"]
+
+func load_game(slot: String = "") -> bool:
+	last_notice = ""
+	last_error = ""
+	if slot.is_empty(): slot = latest_slot()
+	if slot.is_empty():
+		last_error = "Сохранений пока нет."
+		return false
+	# Validate full checkpoint on a new detached candidate before replacing active scene.
+	for candidate in _candidates(slot):
+		var data: Dictionary = candidate["data"]
+		var session := Session.new()
+		var restored: bool = session.restore(data)
+		session.free()
+		if restored:
+			pending = data.duplicate(true)
+			if candidate["recovered"]: last_notice = "Загружена резервная копия."
+			if data["version"] == 1: last_notice = "Старый формат загружен. Сохраните игру в новом слоте."
+			return true
+	last_error = "Не удалось восстановить сохранение. Текущая игра не изменена."
+	return false
+
+func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
+	last_error = ""
+	if slot not in Store.SLOTS or data.get("version") != VERSION or not data.has("state") or not valid(data):
+		last_error = "Некорректное состояние или слот."
+		return false
+	var payload := data.duplicate(true)
+	payload["slot"] = slot
+	payload["saved_at"] = int(Time.get_unix_time_from_system())
+	if not store.write(slot,payload):
+		last_error = "Не удалось записать файл сохранения."
+		return false
+	return true
+
+func delete_slot(slot: String) -> bool:
+	return store.erase(slot)
