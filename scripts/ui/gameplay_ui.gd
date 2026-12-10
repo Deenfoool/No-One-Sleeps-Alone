@@ -1,5 +1,6 @@
 extends Control
 ## Presentation only. Controller supplies known information and validates all emitted requests.
+const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
@@ -123,7 +124,7 @@ func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: 
 		var b: Button = _actor_buttons[id]
 		var health: float = float(a.get("health",0.0))
 		var portrait: Texture2D = a.get("portrait",null) as Texture2D
-		b.icon = portrait
+		b.icon = portrait if portrait != null else Portraits.texture(str(a.get("portrait_id","")))
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -188,6 +189,8 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 
 func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = []) -> void:
 	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
+	var appearance: Dictionary = profile.get("appearance",{})
+	Portraits.view(v,str(appearance.get("portrait_id","")),Vector2(120,120))
 	v.add_child(UI.wrap_label("%s  /  %s лет" % [profile.get("profession_name",""),profile.get("age","—")],UI.AMBER))
 	for pair in NEEDS:
 		var value: float = float(state.get(pair[0],0.0))
@@ -232,7 +235,9 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 
 func show_map(locations: Array,actors: Array) -> void:
 	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")
-	v.add_child(UI.wrap_label("Доступные известные локации. Географическая карта и маршруты подключаются из игрового мира.",UI.MUTED))
+	var map_art := Art.image(v,Art.MAP)
+	map_art.custom_minimum_size = Vector2(0,320)
+	v.add_child(UI.wrap_label("Карта района. Доступные локации и маршруты определяет игровой мир.",UI.MUTED))
 	var members: Array[String] = []
 	for a in actors:
 		var id: String = str(a.get("id",""))
@@ -271,8 +276,10 @@ func show_pause(can_save: bool = false,can_load: bool = false) -> void:
 	v.add_child(UI.button("НАСТРОЙКИ",func(): settings_requested.emit()))
 	v.add_child(UI.button("ГЛАВНОЕ МЕНЮ",func(): main_menu_requested.emit()))
 
-func show_loading(message: String,progress: float) -> void:
+func show_loading(message: String,progress: float,kind: String = "forest") -> void:
 	var v := _open_window("loading","ЗАГРУЗКА")
+	var background := Art.image(v,str(Art.LOADING.get(kind,Art.LOADING["forest"])),true)
+	background.custom_minimum_size = Vector2(0,280)
 	v.add_child(UI.wrap_label(message,UI.MUTED))
 	var bar := ProgressBar.new()
 	bar.max_value = 1.0

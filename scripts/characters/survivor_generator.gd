@@ -1,4 +1,5 @@
 extends RefCounted
+const Portraits = preload("res://scripts/characters/portrait_catalog.gd")
 const Profile = preload("res://scripts/characters/survivor_profile.gd")
 const Traits = preload("res://scripts/characters/personality/trait_catalog.gd")
 const Backgrounds = preload("res://scripts/characters/personality/background_catalog.gd")
@@ -33,6 +34,7 @@ func roll() -> Profile:
 	_generate_skills(p, job, childhood)
 	_generate_traits(p)
 	_generate_appearance(p)
+	p.appearance["portrait_id"] = Portraits.choose(p.sex,p.age,p.id)
 	return p
 
 func _generate_skills(p: Profile, job: Dictionary, childhood: Dictionary) -> void:

@@ -1,5 +1,6 @@
 extends Control
 ## Functional shell; no fictitious campaign, saves or house models.
+const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
@@ -161,6 +162,10 @@ func show_roster() -> void:
 		var p = roster.member(i)
 		var b := UI.button("%02d  %s\n%s" % [i+1,p.full_name(),p.profession_name],_select_member.bind(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.icon = Portraits.texture(str(p.appearance.get("portrait_id","")))
+		b.expand_icon = true
+		b.custom_minimum_size.y = 64
+		b.add_theme_constant_override("icon_max_width",52)
 		if i == selected: UI.accent(b)
 		left.add_child(b)
 	var p = roster.member(selected)
@@ -171,10 +176,9 @@ func show_roster() -> void:
 	var preview := PanelContainer.new()
 	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.add_child(preview)
-	var text := UI.wrap_label("3D-ПРОСМОТР\nМодель и анимации персонажа ещё не подключены.",UI.MUTED)
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	preview.add_child(text)
+	var portrait := Portraits.view(preview,str(p.appearance.get("portrait_id","")),Vector2(200,200))
+	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_child(UI.wrap_label("Временный портрет • 3D-модель ещё не подключена",UI.MUTED,13))
 	center.add_child(UI.button("ПЕРЕБРОСИТЬ",func(): roster.reroll(selected); show_roster()))
 	var right := UI.panel(columns)
 	right.custom_minimum_size.x = 375

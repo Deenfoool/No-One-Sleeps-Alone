@@ -1,4 +1,6 @@
 extends SceneTree
+const Portraits = preload("res://scripts/ui/portrait_library.gd")
+const Catalog = preload("res://scripts/characters/portrait_catalog.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
@@ -12,6 +14,21 @@ func _initialize() -> void:
 func run() -> void:
 	check(Art.texture(Art.BACKGROUND) != null,"background imported")
 	check(Art.texture(Art.LOGO) != null,"logo imported")
+	check(Art.texture(Art.MAP) != null,"map imported")
+	for kind in Art.LOADING: check(Art.texture(Art.LOADING[kind]) != null,"loading "+kind)
+	for sex in Catalog.SEXES:
+		for group in Catalog.GROUPS:
+			for i in range(1,7):
+				var id: String = "%s/%s_%02d" % [sex,group,i]
+				check(Portraits.texture(id) != null,"portrait "+id)
+	for seed_value in range(100):
+		var r := Roster.new(seed_value)
+		var seen: Dictionary = {}
+		for i in range(r.size()):
+			var p = r.member(i)
+			var id: String = p.appearance["portrait_id"]
+			check(not seen.has(id),"unique portrait in roster")
+			seen[id] = true
 	check(UI.build().has_stylebox("hover","Button"),"theme hover")
 	check(Art.texture("res://assets/ui/icons/resources/meal.svg") != null,"resource icon imported")
 	var menu = Menu.instantiate()
