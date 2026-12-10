@@ -1,0 +1,8 @@
+# Godot cache and local state
+.godot/
+.import/
+export_presets.local.cfg
+exports/
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,19 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+config/name="No One Sleeps Alone"
+run/main_scene="res://scenes/world/bootstrap.tscn"
+config/features=PackedStringArray("4.0", "Forward Plus")
+
+[autoload]
+GameClock="*res://scripts/core/game_clock.gd"
+Controls="*res://scripts/core/controls.gd"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="forward_plus"

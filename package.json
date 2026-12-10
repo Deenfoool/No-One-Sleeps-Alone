@@ -1,8 +1,0 @@
-{
-  "name": "no-one-sleeps-alone",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node tests/simulation.test.js && node tests/shelter.test.js && node tests/visual.test.js && node tests/assets.test.js"
-  }
-}

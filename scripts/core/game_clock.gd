@@ -1,0 +1,48 @@
+extends Node
+## Technical foundation. Time rate and starting day are provisional.
+signal minute_changed(day: int, hour: int, minute: int)
+signal speed_changed(multiplier: int)
+signal tactical_pause_changed(paused: bool)
+
+const VALID_SPEEDS := [1, 2, 4]
+const MINUTES_PER_DAY := 1440
+var elapsed_minutes: int = 0
+var speed: int = 1
+var tactical_paused: bool = false
+var minutes_per_real_second: float = 1.0
+var _fraction: float = 0.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+func set_speed(multiplier: int) -> void:
+	if multiplier not in VALID_SPEEDS:
+		return
+	if speed != multiplier:
+		speed = multiplier
+		speed_changed.emit(speed)
+
+func toggle_tactical_pause() -> void:
+	tactical_paused = not tactical_paused
+	tactical_pause_changed.emit(tactical_paused)
+
+func advance(real_seconds: float) -> void:
+	if tactical_paused or real_seconds <= 0.0:
+		return
+	_fraction += real_seconds * minutes_per_real_second * speed
+	while _fraction >= 1.0:
+		_fraction -= 1.0
+		elapsed_minutes += 1
+		minute_changed.emit(day(), hour(), minute())
+
+func day() -> int:
+	return floori(float(elapsed_minutes) / MINUTES_PER_DAY) + 1
+
+func hour() -> int:
+	return floori(float(elapsed_minutes % MINUTES_PER_DAY) / 60.0)
+
+func minute() -> int:
+	return elapsed_minutes % 60
