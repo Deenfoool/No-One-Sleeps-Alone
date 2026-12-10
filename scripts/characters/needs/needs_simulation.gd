@@ -26,6 +26,7 @@ func step_minute(state: State, context: Context) -> void:
 			recovery_factor -= B.SLEEP_PAIN_PENALTY * state.pain / 100.0
 			recovery_factor -= B.SLEEP_FEAR_PENALTY * state.fear / 100.0
 			recovery_factor -= B.SLEEP_COLD_PENALTY * cold
+			recovery_factor -= clampf(state.grief_penalty, 0.0, 0.45)
 			if "insomnia" in state.chronic_conditions:
 				recovery_factor *= B.INSOMNIA_SLEEP_FACTOR
 		energy_rate *= maxf(0.0, recovery_factor)
@@ -123,6 +124,7 @@ func work_efficiency(state: State) -> float:
 	value *= 1.0 - 0.35 * state.fear / 100.0
 	value *= lerpf(0.7, 1.0, state.morale / 100.0)
 	value *= lerpf(0.5, 1.0, clampf((state.body_temperature - 30.0) / 7.0, 0.0, 1.0))
+	value *= 1.0 - clampf(state.grief_penalty, 0.0, 0.45)
 	return clampf(value, 0.0, 1.0)
 
 func movement_efficiency(state: State) -> float:
