@@ -4,15 +4,19 @@ extends Node
 const State = preload("res://scripts/characters/survivor_state.gd")
 const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Needs = preload("res://scripts/characters/needs/needs_simulation.gd")
+const Social = preload("res://scripts/characters/relationships/social_simulation.gd")
 
 signal survivor_updated(survivor_id: String)
 var _clock: Node
 var _states: Dictionary = {}
 var _contexts: Dictionary = {}
 var _needs := Needs.new()
+var social := Social.new()
 
 func bind_clock(clock: Node) -> bool:
-	if clock == null or not clock.has_signal("minute_changed"):
+	if clock == null or not clock.has_signal("minute_changed") or not ("elapsed_minutes" in clock):
+		return false
+	if not social.advance_to(int(clock.get("elapsed_minutes"))):
 		return false
 	unbind_clock()
 	_clock = clock
@@ -30,11 +34,14 @@ func _exit_tree() -> void:
 func register_survivor(state: State, context: Context) -> bool:
 	if state == null or context == null or state.survivor_id.is_empty() or _states.has(state.survivor_id):
 		return false
+	if not social.register_survivor(state):
+		return false
 	_states[state.survivor_id] = state
 	_contexts[state.survivor_id] = context
 	return true
 
 func remove_survivor(id: String) -> void:
+	social.unregister_survivor(id)
 	_states.erase(id)
 	_contexts.erase(id)
 
@@ -48,11 +55,16 @@ func set_context(id: String, context: Context) -> bool:
 	return true
 
 func _on_minute_changed(_day: int, _hour: int, _minute: int) -> void:
+	if not social.advance_to((_day - 1) * 1440 + _hour * 60 + _minute):
+		return
 	var ids: Array = _states.keys()
 	ids.sort()
 	for id in ids:
 		if _states.has(id) and _contexts.has(id):
-			_needs.step_minute(_states[id], _contexts[id])
+			var state: State = _states[id]
+			if state.is_alive():
+				state.grief_penalty = social.grief_penalty(id)
+			_needs.step_minute(state, _contexts[id])
 	for id in ids:
 		if _states.has(id):
 			survivor_updated.emit(id)
