@@ -9,6 +9,7 @@ godot --headless --path . --script res://tests/test_clock.gd
 godot --headless --path . --script res://tests/test_character_generation.gd
 godot --headless --path . --script res://tests/test_survivor_needs.gd
 godot --headless --path . --script res://tests/test_social_simulation.gd
+godot --headless --path . --script res://tests/test_action_ai.gd
 ```
 Каждая команда должна завершиться без ошибок парсинга, тесты — с кодом 0. Эти команды подготовлены, но не были исполнены в текущем чате (нет Godot).
 Не отмечать тесты пройденными без фактического запуска. При ошибках исправлять причину, а не ослаблять проверку.
@@ -30,3 +31,6 @@ var group_data = roster.snapshot()
 
 ## Социальная симуляция
 Прочитать SOCIAL_SIMULATION.md. После регистрации стартовой группы и установки физиологии вызвать group.social.apply_intro_memories(ids, group.social.current_minute). Не начислять повторно мораль за вступление. После завершённых действий уведомлять только участников и известных свидетелей; не делать всех пешек всезнающими. Сохранять ID внешних NPC и событий. Файловые сохранения и автоматические социальные действия ещё не реализованы.
+
+## AI
+Прочитать AI_RUNTIME.md. Создать адаптер сцены для известных возможностей, подтверждения прибытия и результата; включить group.ai.configure(id,true,true) после регистрации. Не реализовывать бесплатные ресурсы или телепортацию. Тесты использовать до визуальной интеграции.

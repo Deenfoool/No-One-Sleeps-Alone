@@ -5,6 +5,7 @@ const State = preload("res://scripts/characters/survivor_state.gd")
 const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Needs = preload("res://scripts/characters/needs/needs_simulation.gd")
 const Social = preload("res://scripts/characters/relationships/social_simulation.gd")
+const AI = preload("res://scripts/characters/ai/action_controller.gd")
 
 signal survivor_updated(survivor_id: String)
 var _clock: Node
@@ -12,12 +13,16 @@ var _states: Dictionary = {}
 var _contexts: Dictionary = {}
 var _needs := Needs.new()
 var social := Social.new()
+var ai := AI.new()
 
 func bind_clock(clock: Node) -> bool:
 	if clock == null or not clock.has_signal("minute_changed") or not ("elapsed_minutes" in clock):
 		return false
+	if int(clock.get("elapsed_minutes")) < ai.current_minute:
+		return false
 	if not social.advance_to(int(clock.get("elapsed_minutes"))):
 		return false
+	ai.sync_time(int(clock.get("elapsed_minutes")))
 	unbind_clock()
 	_clock = clock
 	_clock.connect("minute_changed", _on_minute_changed)
@@ -36,11 +41,15 @@ func register_survivor(state: State, context: Context) -> bool:
 		return false
 	if not social.register_survivor(state):
 		return false
+	if not ai.register_actor(state):
+		social.unregister_survivor(state.survivor_id)
+		return false
 	_states[state.survivor_id] = state
 	_contexts[state.survivor_id] = context
 	return true
 
 func remove_survivor(id: String) -> void:
+	ai.remove_actor(id)
 	social.unregister_survivor(id)
 	_states.erase(id)
 	_contexts.erase(id)
@@ -57,6 +66,7 @@ func set_context(id: String, context: Context) -> bool:
 func _on_minute_changed(_day: int, _hour: int, _minute: int) -> void:
 	if not social.advance_to((_day - 1) * 1440 + _hour * 60 + _minute):
 		return
+	ai.sync_time(social.current_minute)
 	var ids: Array = _states.keys()
 	ids.sort()
 	for id in ids:
@@ -64,7 +74,14 @@ func _on_minute_changed(_day: int, _hour: int, _minute: int) -> void:
 			var state: State = _states[id]
 			if state.is_alive():
 				state.grief_penalty = social.grief_penalty(id)
-			_needs.step_minute(state, _contexts[id])
+			var context: Context = _contexts[id]
+			_needs.step_minute(state, context)
+	# Decisions occur after this minute of physiology; new activity applies next minute.
+	for id in ids:
+		if _states.has(id) and _contexts.has(id) and ai.enabled(id):
+			ai.tick_actor(id,_contexts[id],social)
+			if _contexts.has(id):
+				_contexts[id].activity = ai.activity(id)
 	for id in ids:
 		if _states.has(id):
 			survivor_updated.emit(id)
