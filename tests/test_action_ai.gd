@@ -12,6 +12,7 @@ func _initialize() -> void:
 	test_reservations()
 	test_emergencies()
 	test_failure()
+	test_replacement_and_no_escape()
 	test_clock()
 	print("Action AI: failures=",failures)
 	quit(0 if failures == 0 else 1)
@@ -58,9 +59,13 @@ func test_queue_and_execution() -> void:
 	check(ai.report_arrival("a",token,true),"arrival")
 	tick(ai,"a",c,3)
 	check(task(ai,"a")["phase"] == "work","work continues")
+	tick(ai,"a",c,3)
+	check(task(ai,"a")["remaining"] == 1,"duplicate tick cannot advance work")
 	tick(ai,"a",c,4)
 	check(task(ai,"a")["phase"] == "result","await result")
+	check(ai.can_report_result("a",token),"result token valid")
 	check(ai.report_result("a",token,true),"result")
+	check(not ai.can_report_result("a",token),"completed token invalid")
 	check(not ai.report_result("a",token,true),"stale result rejected")
 	tick(ai,"a",c,5)
 	check(task(ai,"a")["action_id"] == "two","second command")
@@ -144,6 +149,27 @@ func test_failure() -> void:
 	ai.set_offers("a",[])
 	tick(ai,"a",c,4)
 	check(task(ai,"a").is_empty(),"removed target cancels")
+
+func test_replacement_and_no_escape() -> void:
+	var ai := AI.new()
+	var s := person("a")
+	var c := Context.new()
+	setup(ai,s,[offer("one","work","slot"),offer("two","move")],false)
+	ai.submit_order("a","one")
+	tick(ai,"a",c,1)
+	var old: String = task(ai,"a")["token"]
+	ai.submit_order("a","two")
+	tick(ai,"a",c,2)
+	check(task(ai,"a")["action_id"] == "two","replacement interrupts prior order")
+	check(ai.reservations.snapshot().is_empty(),"replacement releases slot")
+	check(not ai.report_arrival("a",old,true),"old token rejected")
+	c.perceived_threat = 1.0
+	tick(ai,"a",c,3)
+	check(task(ai,"a").is_empty(),"danger interrupts even with no escape")
+	check(ai.snapshot("a")["queue"] == ["two"],"interrupted command preserved")
+	c.perceived_threat = 0.0
+	tick(ai,"a",c,4)
+	check(task(ai,"a")["action_id"] == "two","order resumes when safe")
 
 func test_clock() -> void:
 	var clock := Clock.new()

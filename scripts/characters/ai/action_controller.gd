@@ -26,7 +26,7 @@ var current_minute: int = 0
 func register_actor(state: State) -> bool:
 	if state == null or state.survivor_id.is_empty() or _agents.has(state.survivor_id):
 		return false
-	_agents[state.survivor_id] = {"state":state,"offers":{},"queue":Queue.new(),"active":{},"retry":{},"enabled":false,"autonomous":true,"replace":false,"last_reason":""}
+	_agents[state.survivor_id] = {"state":state,"offers":{},"queue":Queue.new(),"active":{},"retry":{},"enabled":false,"autonomous":true,"replace":false,"last_reason":"","last_tick":-1}
 	return true
 
 func remove_actor(id: String) -> void:
@@ -93,6 +93,8 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 	if not enabled(id): return
 	var a: Dictionary = _agents[id]
 	var state: State = a["state"]
+	if int(a["last_tick"]) == current_minute: return
+	a["last_tick"] = current_minute
 	if not state.is_alive():
 		cancel_orders(id,false)
 		_finish(id,"dead",false)
@@ -125,7 +127,8 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 	elif danger:
 		a["last_reason"] = "danger_no_reachable_escape"
 	else:
-		a["last_reason"] = "no_available_action"
+		if a["last_reason"] in ["started","no_available_action",""]:
+			a["last_reason"] = "no_available_action"
 
 func _choose(id: String, context: Context, social: Social, danger: bool) -> Dictionary:
 	var a: Dictionary = _agents[id]
@@ -206,6 +209,10 @@ func _progress(id: String) -> void:
 			result_requested.emit(id,active["token"],offer.id)
 	elif phase == "result" and elapsed >= MAX_RESULT_WAIT:
 		_finish(id,"result_timeout",false,true)
+
+func can_report_result(id: String, token: String) -> bool:
+	# Synchronous world executor checks this immediately before applying side effects.
+	return not _matching(id,token,"result").is_empty()
 
 func report_result(id: String, token: String, success: bool, reason: String = "") -> bool:
 	var active: Dictionary = _matching(id,token,"result")

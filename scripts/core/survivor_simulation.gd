@@ -75,6 +75,8 @@ func _on_minute_changed(_day: int, _hour: int, _minute: int) -> void:
 			if state.is_alive():
 				state.grief_penalty = social.grief_penalty(id)
 			var context: Context = _contexts[id]
+			if ai.enabled(id):
+				context.activity = ai.activity(id)
 			_needs.step_minute(state, context)
 	# Decisions occur after this minute of physiology; new activity applies next minute.
 	for id in ids:
