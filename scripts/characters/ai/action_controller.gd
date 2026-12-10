@@ -111,7 +111,7 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 			invalid = live.target_id != offer.target_id or live.slot_id != offer.slot_id or live.kind != offer.kind
 		if invalid:
 			_finish(id,"target_unavailable",false,true)
-		elif danger and offer.kind != "escape":
+		elif danger and offer.kind != "escape" and not (offer.kind == "defend" and bool(active["player"]) and state.fear < 90.0):
 			_finish(id,"interrupted_by_danger",true)
 		elif bool(a["replace"]) and active_tier < Policy.CRITICAL_TIER:
 			_finish(id,"replaced_by_order",false)
@@ -153,7 +153,7 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 			continue
 		if int(a["retry"].get(key,0)) > current_minute: continue
 		var tier: int = _policy.tier(state,context,offer,manual)
-		if danger and offer.kind != "escape": continue
+		if danger and offer.kind != "escape" and not (offer.kind == "defend" and manual and state.fear < 90.0): continue
 		if not danger and offer.kind == "escape" and not manual: continue
 		if not manual and not offer.autonomous: continue
 		if not manual and not bool(a["autonomous"]) and tier < Policy.CRITICAL_TIER: continue

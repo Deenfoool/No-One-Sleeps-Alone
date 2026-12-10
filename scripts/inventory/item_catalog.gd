@@ -11,7 +11,8 @@ const ITEMS := {
 	"medicine":"Медикаменты",
 	"bandage":"Бинт",
 	"fuel":"Топливо",
-	"boards":"Доски"
+	"boards":"Доски",
+	"ammo":"Боезапас"
 }
 
 static func valid(id: String) -> bool:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## One known, actor-specific opportunity. Stable id; target/slot identify actual world objects.
-const KINDS := ["escape","eat","sleep","rest","warm","treat","work","comfort","help","move","interact"]
+const KINDS := ["escape","eat","sleep","rest","warm","treat","work","comfort","help","move","interact","defend"]
 const ACTIVITIES := ["idle","rest","sleep","light_work","heavy_work","run"]
 var id: String = ""
 var kind: String = ""

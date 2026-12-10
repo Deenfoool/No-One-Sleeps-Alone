@@ -25,6 +25,8 @@ func ongoing_damage(state: State) -> bool:
 	return false
 
 func tier(state: State, context: Context, offer: Offer, player: bool) -> int:
+	if offer.kind == "defend" and player and danger(state,context) and state.fear < 90.0:
+		return SAFE_TIER + 10
 	if offer.kind == "escape" and danger(state,context):
 		return SAFE_TIER
 	if offer.kind == "eat" and state.satiety <= CRITICAL_FOOD:

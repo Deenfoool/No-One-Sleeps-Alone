@@ -24,3 +24,5 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 Добавлены ActionController, UtilityPolicy, ActionOffer, OrderQueue и ReservationTable. AI включается явно на пешку, получает возможности из мира, выбирает действие и требует подтверждения прибытия/результата. Подключён к SurvivorSimulation после тика потребностей. Реальное выполнение в сцене ещё не реализовано. См. AI_RUNTIME.md.
 
 Добавлены Stockpile, ItemCatalog, RecipeCatalog, WorldObject, ShelterState, ShelterActions и ShelterRuntime. Среда обновляется до потребностей по before_survivor_tick; подтверждённые результаты AI выполняются атомарно. Реальная навигация, физический инвентарь, строительные сцены и визуальные адаптеры ещё отсутствуют. См. SHELTER_RUNTIME.md.
+
+Добавлены InfectedState, InfectedPerception, CombatSimulation и CombatRuntime. Восприятие и контакт задаёт сцена, результат боя изменяет логические состояния; after_world_tick обновляет угрозу и предложения до потребностей и AI. См. COMBAT_RUNTIME.md. Директор и распространение шума ещё не реализованы.
