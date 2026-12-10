@@ -150,10 +150,17 @@ func _clear(node: Node) -> void:
 		child.queue_free()
 
 func close_window() -> void:
-	if is_instance_valid(_overlay): _overlay.queue_free()
+	if is_instance_valid(_overlay):
+		_overlay.hide()
+		_overlay.queue_free()
 	_overlay = null
 	_window = null
 	_window_name = ""
+
+func _dismiss_window() -> void:
+	var was_pause: bool = _window_name == "pause"
+	close_window()
+	if was_pause: resume_requested.emit()
 
 func _open_window(id: String,title: String) -> VBoxContainer:
 	close_context()
@@ -173,7 +180,7 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	var heading := UI.label(title,25)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
-	header.add_child(UI.button("×",close_window))
+	header.add_child(UI.button("×",_dismiss_window))
 	var line := ColorRect.new()
 	line.color = UI.RED
 	line.custom_minimum_size.y = 2
@@ -239,6 +246,8 @@ func show_map(locations: Array,actors: Array) -> void:
 	map_art.custom_minimum_size = Vector2(0,320)
 	v.add_child(UI.wrap_label("Карта района. Доступные локации и маршруты определяет игровой мир.",UI.MUTED))
 	var members: Array[String] = []
+	var feedback := UI.wrap_label("Выберите хотя бы одного участника.",UI.AMBER)
+	v.add_child(feedback)
 	for a in actors:
 		var id: String = str(a.get("id",""))
 		if id.is_empty(): continue
@@ -247,7 +256,8 @@ func show_map(locations: Array,actors: Array) -> void:
 		b.disabled = not bool(a.get("available",false))
 		b.toggled.connect(func(on):
 			if on and id not in members: members.append(id)
-			elif not on: members.erase(id))
+			elif not on: members.erase(id)
+			feedback.text = "Участников: %d" % members.size() if not members.is_empty() else "Выберите хотя бы одного участника.")
 		v.add_child(b)
 	for loc in locations:
 		if not bool(loc.get("discovered",false)): continue
@@ -287,7 +297,9 @@ func show_loading(message: String,progress: float,kind: String = "forest") -> vo
 	v.add_child(bar)
 
 func close_context() -> void:
-	if is_instance_valid(_context): _context.queue_free()
+	if is_instance_valid(_context):
+		_context.hide()
+		_context.queue_free()
 	_context = null
 
 func show_context(actor: String,title: String,actions: Array,at: Vector2) -> void:

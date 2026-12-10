@@ -7,6 +7,7 @@ run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.0", "Forward Plus")
 
 [autoload]
+SessionLaunch="*res://scripts/core/session_launch.gd"
 GameClock="*res://scripts/core/game_clock.gd"
 Controls="*res://scripts/core/controls.gd"
 

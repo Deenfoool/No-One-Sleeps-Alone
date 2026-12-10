@@ -1,0 +1,287 @@
+extends Node
+## Deterministic integration sandbox. Separate from final campaign and Blender geometry.
+const Clock = preload("res://scripts/core/game_clock.gd")
+const Group = preload("res://scripts/core/survivor_simulation.gd")
+const Home = preload("res://scripts/core/shelter_runtime.gd")
+const Weather = preload("res://scripts/core/weather_runtime.gd")
+const World = preload("res://scripts/core/world_runtime.gd")
+const State = preload("res://scripts/characters/survivor_state.gd")
+const Profile = preload("res://scripts/characters/survivor_profile.gd")
+const Context = preload("res://scripts/characters/needs/needs_context.gd")
+const Obj = preload("res://scripts/interaction/world_object.gd")
+const Offer = preload("res://scripts/characters/ai/action_offer.gd")
+const Location = preload("res://scripts/world/location_state.gd")
+const HOME_OBJECTS := {
+	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
+	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
+	"lamp":["lamp","Лампа",Vector2(4,-2)],"bed1":["bed","Кровать 1",Vector2(-4,2)],
+	"bed2":["bed","Кровать 2",Vector2(-2,2)],"bed3":["bed","Кровать 3",Vector2(0,2)],
+	"bed4":["bed","Кровать 4",Vector2(2,2)],"chair":["chair","Кресло",Vector2(4,2)],
+	"med":["medical_cabinet","Медшкаф",Vector2(-4,0)],"radio":["radio","Радио",Vector2(4,0)]
+}
+const SITE_OBJECTS := {"shop_shelf":["storage","Прилавок",Vector2(-3,-2)],"shop_box":["storage","Ящик",Vector2(3,-2)]}
+const EXIT := Vector2(0,3.8)
+var clock := Clock.new()
+var group := Group.new()
+var home := Home.new()
+var weather := Weather.new()
+var world := World.new()
+var profiles: Array[Dictionary] = []
+var seed_value: int = 0
+var commands: Array[Dictionary] = []
+var positions: Dictionary = {}
+var destinations: Dictionary = {}
+var pending_departure: Dictionary = {}
+var pending_exits: Dictionary = {}
+var journal: Array = []
+var initialized: bool = false
+
+func setup(data: Dictionary) -> bool:
+	if initialized: return false
+	seed_value = data["seed"]
+	profiles.assign(data["profiles"])
+	for node in [clock,group,home,weather,world]: add_child(node)
+	clock.set_process(false)
+	group.bind_clock(clock)
+	home.bind_group(group)
+	weather.bind_group(group,home,seed_value)
+	world.bind_group(group,home,null,seed_value)
+	home.shelter.add_room("room",12.0,0.8,0.5)
+	for id in HOME_OBJECTS:
+		var obj := Obj.new()
+		obj.id = id
+		obj.kind = HOME_OBJECTS[id][0]
+		obj.room_id = "room"
+		obj.switched_on = id in ["heater","lamp"]
+		home.shelter.add_object(obj)
+	for id in {"meal":12,"raw_food":10,"water":10,"wood":12,"metal":4,"cloth":4,"components":3,"medicine":4,"bandage":4,"boards":4,"fuel":3,"ammo":0}:
+		var qty: int = {"meal":12,"raw_food":10,"water":10,"wood":12,"metal":4,"cloth":4,"components":3,"medicine":4,"bandage":4,"boards":4,"fuel":3,"ammo":0}[id]
+		if qty > 0: home.shelter.stock.add(id,qty)
+	var loc := Location.new()
+	loc.id = "preview_shop"
+	loc.title = "Тестовый магазин"
+	loc.category = "shop"
+	loc.travel_minutes = 15
+	loc.discovered = true
+	loc.site.environment.add_room("room",5.0,0.5,0.5)
+	loc.supplies.add("meal",8)
+	loc.supplies.add("wood",6)
+	loc.supplies.add("medicine",3)
+	loc.add_container("shop_shelf","room","shop_shelf",{"meal":8})
+	loc.add_container("shop_box","room","shop_box",{"wood":6,"medicine":3})
+	world.expeditions.add_location(loc)
+	group.ai.travel_requested.connect(_travel)
+	group.ai.action_finished.connect(_finished)
+	group.ai.result_requested.connect(_result)
+	group.ai.order_failed.connect(func(actor,action,reason): _log(actor+": "+action+" / "+reason))
+	home.actions.radio_checked.connect(func(_actor,_radio): _log("Радио: эфир проверен. Новых сообщений нет."))
+	world.director_event.connect(func(event): _log(str(event["kind"])); world.director.resolve(event["id"],true))
+	world.expedition_event.connect(func(event): _log(str(event["trip_id"])+": "+str(event["kind"])))
+	group.after_world_tick.connect(_tick)
+	for i in range(profiles.size()):
+		var p: Dictionary = profiles[i]
+		var profile := Profile.new()
+		profile.id = p["id"]
+		profile.positive_traits.assign(p["positive_traits"])
+		profile.negative_traits.assign(p["negative_traits"])
+		profile.mixed_traits.assign(p["mixed_traits"])
+		profile.health_conditions.assign(p["health_conditions"])
+		var s := State.new(profile)
+		s.apply_intro_state(seed_value+i)
+		var c := Context.new()
+		group.register_survivor(s,c)
+		home.register_actor(s,c,p["skills"],p["interests"])
+		world.register_actor(s,c)
+		home.actions.set_location(s.survivor_id,"room")
+		home.external_offer_actors[s.survivor_id] = true
+		positions[s.survivor_id] = Vector2(-1.5+i,0)
+		group.ai.configure(s.survivor_id,true)
+		_refresh(s.survivor_id)
+	var ids: Array[String] = []
+	for p in profiles: ids.append(p["id"])
+	group.social.apply_intro_memories(ids,0)
+	initialized = true
+	_log("Технический полигон. Катсцена временно пропущена.")
+	return true
+
+func actor_zone(id: String) -> String:
+	var phase: String = world.expeditions.phase_of(id)
+	if phase == "on_site": return "site"
+	if not phase.is_empty(): return "road"
+	return "home"
+
+func point(zone: String,target: String) -> Variant:
+	if target == "exit": return EXIT
+	var objects: Dictionary = SITE_OBJECTS if zone == "site" else HOME_OBJECTS
+	if objects.has(target):
+		# Interaction point on the accessible side, not inside furniture.
+		var v: Vector2 = objects[target][2]
+		return v+Vector2(0,-0.65 if v.y > 0 else 0.65)
+	if target.begins_with("grid_"):
+		var parts := target.split("_")
+		if parts.size() == 3 and parts[1].is_valid_int() and parts[2].is_valid_int():
+			var x: int = parts[1].to_int()
+			var y: int = parts[2].to_int()
+			if absi(x) <= 3 and absi(y) <= 1: return Vector2(x,y)
+	return null
+
+func _routes(zone: String) -> Array:
+	var result: Array = []
+	var prefix: String = "site:route:" if zone == "site" else "preview:move:"
+	var targets: Array = ["exit"]
+	for x in range(-3,4):
+		for y in range(-1,2): targets.append("grid_%d_%d" % [x,y])
+	for target in targets:
+		var o := Offer.new()
+		o.id = prefix+target
+		o.target_id = target
+		o.kind = "move"
+		o.autonomous = false
+		o.duration_minutes = 1
+		o.travel_minutes = 12
+		result.append(o)
+	return result
+
+func _refresh(id: String) -> void:
+	var s = group.get_state(id)
+	if s == null or not s.is_alive(): return
+	var zone: String = actor_zone(id)
+	if zone == "home":
+		var known: Dictionary = {}
+		for key in HOME_OBJECTS: known[key] = {"travel":12}
+		home.actions.set_access(id,known)
+		var offers: Array = home.actions.offers_for(id)
+		offers.append_array(_routes(zone))
+		group.ai.set_offers(id,offers)
+	elif zone == "site":
+		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
+		world.site_actions.set_routes(id,_routes(zone))
+		world.site_actions.refresh(id)
+
+func _travel(id: String,token: String,target: String) -> void:
+	var p = point(actor_zone(id),target)
+	if p == null:
+		group.ai.report_arrival(id,token,false)
+		return
+	destinations[id] = {"token":token,"point":p,"target":target}
+
+func _finished(id: String,token: String,action: String,reason: String) -> void:
+	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
+	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
+
+func _result(id: String,token: String,action: String) -> void:
+	if not action.begins_with("preview:move:"): return
+	var target: String = action.trim_prefix("preview:move:")
+	var p = point("home",target)
+	group.ai.report_result(id,token,p != null and positions[id].distance_to(p) < 0.01,"position_changed")
+
+func _tick(_minute: int) -> void:
+	for id in destinations.keys():
+		var d: Dictionary = destinations[id]
+		var s = group.get_state(id)
+		if s == null or not s.is_alive():
+			destinations.erase(id)
+			continue
+		var p: Vector2 = positions[id]
+		p = p.move_toward(d["point"],0.85)
+		positions[id] = p
+		if actor_zone(id) == "site":
+			world.site_actions.set_position(id,"room",d["target"] if p.distance_to(d["point"]) < 0.01 else "walking")
+		if p.distance_to(d["point"]) < 0.01:
+			destinations.erase(id)
+			group.ai.report_arrival(id,d["token"],true)
+	if not pending_departure.is_empty():
+		var members: Array[String] = []
+		members.assign(pending_departure["members"])
+		if _all_at_exit(members,"home"):
+			var trip: String = world.depart(pending_departure["location"],members)
+			if not trip.is_empty(): pending_departure.clear()
+		elif _any_dead(members): pending_departure.clear()
+	for trip in pending_exits.keys():
+		var members: Array[String] = world.expeditions.living_members(trip)
+		if members.is_empty(): pending_exits.erase(trip)
+		elif _all_at_exit(members,"site") and world.confirm_site_exit(trip,"exit"): pending_exits.erase(trip)
+	var trips: Dictionary = world.expeditions._trips
+	var keys: Array = trips.keys()
+	keys.sort()
+	for id in keys:
+		var phase: String = trips[id]["phase"]
+		if phase == "awaiting_entry":
+			if world.confirm_site_entry(id,"room","exit"):
+				for actor in world.expeditions.living_members(id): positions[actor] = EXIT
+		elif phase == "awaiting_return":
+			var members: Array[String] = world.expeditions.living_members(id)
+			if world.confirm_return(id,"room"):
+				for actor in members: positions[actor] = EXIT
+	for p in profiles: _refresh(p["id"])
+
+func _all_at_exit(ids: Array[String],zone: String) -> bool:
+	if ids.is_empty(): return false
+	for id in ids:
+		var s = group.get_state(id)
+		if s == null or not s.is_alive() or actor_zone(id) != zone or positions[id].distance_to(EXIT) >= 0.01: return false
+	return true
+
+func _any_dead(ids: Array[String]) -> bool:
+	for id in ids:
+		var s = group.get_state(id)
+		if s == null or not s.is_alive(): return true
+	return false
+
+func apply_command(cmd: Dictionary,record: bool = true) -> bool:
+	var kind: String = cmd["kind"]
+	match kind:
+		"order":
+			var id: String = cmd["actor"]
+			if not group.ai.submit_order(id,cmd["action"],cmd["append"]): return false
+			# A fresh manual order cancels a pending group departure for this actor.
+			if id in pending_departure.get("members",[]): pending_departure.clear()
+			var trip: String = world.expeditions.trip_of(id)
+			pending_exits.erase(trip)
+		"cancel":
+			var id: String = cmd["actor"]
+			if not group.ai.cancel_orders(id): return false
+			if id in pending_departure.get("members",[]): pending_departure.clear()
+			pending_exits.erase(world.expeditions.trip_of(id))
+		"depart":
+			if not pending_departure.is_empty() or cmd["location"] != "preview_shop": return false
+			var members: Array[String] = []
+			members.assign(cmd["members"])
+			if members.is_empty() or _any_dead(members): return false
+			for id in members:
+				if actor_zone(id) != "home" or not group.ai.enabled(id): return false
+			for id in members: group.ai.submit_order(id,"preview:move:exit")
+			pending_departure = {"location":cmd["location"],"members":members}
+		"exit":
+			var trip: String = cmd["trip"]
+			var members: Array[String] = world.expeditions.living_members(trip)
+			if members.is_empty(): return false
+			for id in members:
+				if actor_zone(id) != "site": return false
+			for id in members: group.ai.submit_order(id,"site:route:exit")
+			pending_exits[trip] = true
+		_: return false
+	if record:
+		var stored := cmd.duplicate(true)
+		stored["minute"] = clock.elapsed_minutes
+		commands.append(stored)
+	return true
+
+func restore(data: Dictionary) -> bool:
+	if not setup(data): return false
+	var index: int = 0
+	var history: Array = data["commands"]
+	for minute in range(int(data["minute"])+1):
+		while index < history.size() and history[index]["minute"] == minute:
+			if not apply_command(history[index]): return false
+			index += 1
+		if minute < data["minute"]: clock.advance(1.0)
+	clock.set_speed(data["speed"])
+	return index == history.size()
+
+func save_data() -> Dictionary:
+	return {"version":1,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","minute":clock.elapsed_minutes,"commands":commands.duplicate(true),"speed":clock.speed}
+
+func _log(message: String) -> void:
+	journal.append({"time":"День %d %02d:%02d" % [clock.day(),clock.hour(),clock.minute()],"text":message})
+	if journal.size() > 200: journal.pop_front()

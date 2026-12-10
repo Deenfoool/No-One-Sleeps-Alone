@@ -1,0 +1,337 @@
+extends Node3D
+## Temporary real 3D test scene. Production Blender scenes replace this adapter.
+const Session = preload("res://scripts/core/preview_session.gd")
+const UI = preload("res://scripts/ui/survival_theme.gd")
+const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
+const Menu = preload("res://scenes/ui/main_menu.tscn")
+const Items = preload("res://scripts/inventory/item_catalog.gd")
+var session := Session.new()
+var hud
+var camera := Camera3D.new()
+var scenery := Node3D.new()
+var pawns: Dictionary = {}
+var selected: Array[String] = []
+var zone: String = "home"
+var status: Label
+var switch_button: Button
+var return_button: Button
+var settings_menu: Control
+var modal_pause: bool = false
+var previous_pause: bool = false
+var _ready_ok: bool = false
+const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+
+func _ready() -> void:
+	var data: Dictionary = SessionLaunch.pending.duplicate(true)
+	SessionLaunch.pending.clear()
+	if not SessionLaunch.valid(data):
+		_fail("Нет корректных данных сессии.")
+		return
+	add_child(session)
+	if not session.restore(data):
+		_fail("Сохранение несовместимо с текущим полигоном.")
+		return
+	add_child(scenery)
+	add_child(camera)
+	camera.position = Vector3(0,9,13)
+	camera.look_at(Vector3.ZERO)
+	camera.fov = 48
+	camera.current = true
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("#19232e")
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#a5b8cf")
+	environment.ambient_light_energy = 0.8
+	env.environment = environment
+	add_child(env)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-55,-25,0)
+	light.light_energy = 1.4
+	light.light_color = Color("#e6cfaa")
+	add_child(light)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = HUD.instantiate()
+	layer.add_child(hud)
+	var top := HBoxContainer.new()
+	top.theme = UI.build()
+	top.position = Vector2(16,12)
+	layer.add_child(top)
+	switch_button = UI.button("ПОЛИГОН: ДОМ / МАГАЗИН",_switch_zone)
+	top.add_child(switch_button)
+	return_button = UI.button("ВОЗВРАТ ГРУППЫ",_return_group)
+	top.add_child(return_button)
+	status = UI.label("ТЕХНИЧЕСКАЯ СЦЕНА",15,UI.AMBER)
+	top.add_child(status)
+	hud.survivor_selected.connect(_select)
+	hud.camera_focus_requested.connect(_focus)
+	hud.speed_requested.connect(func(speed): session.clock.set_speed(speed); _update_hud())
+	hud.pause_requested.connect(func(): session.clock.toggle_tactical_pause(); _update_hud())
+	hud.system_menu_requested.connect(_pause)
+	hud.map_requested.connect(_map)
+	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
+	hud.action_requested.connect(_order)
+	hud.expedition_requested.connect(_depart)
+	hud.resume_requested.connect(_resume)
+	hud.settings_requested.connect(_settings)
+	hud.save_requested.connect(_save)
+	hud.load_requested.connect(_load)
+	hud.main_menu_requested.connect(_menu)
+	for p in session.profiles:
+		if session.group.get_state(p["id"]).is_alive():
+			selected.append(p["id"])
+			break
+	_rebuild()
+	_ready_ok = true
+	_update_hud()
+
+func _fail(message: String) -> void:
+	SessionLaunch.last_error = message
+	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
+
+func _process(delta: float) -> void:
+	if not _ready_ok: return
+	if session.clock.elapsed_minutes < 43200: session.clock.advance(delta)
+	else:
+		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
+		status.text = "Достигнут предел технической сессии."
+	if not is_instance_valid(settings_menu) and not modal_pause:
+		var direction := Vector3.ZERO
+		if Input.is_action_pressed("camera_left"): direction.x -= 1
+		if Input.is_action_pressed("camera_right"): direction.x += 1
+		if Input.is_action_pressed("camera_up"): direction.z -= 1
+		if Input.is_action_pressed("camera_down"): direction.z += 1
+		camera.position += direction.normalized()*delta*5.0
+	for p in session.profiles:
+		var id: String = p["id"]
+		var node: Node3D = pawns[id]
+		node.visible = session.actor_zone(id) == zone and session.group.get_state(id).is_alive()
+		var pos: Vector2 = session.positions[id]
+		node.position = Vector3(pos.x,0.6,pos.y)
+	_update_hud()
+
+func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var cube := BoxMesh.new()
+	cube.size = dimensions
+	mesh.mesh = cube
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mesh.material_override = mat
+	parent.add_child(mesh)
+	mesh.position = pos
+	return mesh
+
+func _tag(parent: Node3D,value: String,pos: Vector3) -> void:
+	var l := Label3D.new()
+	l.text = value
+	l.font_size = 30
+	l.pixel_size = 0.012
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	parent.add_child(l)
+	l.position = pos
+
+func _rebuild() -> void:
+	for child in scenery.get_children():
+		scenery.remove_child(child)
+		child.queue_free()
+	pawns.clear()
+	_box(scenery,Vector3(0,-0.1,0),Vector3(11,0.2,9),Color("#77756d"))
+	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
+	_box(scenery,Vector3(-5.5,1.3,0),Vector3(0.2,2.6,9),Color("#57534e"))
+	_box(scenery,Vector3(5.5,1.3,0),Vector3(0.2,2.6,9),Color("#57534e"))
+	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+	for id in objects:
+		var p: Vector2 = objects[id][2]
+		_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#6b5340"))
+		_tag(scenery,objects[id][1],Vector3(p.x,1.25,p.y))
+	_box(scenery,Vector3(0,0.02,Session.EXIT.y),Vector3(1.5,0.04,0.8),Color("#849377"))
+	_tag(scenery,"ВЫХОД",Vector3(0,0.9,Session.EXIT.y))
+	for p in session.profiles:
+		var node := Node3D.new()
+		scenery.add_child(node)
+		_box(node,Vector3.ZERO,Vector3(0.42,1.2,0.42),Color("#97a9b5"))
+		_tag(node,p["first_name"],Vector3(0,0.95,0))
+		pawns[p["id"]] = node
+
+func _update_hud() -> void:
+	var actors: Array = []
+	for p in session.profiles:
+		var id: String = p["id"]
+		var s = session.group.get_state(id)
+		var a: Dictionary = session.group.ai.snapshot(id)["active"]
+		var task: String = "В пути" if session.actor_zone(id) == "road" else str(a.get("kind","Ожидание"))
+		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":"Холод" if s.body_temperature < 35.5 else ""})
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,30-session.clock.day()+1,"Тестовая сессия · "+("Дом" if zone == "home" else "Магазин"),selected)
+	var has_site: bool = false
+	for p in session.profiles:
+		if session.actor_zone(p["id"]) == "site": has_site = true
+	switch_button.disabled = not has_site and zone == "home"
+	return_button.visible = zone == "site"
+
+func _select(id: String,additive: bool) -> void:
+	if not session.group.get_state(id).is_alive(): return
+	if additive:
+		if id in selected: selected.erase(id)
+		else: selected.append(id)
+	else:
+		selected.assign([id])
+	_update_hud()
+
+func _focus(id: String) -> void:
+	var next: String = session.actor_zone(id)
+	if next == "road":
+		_dossier(id)
+		return
+	if next != zone:
+		zone = next
+		_rebuild()
+	var p: Vector2 = session.positions[id]
+	camera.position = Vector3(p.x,9,p.y+13)
+	camera.look_at(Vector3(p.x,0,p.y))
+	_select(id,false)
+
+func _dossier(id: String) -> void:
+	for p in session.profiles:
+		if p["id"] == id:
+			var relations: Array = []
+			for other in session.profiles:
+				if other["id"] == id: continue
+				var r: Dictionary = session.group.social.relationship(id,other["id"])
+				relations.append({"name":other["first_name"],"label":r.get("label","—")})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations)
+			return
+
+func _switch_zone() -> void:
+	zone = "site" if zone == "home" else "home"
+	_rebuild()
+	_update_hud()
+
+func _map() -> void:
+	var actors: Array = []
+	for p in session.profiles:
+		var id: String = p["id"]
+		actors.append({"id":id,"name":p["first_name"],"available":session.actor_zone(id) == "home" and session.group.get_state(id).is_alive()})
+	hud.show_map(session.world.expeditions.known_locations(),actors)
+
+func _depart(location: String,members: Array[String]) -> void:
+	if session.apply_command({"kind":"depart","location":location,"members":members}):
+		hud.close_window()
+		status.text = "Группа идёт к выходу."
+	else: status.text = "Вылазка сейчас недоступна."
+
+func _return_group() -> void:
+	for p in session.profiles:
+		var id: String = p["id"]
+		if session.actor_zone(id) == "site":
+			if session.apply_command({"kind":"exit","trip":session.world.expeditions.trip_of(id)}): status.text = "Группа идёт к выходу."
+			return
+
+func _order(id: String,action: String,append: bool) -> void:
+	if action == "ui:inventory":
+		hud.show_inventory(session.home.shelter.stock.snapshot())
+		return
+	var ok: bool = session.apply_command({"kind":"order","actor":id,"action":action,"append":append})
+	status.text = "Приказ принят." if ok else "Приказ недоступен."
+
+func _context(target: String,at: Vector2) -> void:
+	if selected.is_empty(): return
+	var id: String = selected[0]
+	if session.actor_zone(id) != zone: return
+	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+	var actions: Array = []
+	for offer in session.group.ai.available_offers(id):
+		var expected: String = target
+		if offer.target_id != expected: continue
+		var verb: String = offer.id.get_slice("|",1)
+		if zone == "site": verb = offer.id.get_slice("|",2)
+		if verb.is_empty(): continue
+		var label: String = str(LABELS.get(verb,verb))
+		if verb.begins_with("take:"): label = "Взять "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
+		if verb.begins_with("treat:"): label = "Лечить травму"
+		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""})
+	if target == "shelf" and zone == "home": actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
+	hud.show_context(id,objects[target][1],actions,at)
+
+func _pause() -> void:
+	if not modal_pause:
+		previous_pause = session.clock.tactical_paused
+		if not previous_pause: session.clock.toggle_tactical_pause()
+		modal_pause = true
+	hud.show_pause(true,not SessionLaunch.read_save().is_empty())
+
+func _resume() -> void:
+	hud.close_window()
+	if modal_pause and session.clock.tactical_paused != previous_pause: session.clock.toggle_tactical_pause()
+	modal_pause = false
+
+func _save() -> void:
+	status.text = "Сессия сохранена." if SessionLaunch.save_game(session.save_data()) else "Ошибка сохранения."
+	_pause()
+
+func _load() -> void:
+	if SessionLaunch.load_game(): get_tree().reload_current_scene.call_deferred()
+	else: status.text = "Нет корректного сохранения."
+
+func _menu() -> void:
+	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
+
+func _settings() -> void:
+	if is_instance_valid(settings_menu): return
+	var menu = Menu.instantiate()
+	menu.embedded_settings = true
+	menu.settings_closed.connect(func(): menu.queue_free(); settings_menu = null; _pause())
+	settings_menu = menu
+	hud.get_parent().add_child(menu)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _ready_ok or is_instance_valid(settings_menu): return
+	if event.is_action_pressed("ui_cancel"):
+		if is_instance_valid(hud._context): hud.close_context()
+		elif modal_pause: _resume()
+		elif is_instance_valid(hud._overlay): hud.close_window()
+		else: _pause()
+		get_viewport().set_input_as_handled()
+		return
+	if modal_pause: return
+	if event.is_action_pressed("tactical_pause"):
+		session.clock.toggle_tactical_pause()
+		return
+	for pair in [["speed_1",1],["speed_2",2],["speed_4",4]]:
+		if event.is_action_pressed(pair[0]): session.clock.set_speed(pair[1]); return
+	for i in range(session.profiles.size()):
+		if event.is_action_pressed("select_survivor_%d" % (i+1)):
+			_select(session.profiles[i]["id"],false)
+			return
+	if is_instance_valid(hud._overlay): return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			camera.fov = clampf(camera.fov+(-3.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 3.0),24.0,70.0)
+			return
+		var at: Vector2 = event.position
+		var nearest: String = ""
+		var distance: float = 32.0
+		for id in pawns:
+			var node: Node3D = pawns[id]
+			if not node.visible: continue
+			var d: float = camera.unproject_position(node.global_position).distance_to(at)
+			if d < distance: nearest = id; distance = d
+		if not nearest.is_empty():
+			if event.button_index == MOUSE_BUTTON_LEFT: _select(nearest,event.ctrl_pressed)
+			elif event.button_index == MOUSE_BUTTON_RIGHT: _dossier(nearest)
+			return
+		if event.button_index != MOUSE_BUTTON_RIGHT: return
+		var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+		for target in objects:
+			var p: Vector2 = objects[target][2]
+			if camera.unproject_position(Vector3(p.x,0.55,p.y)).distance_to(at) < 45:
+				_context(target,at)
+				return
+		var hit = Plane(Vector3.UP,0.0).intersects_ray(camera.project_ray_origin(at),camera.project_ray_normal(at))
+		if hit == null or absf(hit.x) > 5.5 or absf(hit.z) > 4.5: return
+		var target: String = "exit" if Vector2(hit.x,hit.z).distance_to(Session.EXIT) < 1.0 else "grid_%d_%d" % [clampi(roundi(hit.x),-3,3),clampi(roundi(hit.z),-1,1)]
+		for id in selected:
+			if session.actor_zone(id) == zone: _order(id,("site:route:" if zone == "site" else "preview:move:")+target,event.shift_pressed)

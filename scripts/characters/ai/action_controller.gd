@@ -64,6 +64,15 @@ func set_offers(id: String, offers: Array) -> bool:
 	a["offers"] = result
 	return true
 
+func available_offers(id: String) -> Array:
+	var result: Array = []
+	if not _agents.has(id): return result
+	var offers: Dictionary = _agents[id]["offers"]
+	var ids: Array = offers.keys()
+	ids.sort()
+	for key in ids: result.append(offers[key].clone())
+	return result
+
 func submit_order(id: String, action_id: String, append: bool = false) -> bool:
 	if not enabled(id): return false
 	var a: Dictionary = _agents[id]

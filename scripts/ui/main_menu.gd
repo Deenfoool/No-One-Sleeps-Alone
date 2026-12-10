@@ -22,6 +22,8 @@ signal campaign_requested(seed_value: int,profiles: Array[Dictionary],house_id: 
 var available_houses: Array[Dictionary] = []
 var chosen_house: String = ""
 var campaign_available: bool = false
+var embedded_settings: bool = false
+signal settings_closed
 
 func _ready() -> void:
 	theme = UI.build()
@@ -54,7 +56,13 @@ func _ready() -> void:
 	add_child(_quit_dialog)
 	settings.read()
 	settings.apply()
-	show_main()
+	if embedded_settings:
+		show_settings()
+	else:
+		available_houses = [{"id":"preview_house","title":"Тестовый дом (3D-полигон)"}]
+		campaign_available = true
+		campaign_requested.connect(_launch)
+		show_main()
 
 func _page(id: String) -> VBoxContainer:
 	page_name = id
@@ -101,22 +109,56 @@ func show_main() -> void:
 	if logo.texture == null:
 		menu.add_child(UI.label("NO ONE SLEEPS ALONE",29))
 	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
-	var first := _menu_button(menu,"НОВАЯ ИГРА",show_campaign)
+	var first := _menu_button(menu,"НОВАЯ ИГРА",_new_game)
 	UI.accent(first)
-	var unavailable := _menu_button(menu,"ПРОДОЛЖИТЬ",Callable(),true)
-	unavailable.tooltip_text = "Система сохранений ещё не подключена."
-	unavailable = _menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",Callable(),true)
-	unavailable.tooltip_text = "Система сохранений ещё не подключена."
+	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game)
+	_menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",show_load)
 	_menu_button(menu,"НАСТРОЙКИ",func(): _settings_from="main"; show_settings())
 	_menu_button(menu,"ОБ ИГРЕ",show_about)
 	_menu_button(menu,"ВЫХОД",func(): _quit_dialog.popup_centered())
+	if not SessionLaunch.last_error.is_empty():
+		menu.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED,14))
+		SessionLaunch.last_error = ""
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.10   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("DEV 0.0.11   /   GODOT 4",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
+
+func _new_game() -> void:
+	roster = null
+	chosen_house = ""
+	selected = 0
+	show_campaign()
+
+func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
+	SessionLaunch.new_game(seed,profiles,house)
+	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
+
+func _continue_game() -> void:
+	if SessionLaunch.load_game():
+		get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
+	else: show_load()
+
+func show_load() -> void:
+	var v := _page("load")
+	_heading(v,"ЗАГРУЗИТЬ ИГРУ","Локальное сохранение технической сессии.")
+	var p := UI.panel(v)
+	var data: Dictionary = SessionLaunch.read_save()
+	if data.is_empty():
+		p.add_child(UI.wrap_label("Сохранений пока нет. Создайте игру и сохранитесь через меню паузы.",UI.MUTED))
+	else:
+		p.add_child(UI.label("Тестовый дом  /  День %d" % (int(data["minute"])/1440+1),22))
+		p.add_child(UI.button("ЗАГРУЗИТЬ СОХРАНЕНИЕ",_continue_game))
+	_gap(p)
+	v.add_child(UI.button("НАЗАД",show_main))
+
+func _settings_back() -> void:
+	settings.read()
+	if embedded_settings: settings_closed.emit()
+	else: show_main()
 
 func show_campaign() -> void:
 	var v := _page("campaign")
@@ -247,6 +289,7 @@ func show_houses() -> void:
 			content.add_child(b)
 	_gap(content)
 	var next := UI.button("ПОДТВЕРДИТЬ ГРУППУ",show_confirm,chosen_house.is_empty())
+	content.add_child(UI.wrap_label("Временно используется тестовая 3D-сцена, не финальный дом Blender.",UI.MUTED))
 	content.add_child(next)
 	v.add_child(UI.button("НАЗАД",show_roster))
 
@@ -303,7 +346,7 @@ func show_settings() -> void:
 	content.add_child(result)
 	var buttons := HBoxContainer.new()
 	v.add_child(buttons)
-	buttons.add_child(UI.button("НАЗАД",func(): settings.read(); show_main()))
+	buttons.add_child(UI.button("НАЗАД",_settings_back))
 	var apply := UI.button("ПРИМЕНИТЬ",func():
 		settings.apply()
 		result.text = "Настройки сохранены." if settings.save() == OK else "Не удалось записать настройки.")
@@ -350,7 +393,7 @@ func show_about() -> void:
 	p.add_child(UI.label("NO ONE SLEEPS ALONE",28))
 	p.add_child(UI.wrap_label("Зима. Эпидемия N-17. Группа незнакомцев пытается пережить распад мира и добраться до последней эвакуации."))
 	p.add_child(UI.label("Разработка: Deenfoool",18,UI.AMBER))
-	p.add_child(UI.wrap_label("DEV 0.0.10. Технический интерфейс разработки: игровые сцены, сохранения и кампания пока не подключены.",UI.MUTED))
+	p.add_child(UI.wrap_label("DEV 0.0.10. Технический 3D-полигон с тестовым сохранением. Финальная кампания и модели ещё не подключены.",UI.MUTED))
 	_gap(p)
 	v.add_child(UI.button("НАЗАД",show_main))
 
@@ -362,5 +405,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		"roster": show_campaign()
 		"houses": show_roster()
 		"confirm": show_houses()
-		"settings": settings.read(); show_main()
+		"settings": _settings_back()
 		_: show_main()

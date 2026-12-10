@@ -58,5 +58,5 @@ func _on_tick(_minute: int) -> void:
 			actions.refresh(id)
 
 func _on_result(actor_id: String, token: String, action_id: String) -> void:
-	if _contexts.has(actor_id) and not away_actors.has(actor_id) and not action_id.begins_with("combat:defend:") and not action_id.begins_with("site:"):
+	if _contexts.has(actor_id) and not away_actors.has(actor_id) and not action_id.begins_with("combat:defend:") and not action_id.begins_with("site:") and not action_id.begins_with("preview:move:"):
 		actions.execute_result(actor_id,token,action_id)

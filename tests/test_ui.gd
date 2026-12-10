@@ -43,7 +43,11 @@ func run() -> void:
 	menu.roster.reroll(0)
 	check(menu.roster.member(1).to_dict() == old,"single reroll")
 	menu.show_houses()
-	check(menu.page_name == "houses" and not menu.campaign_available,"no fake campaign")
+	menu._select_house("preview_house")
+	menu.show_confirm()
+	check(menu.page_name == "confirm","confirmation reachable")
+	menu.show_houses()
+	check(menu.page_name == "houses" and menu.campaign_available,"explicit preview campaign")
 	for id in ["video","audio","controls","game"]:
 		menu._select_settings(id)
 		check(menu.page_name == "settings","settings "+id)
