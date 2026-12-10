@@ -4,6 +4,7 @@ const Stock = preload("res://scripts/inventory/stockpile.gd")
 const Obj = preload("res://scripts/interaction/world_object.gd")
 const MINUTES_PER_FUEL := 120
 const MINUTES_PER_WOOD := 90
+const HEATER_GAIN_PER_MINUTE := 0.30
 var stock := Stock.new()
 var outside_temperature: float = -15.0
 var daylight: float = 0.0
@@ -80,7 +81,7 @@ func step_minute() -> void:
 		var r: String = o.room_id
 		if o.kind == "heater" and o.usable() and o.switched_on:
 			var running: bool = powered if o.electric else _burning(o,"wood",MINUTES_PER_WOOD)
-			if running: heat[r] = float(heat.get(r,0.0)) + 0.12
+			if running: heat[r] = float(heat.get(r,0.0)) + HEATER_GAIN_PER_MINUTE
 		if o.kind == "lamp" and o.usable() and o.switched_on and (powered or not o.electric):
 			lamps[r] = float(lamps.get(r,0.0)) + 0.75
 		if o.kind in ["door","window"]:

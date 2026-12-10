@@ -15,6 +15,7 @@ func _initialize() -> void:
 	test_stock()
 	test_environment()
 	test_execution()
+	test_competing_meals()
 	test_runtime()
 	print("Shelter tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
@@ -83,6 +84,15 @@ func test_environment() -> void:
 	hot.stock.add("wood",1)
 	hot.step_minute()
 	check(hot.room("room")["temperature"] > 15.0,"wood heater warms room")
+	var winter := Shelter.new()
+	winter.add_room("room",5.0,0.5)
+	winter.outside_temperature = -15.0
+	var winter_heater := object("heater","heater")
+	winter_heater.switched_on = true
+	winter.add_object(winter_heater)
+	winter.stock.add("wood",4)
+	for i in range(240): winter.step_minute()
+	check(winter.room("room")["temperature"] > 20.0,"heater can warm typical winter room")
 
 func test_execution() -> void:
 	var w := Shelter.new()
@@ -140,6 +150,44 @@ func test_execution() -> void:
 	check(not actions.execute_result("a",token,"shelf|eat|0"),"resource disappeared before completion")
 	check(s.satiety == 75.0 and w.stock.amount("meal") == 0,"no free meal")
 	check(ai.reservations.snapshot().is_empty(),"failed action releases slot")
+
+func test_competing_meals() -> void:
+	var w := Shelter.new()
+	w.add_room("room")
+	w.add_object(object("shelf1","storage"))
+	w.add_object(object("shelf2","storage"))
+	w.stock.add("meal",1)
+	var ai := AI.new()
+	var actions := Actions.new(w,ai)
+	var a := person("a")
+	var b := person("b")
+	var c := Context.new()
+	a.satiety = 30.0
+	b.satiety = 30.0
+	for s in [a,b]:
+		ai.register_actor(s)
+		ai.configure(s.survivor_id,true,false)
+		actions.register_actor(s)
+		actions.set_location(s.survivor_id,"room")
+		actions.set_access(s.survivor_id,{"shelf1":{},"shelf2":{}})
+		actions.refresh(s.survivor_id)
+	ai.submit_order("a","shelf1|eat|0")
+	ai.submit_order("b","shelf2|eat|0")
+	ai.sync_time(1)
+	ai.tick_actor("a",c,null)
+	ai.tick_actor("b",c,null)
+	var token_a: String = ai.snapshot("a")["active"]["token"]
+	var token_b: String = ai.snapshot("b")["active"]["token"]
+	ai.report_arrival("a",token_a,true)
+	ai.report_arrival("b",token_b,true)
+	for minute in range(2,10):
+		ai.sync_time(minute)
+		ai.tick_actor("a",c,null)
+		ai.tick_actor("b",c,null)
+	check(actions.execute_result("a",token_a,"shelf1|eat|0"),"first actor consumes last meal")
+	check(not actions.execute_result("b",token_b,"shelf2|eat|0"),"second actor cannot duplicate meal")
+	check(a.satiety == 75.0 and b.satiety == 30.0 and w.stock.amount("meal") == 0,"exactly one meal consumed")
+	check(ai.reservations.snapshot().is_empty(),"both slots released")
 
 func test_runtime() -> void:
 	var clock := Clock.new()

@@ -97,6 +97,9 @@ func offers_for(id: String) -> Array:
 				offer.skill_id = action["skill"]
 				offer.skill_level = float(_skills[id].get(offer.skill_id,0))
 				offer.interest = int(_interests[id].get(offer.skill_id,0))
+				# Provisional: skilled work takes up to 25% less time.
+				if not offer.skill_id.is_empty():
+					offer.duration_minutes = maxi(1,ceili(float(offer.duration_minutes)*(1.0-0.25*clampf(offer.skill_level,0.0,20.0)/20.0)))
 				result.append(offer)
 	return result
 
