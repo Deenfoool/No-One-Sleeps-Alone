@@ -21,3 +21,5 @@ Review of current Godot implementation, not a new game design. Approved GDD rema
 
 ## Additional applied fixes
 Continue tries every candidate in descending save timestamp and skips states that cannot actually be restored. A checksum-valid but semantically invalid primary cannot overwrite a valid backup. NavigationActor is an opt-in CharacterBody3D + NavigationAgent3D bridge with map-sync wait, stable interaction markers, token validation, physics movement, pause and failure if the path ends outside the intended point. It is not wired into the old grid preview. NavigationLink traversal, multi-floor physics, obstacle avoidance and final speed tuning require real models and runtime testing.
+
+CI: .github/workflows/godot-checks.yml pins Godot 4.6.3 as a proposed test baseline (not a mandatory editor upgrade), imports and runs all 13 test scripts with read-only repository access. Logs uploaded regardless of failure. First run not yet observed; no green status claimed. Local environment has no Godot executable or access to GitHub binary downloads. The navigation bridge queries once per physics frame. Actual navmesh and stairs have not been tested.

@@ -47,7 +47,7 @@ func _exit_tree() -> void:
 func _on_travel(actor_id: String,token: String,target_id: String) -> void:
 	if actor_id != _actor: return
 	var marker = _markers.get(target_id)
-	if not is_instance_valid(marker) or not marker is Node3D:
+	if not marker is Node3D or not is_instance_valid(marker):
 		_ai.report_arrival(actor_id,token,false)
 		return
 	_token = token
@@ -82,17 +82,16 @@ func _physics_process(delta: float) -> void:
 		body.velocity = Vector3.ZERO
 		return
 	var marker = _markers.get(_target_id)
-	if not is_instance_valid(marker):
+	if not marker is Node3D or not is_instance_valid(marker):
 		_finish(false)
 		return
-	if not _path_requested:
+	var fresh: bool = not _path_requested
+	if fresh:
 		var map := agent.get_navigation_map()
 		if not map.is_valid() or NavigationServer3D.map_get_iteration_id(map) == 0: return
 		_target = marker.global_position
 		agent.target_position = _target
 		_path_requested = true
-		# First path query occurs after synchronization, in a physics frame.
-		agent.get_next_path_position()
 	if marker.global_position.distance_to(_target) > arrival_distance:
 		# Marker moved; request once on the next physics frame, not every frame.
 		_path_requested = false
@@ -101,11 +100,15 @@ func _physics_process(delta: float) -> void:
 	if body.global_position.distance_to(marker.global_position) <= arrival_distance:
 		_finish(true)
 		return
-	if agent.is_navigation_finished():
+	if not fresh and agent.is_navigation_finished():
 		# End of an incomplete path is NOT arrival.
 		_finish(false)
 		return
+	# Exactly one path update per physics frame.
 	var next := agent.get_next_path_position()
+	if agent.is_navigation_finished():
+		_finish(body.global_position.distance_to(marker.global_position) <= arrival_distance)
+		return
 	var direction := next-body.global_position
 	direction.y = 0.0
 	var desired: Vector3 = direction.normalized()*minf(walking_speed*float(_clock.speed),direction.length()/maxf(delta,0.0001))

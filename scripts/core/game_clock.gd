@@ -44,7 +44,9 @@ func toggle_tactical_pause() -> void:
 func advance(real_seconds: float) -> void:
 	if tactical_paused or not is_finite(real_seconds) or real_seconds <= 0.0 or not is_finite(minutes_per_real_second) or minutes_per_real_second <= 0.0:
 		return
-	_fraction += real_seconds * minutes_per_real_second * speed
+	var increment: float = real_seconds * minutes_per_real_second * speed
+	if not is_finite(increment) or not is_finite(_fraction+increment): return
+	_fraction += increment
 	while _fraction >= 1.0:
 		_fraction -= 1.0
 		elapsed_minutes += 1
