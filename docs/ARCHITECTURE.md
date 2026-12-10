@@ -27,4 +27,6 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 
 Добавлены InfectedState, InfectedPerception, CombatSimulation и CombatRuntime. Восприятие и контакт задаёт сцена, результат боя изменяет логические состояния; after_world_tick обновляет угрозу и предложения до потребностей и AI. См. COMBAT_RUNTIME.md. Директор и распространение шума ещё не реализованы.
 
-Добавлены LocationState, LocationCatalog, ExpeditionSimulation, EventDirector и WorldRuntime. Абстрактные вылазки исключают участников из локального AI/боя; груз доставляется однократно при подтверждении возвращения. Директор использует факты среды и существующих заражённых; не спавнит их. См. WORLD_RUNTIME.md.
+Добавлены LocationState, LocationCatalog, ExpeditionSimulation, EventDirector и WorldRuntime. Путь абстрактный, на месте SiteState и SiteActions используют общий AI и отдельный CombatSimulation; участники исключены из локального AI/боя дома. Груз доставляется однократно при подтверждении возвращения. Директор использует факты среды и существующих заражённых; не спавнит их. См. WORLD_RUNTIME.md.
+
+SiteState хранит контейнеры, среду, предметы и заражённых независимо от визуальной сцены. Scene path и стабильные маркеры связывают Blender-модули и игровой мир; см. BLENDER_MODULAR_KIT.md. Автоматический поиск и случайные травмы удалены.
