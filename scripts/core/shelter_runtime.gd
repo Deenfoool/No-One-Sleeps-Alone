@@ -9,6 +9,7 @@ var shelter := Shelter.new()
 var actions: Actions
 var _group: Group
 var _contexts: Dictionary = {}
+var external_offer_actors: Dictionary = {} # CombatRuntime merges offers for these actors.
 
 func bind_group(group: Group) -> bool:
 	if group == null or is_instance_valid(_group): return false
@@ -32,6 +33,7 @@ func register_actor(state: State, context: Context, skills: Dictionary = {}, int
 
 func remove_actor(id: String) -> void:
 	_contexts.erase(id)
+	external_offer_actors.erase(id)
 	if actions != null: actions.remove_actor(id)
 
 func _on_tick(_minute: int) -> void:
@@ -49,7 +51,8 @@ func _on_tick(_minute: int) -> void:
 		c.ambient_temperature = float(room.get("temperature",shelter.outside_temperature))
 		c.light_level = float(room.get("light",shelter.daylight))
 		c.other_survivors_in_shelter = actions.other_living_in_shelter(id) if c.inside_shelter else 0
-		actions.refresh(id)
+		if not external_offer_actors.has(id):
+			actions.refresh(id)
 
 func _on_result(actor_id: String, token: String, action_id: String) -> void:
 	if _contexts.has(actor_id) and not action_id.begins_with("combat:defend:"):

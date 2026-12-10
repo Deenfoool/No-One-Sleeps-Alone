@@ -132,6 +132,10 @@ func step(minute: int, shelter: Shelter) -> bool:
 						combat_event.emit({"kind":"barrier_hit","actor":id,"target":barrier_id,"damage":damage})
 				infected_intent.emit(id,z.mode,z.last_known_point)
 				continue
+		# Require a fresh clear contact after a breach, not a stale blocked observation.
+		if not barrier_id.is_empty():
+			infected_intent.emit(id,z.mode,z.last_known_point)
+			continue
 		if not z.target_id.is_empty() and bool(seen.get("contact",false)) and float(seen.get("distance",999.0)) <= 1.5:
 			z.mode = "attack"
 			if current_minute >= z.next_attack_minute:

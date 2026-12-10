@@ -26,11 +26,15 @@ func _exit_tree() -> void:
 	if is_instance_valid(_group):
 		if _group.after_world_tick.is_connected(_on_tick): _group.after_world_tick.disconnect(_on_tick)
 		if _group.ai.result_requested.is_connected(_on_result): _group.ai.result_requested.disconnect(_on_result)
+	if is_instance_valid(_home):
+		for id in _contexts:
+			_home.external_offer_actors.erase(id)
 
 func register_actor(state: State, context: Context, weapon: String = "unarmed", skill: float = 0.0) -> bool:
 	if not is_instance_valid(_group) or state == null or context == null or _group.get_state(state.survivor_id) != state: return false
 	if not combat.register_survivor(state,weapon,skill): return false
 	_contexts[state.survivor_id] = context
+	_home.external_offer_actors[state.survivor_id] = true
 	_background[state.survivor_id] = 0.0
 	_group.set_context(state.survivor_id,context)
 	return true
@@ -59,6 +63,7 @@ func _on_tick(minute: int) -> void:
 	for id in ids:
 		if _group.get_state(id) == null:
 			combat.remove_survivor(id)
+			_home.external_offer_actors.erase(id)
 			_contexts.erase(id)
 			_background.erase(id)
 	combat.step(minute,_home.shelter)

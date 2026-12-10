@@ -81,13 +81,15 @@ func test_barrier_and_wounds() -> void:
 	check(door.integrity == 2.0,"attack cooldown")
 	sim.step(4,w)
 	check(door.opened and not door.barricaded and s.health == 100.0,"breach before actor hit")
-	# Scene refreshes actual post-breach contact.
-	sim.set_observations("z",[{"target_id":"a","point_id":"inside","distance":1.0,"visible":true,"contact":true}])
+	# Stale blocked contact cannot harm the survivor even after breach.
 	sim.step(5,w)
 	sim.step(6,w)
+	check(s.health == 100.0,"stale barrier observation cannot hit survivor")
+	sim.set_observations("z",[{"target_id":"a","point_id":"inside","distance":1.0,"visible":true,"contact":true}])
+	sim.step(7,w)
 	check(s.health < 100.0 and s.pain > 0.0 and not s.conditions.is_empty(),"confirmed hit causes wound")
 	var health: float = s.health
-	check(not sim.step(6,w) and s.health == health,"duplicate tick rejected")
+	check(not sim.step(7,w) and s.health == health,"duplicate tick rejected")
 
 func test_defense() -> void:
 	var sim := Combat.new(7)
