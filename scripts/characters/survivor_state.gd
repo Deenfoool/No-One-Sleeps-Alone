@@ -18,6 +18,8 @@ var conditions: Dictionary = {}
 # Internal treatment bookkeeping, not an eighth need.
 var recovery_credit: float = 0.0
 var intro_applied: bool = false
+# Derived from remembered loss, not an additional need.
+var grief_penalty: float = 0.0
 
 func _init(profile: Profile = null) -> void:
 	if profile != null:
@@ -102,4 +104,4 @@ func snapshot() -> Dictionary:
 	return {"survivor_id":survivor_id, "health":health, "satiety":satiety, "energy":energy,
 		"body_temperature":body_temperature, "fear":fear, "morale":morale, "pain":pain,
 		"traits":traits.duplicate(), "chronic_conditions":chronic_conditions.duplicate(),
-		"conditions":condition_data, "recovery_credit":recovery_credit, "intro_applied":intro_applied}
+		"conditions":condition_data, "recovery_credit":recovery_credit, "intro_applied":intro_applied, "grief_penalty":grief_penalty}
