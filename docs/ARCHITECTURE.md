@@ -22,3 +22,5 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 Добавлены SocialSimulation, MemoryBook, SocialEventCatalog. Социальная симуляция подключена к SurvivorSimulation и игровому времени, хранит направленные мнения и историю, выдаёт производный grief_penalty для сна/работы. Реальные игровые события и восприятие ещё не подключены; API описан в SOCIAL_SIMULATION.md.
 
 Добавлены ActionController, UtilityPolicy, ActionOffer, OrderQueue и ReservationTable. AI включается явно на пешку, получает возможности из мира, выбирает действие и требует подтверждения прибытия/результата. Подключён к SurvivorSimulation после тика потребностей. Реальное выполнение в сцене ещё не реализовано. См. AI_RUNTIME.md.
+
+Добавлены Stockpile, ItemCatalog, RecipeCatalog, WorldObject, ShelterState, ShelterActions и ShelterRuntime. Среда обновляется до потребностей по before_survivor_tick; подтверждённые результаты AI выполняются атомарно. Реальная навигация, физический инвентарь, строительные сцены и визуальные адаптеры ещё отсутствуют. См. SHELTER_RUNTIME.md.

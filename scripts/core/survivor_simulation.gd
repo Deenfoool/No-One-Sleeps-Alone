@@ -7,6 +7,7 @@ const Needs = preload("res://scripts/characters/needs/needs_simulation.gd")
 const Social = preload("res://scripts/characters/relationships/social_simulation.gd")
 const AI = preload("res://scripts/characters/ai/action_controller.gd")
 
+signal before_survivor_tick(game_minute: int)
 signal survivor_updated(survivor_id: String)
 var _clock: Node
 var _states: Dictionary = {}
@@ -67,6 +68,7 @@ func _on_minute_changed(_day: int, _hour: int, _minute: int) -> void:
 	if not social.advance_to((_day - 1) * 1440 + _hour * 60 + _minute):
 		return
 	ai.sync_time(social.current_minute)
+	before_survivor_tick.emit(social.current_minute)
 	var ids: Array = _states.keys()
 	ids.sort()
 	for id in ids:

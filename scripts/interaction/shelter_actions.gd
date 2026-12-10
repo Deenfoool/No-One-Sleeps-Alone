@@ -1,0 +1,225 @@
+extends RefCounted
+## World-side offer generation and synchronous result application.
+const Shelter = preload("res://scripts/core/shelter_state.gd")
+const Obj = preload("res://scripts/interaction/world_object.gd")
+const State = preload("res://scripts/characters/survivor_state.gd")
+const Offer = preload("res://scripts/characters/ai/action_offer.gd")
+const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
+const AI = preload("res://scripts/characters/ai/action_controller.gd")
+
+var shelter: Shelter
+var ai: AI
+var _states: Dictionary = {}
+var _locations: Dictionary = {}
+var _access: Dictionary = {}
+var _skills: Dictionary = {}
+var _interests: Dictionary = {}
+
+func _init(world: Shelter, controller: AI) -> void:
+	shelter = world
+	ai = controller
+
+func register_actor(state: State, skills: Dictionary = {}, interests: Dictionary = {}) -> bool:
+	if state == null or state.survivor_id.is_empty() or _states.has(state.survivor_id): return false
+	var id: String = state.survivor_id
+	_states[id] = state
+	_locations[id] = ""
+	_access[id] = {}
+	_skills[id] = skills.duplicate()
+	_interests[id] = interests.duplicate()
+	return true
+
+func remove_actor(id: String) -> void:
+	_states.erase(id)
+	_locations.erase(id)
+	_access.erase(id)
+	_skills.erase(id)
+	_interests.erase(id)
+
+func set_location(id: String, room_id: String) -> bool:
+	if not _states.has(id) or (not room_id.is_empty() and shelter.room(room_id).is_empty()): return false
+	_locations[id] = room_id
+	return true
+
+func location(id: String) -> String:
+	return str(_locations.get(id,""))
+
+func other_living_in_shelter(id: String) -> int:
+	var count: int = 0
+	for other in _states:
+		var s: State = _states[other]
+		if other != id and s.is_alive() and not location(other).is_empty(): count += 1
+	return count
+
+func set_access(id: String, known: Dictionary) -> bool:
+	# Adapter provides known target IDs, route estimate and perceived risk.
+	if not _states.has(id): return false
+	var clean: Dictionary = {}
+	for target in known:
+		if not target is String or not known[target] is Dictionary: return false
+		var info: Dictionary = known[target]
+		var risk: float = float(info.get("risk",0.0))
+		var travel: int = int(info.get("travel",0))
+		if travel < 0 or not is_finite(risk): return false
+		clean[target] = {"reachable":bool(info.get("reachable",true)),"travel":travel,"risk":clampf(risk,0.0,1.0)}
+	_access[id] = clean
+	return true
+
+func refresh(id: String) -> bool:
+	if not _states.has(id): return false
+	return ai.set_offers(id,offers_for(id))
+
+func offers_for(id: String) -> Array:
+	var result: Array = []
+	if not _states.has(id): return result
+	var s: State = _states[id]
+	if not s.is_alive(): return result
+	var known: Dictionary = _access[id]
+	var ids: Array = known.keys()
+	ids.sort()
+	for target in ids:
+		var o := shelter.get_object(target)
+		if o == null: continue
+		for action in _actions(o,s):
+			for slot in range(o.slots if action["exclusive"] else 1):
+				var offer := Offer.new()
+				offer.id = _action_id(o.id,action["verb"],slot)
+				offer.kind = action["kind"]
+				offer.target_id = o.id
+				offer.slot_id = "%s:%d" % [o.id,slot] if action["exclusive"] else ""
+				offer.reachable = known[target]["reachable"]
+				offer.enabled = _available(o,s,action["verb"])
+				offer.autonomous = action["auto"]
+				offer.duration_minutes = action["minutes"]
+				offer.travel_minutes = known[target]["travel"]
+				offer.risk = known[target]["risk"]
+				offer.activity = action["activity"]
+				offer.skill_id = action["skill"]
+				offer.skill_level = float(_skills[id].get(offer.skill_id,0))
+				offer.interest = int(_interests[id].get(offer.skill_id,0))
+				result.append(offer)
+	return result
+
+func _action_id(target: String, verb: String, slot: int) -> String:
+	return "%s|%s|%d" % [target,verb,slot]
+
+func _def(verb: String, kind: String, minutes: int, activity: String, auto: bool = false, exclusive: bool = true, skill: String = "") -> Dictionary:
+	return {"verb":verb,"kind":kind,"minutes":minutes,"activity":activity,"auto":auto,"exclusive":exclusive,"skill":skill}
+
+func _actions(o: Obj, s: State) -> Array:
+	var actions: Array = []
+	match o.kind:
+		"storage":
+			actions.append(_def("eat","eat",8,"rest",true))
+		"bed":
+			actions.append(_def("sleep","sleep",480,"sleep",true))
+		"chair":
+			actions.append(_def("rest","rest",60,"rest",true))
+		"stove","workbench":
+			for recipe_id in Recipes.RECIPES:
+				var r: Dictionary = Recipes.RECIPES[recipe_id]
+				if r["station"] == o.kind:
+					actions.append(_def("recipe:"+recipe_id,"work",r["minutes"],"light_work",false,true,r["skill"]))
+		"heater":
+			actions.append(_def("warm","warm",45,"rest",true))
+			actions.append(_def("switch_on","interact",1,"idle"))
+			actions.append(_def("switch_off","interact",1,"idle"))
+		"generator","lamp":
+			actions.append(_def("switch_on","interact",1,"idle"))
+			actions.append(_def("switch_off","interact",1,"idle"))
+		"door","window":
+			actions.append(_def("open","interact",1,"idle"))
+			actions.append(_def("close","interact",1,"idle"))
+			actions.append(_def("barricade","work",30,"heavy_work",false,true,"construction"))
+			actions.append(_def("unbarricade","work",15,"light_work",false,true,"construction"))
+		"medical_cabinet":
+			var ids: Array = s.conditions.keys()
+			ids.sort()
+			for condition_id in ids:
+				actions.append(_def("treat:"+condition_id,"treat",15,"rest",true,true,"medicine"))
+		"radio":
+			actions.append(_def("radio_check","interact",5,"idle"))
+		"safe_point":
+			actions.append(_def("escape","escape",1,"idle",true,false))
+	if o.kind not in ["safe_point","storage"]:
+		actions.append(_def("repair","work",30,"light_work",false,true,"mechanics"))
+	return actions
+
+func _available(o: Obj, s: State, verb: String) -> bool:
+	if verb == "repair":
+		return o.integrity < 99.999 and shelter.stock.can_apply({"components":1})
+	if not o.usable(): return false
+	if verb.begins_with("recipe:"):
+		var r := Recipes.entry(verb.trim_prefix("recipe:"))
+		return not r.is_empty() and r["station"] == o.kind and (not (o.electric or r["power"]) or shelter.powered) and shelter.stock.can_apply(r["cost"],r["output"])
+	if verb.begins_with("treat:"):
+		var id: String = verb.trim_prefix("treat:")
+		return o.kind == "medical_cabinet" and s.conditions.has(id) and not s.conditions[id].treated and shelter.stock.can_apply({"bandage":1,"medicine":1})
+	match verb:
+		"eat": return s.satiety < 100.0 and shelter.stock.amount("meal") > 0
+		"sleep","rest","escape": return true
+		"warm": return o.switched_on and (not o.electric or shelter.powered) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
+		"switch_on": return not o.switched_on
+		"switch_off": return o.switched_on
+		"open": return not o.opened and not o.barricaded
+		"close": return o.opened
+		"barricade": return not o.opened and not o.barricaded and shelter.stock.can_apply({"boards":2})
+		"unbarricade": return o.barricaded
+		"radio_check": return not o.electric or shelter.powered
+	return false
+
+signal radio_checked(actor_id: String, radio_id: String)
+
+func execute_result(id: String, token: String, action_id: String) -> bool:
+	# Called synchronously by the world after the actor actually arrived and worked.
+	if not ai.can_report_result(id,token) or not _states.has(id): return false
+	var active: Dictionary = ai.snapshot(id)["active"]
+	if active.get("action_id","") != action_id: return false
+	var s: State = _states[id]
+	var o := shelter.get_object(str(active.get("target_id","")))
+	var verb: String = ""
+	if o != null:
+		for action in _actions(o,s):
+			for slot in range(o.slots if action["exclusive"] else 1):
+				if _action_id(o.id,action["verb"],slot) == action_id:
+					verb = action["verb"]
+					break
+			if not verb.is_empty(): break
+	if o == null or verb.is_empty() or location(id) != o.room_id or not _available(o,s,verb):
+		ai.report_result(id,token,false,"world_requirements_changed")
+		return false
+	var success: bool = _apply(o,s,verb)
+	ai.report_result(id,token,success,"world_requirements_changed")
+	if success and verb == "radio_check": radio_checked.emit(id,o.id)
+	return success
+
+func _apply(o: Obj, s: State, verb: String) -> bool:
+	if verb.begins_with("recipe:"):
+		var r := Recipes.entry(verb.trim_prefix("recipe:"))
+		return shelter.stock.transact(r["cost"],r["output"])
+	if verb.begins_with("treat:"):
+		var condition_id: String = verb.trim_prefix("treat:")
+		if not shelter.stock.transact({"bandage":1,"medicine":1}): return false
+		if s.treat_condition(condition_id,10.0): return true
+		shelter.stock.transact({},{"bandage":1,"medicine":1})
+		return false
+	match verb:
+		"eat":
+			if not shelter.stock.take("meal",1): return false
+			if s.eat(): return true
+			shelter.stock.add("meal",1)
+			return false
+		"sleep","rest","warm","escape","radio_check": return true
+		"switch_on": o.switched_on = true
+		"switch_off": o.switched_on = false
+		"open": o.opened = true
+		"close": o.opened = false
+		"barricade":
+			if not shelter.stock.take("boards",2): return false
+			o.barricaded = true
+		"unbarricade": o.barricaded = false
+		"repair":
+			if not shelter.stock.take("components",1): return false
+			o.integrity = minf(100.0,o.integrity+35.0)
+		_: return false
+	return true

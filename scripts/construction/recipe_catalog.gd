@@ -1,0 +1,12 @@
+extends RefCounted
+## Provisional quantities/durations. Station and skill tags consumed by the world adapter.
+const RECIPES := {
+	"cook_meals":{"station":"stove","cost":{"raw_food":2,"water":1},"output":{"meal":3},"minutes":25,"skill":"cooking","power":false},
+	"saw_boards":{"station":"workbench","cost":{"wood":2},"output":{"boards":3},"minutes":20,"skill":"construction","power":false},
+	"make_bandage":{"station":"workbench","cost":{"cloth":2},"output":{"bandage":1},"minutes":10,"skill":"medicine","power":false},
+	"salvage_components":{"station":"workbench","cost":{"metal":2},"output":{"components":1},"minutes":30,"skill":"mechanics","power":false}
+}
+
+static func entry(id: String) -> Dictionary:
+	var result: Dictionary = RECIPES.get(id,{})
+	return result.duplicate(true)

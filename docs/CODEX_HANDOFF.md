@@ -10,6 +10,7 @@ godot --headless --path . --script res://tests/test_character_generation.gd
 godot --headless --path . --script res://tests/test_survivor_needs.gd
 godot --headless --path . --script res://tests/test_social_simulation.gd
 godot --headless --path . --script res://tests/test_action_ai.gd
+godot --headless --path . --script res://tests/test_shelter_runtime.gd
 ```
 Каждая команда должна завершиться без ошибок парсинга, тесты — с кодом 0. Эти команды подготовлены, но не были исполнены в текущем чате (нет Godot).
 Не отмечать тесты пройденными без фактического запуска. При ошибках исправлять причину, а не ослаблять проверку.
@@ -34,3 +35,6 @@ var group_data = roster.snapshot()
 
 ## AI
 Прочитать AI_RUNTIME.md. Создать адаптер сцены для известных возможностей, подтверждения прибытия и результата; включить group.ai.configure(id,true,true) после регистрации. Не реализовывать бесплатные ресурсы или телепортацию. Тесты использовать до визуальной интеграции.
+
+## Убежище
+Прочитать SHELTER_RUNTIME.md. Создать комнаты и логические объекты из фактической модели дома, подключить ShelterRuntime к group, известные маршруты и местоположение пешек. Не заменять подтверждение прибытия оценкой пути. Подключить визуальные состояния света, дверей, отопления и радио. Не считать общий склад физическим инвентарём. Баланс рецептов предварительный.
