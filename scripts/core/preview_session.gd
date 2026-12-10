@@ -38,6 +38,7 @@ var _waiting_at_exit: Dictionary = {}
 var pending_exits: Dictionary = {}
 var journal: Array = []
 var initialized: bool = false
+var ironman: bool = false
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -48,6 +49,7 @@ var encounters := Encounters.new()
 func setup(data: Dictionary) -> bool:
 	if initialized: return false
 	seed_value = data["seed"]
+	ironman = bool(data.get("ironman",false))
 	profiles.assign(data["profiles"])
 	for node in [clock,group,home,weather,world]: add_child(node)
 	clock.set_process(false)
@@ -168,6 +170,22 @@ func _refresh(id: String) -> void:
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
 		world.site_actions.set_routes(id,_routes(zone))
 		world.site_actions.refresh(id)
+		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
+		if contact.get("status","") == "contact":
+			var offers: Array = group.ai.available_offers(id)
+			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
+			for verb in ["trade","decline"]:
+				var o := Offer.new()
+				o.id = "npc:"+verb
+				o.target_id = "shop_box"
+				o.slot_id = "npc:shop_contact"
+				o.kind = "interact"
+				o.autonomous = false
+				o.duration_minutes = 2
+				o.travel_minutes = 12
+				o.enabled = verb == "decline" or int(trip["cargo"].get("meal",0)) >= 2
+				offers.append(o)
+			group.ai.set_offers(id,offers)
 
 func _travel(id: String,token: String,target: String) -> void:
 	var p = point(actor_zone(id),target)
@@ -196,6 +214,15 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("npc:"):
+		if not group.ai.can_report_result(id,token): return
+		var ok: bool = false
+		if actor_zone(id) == "site" and world.site_actions.position(id).get("point","") == "shop_box":
+			if action == "npc:trade": ok = encounters.trade("shop_contact",world.expeditions.trip_of(id),id,world.expeditions)
+			elif action == "npc:decline": ok = encounters.decline("shop_contact")
+		group.ai.report_result(id,token,ok,"site_requirements_changed")
+		if ok: _log("Встреча в магазине: "+("обмен завершён" if action == "npc:trade" else "отказ от обмена"))
+		return
 	if not action.begins_with("preview:move:"): return
 	var target: String = action.trim_prefix("preview:move:")
 	var p = point("home",target)
@@ -242,6 +269,9 @@ func _tick(_minute: int) -> void:
 		var phase: String = trips[id]["phase"]
 		if phase == "awaiting_entry":
 			if world.confirm_site_entry(id,"room","exit"):
+				# Preview fixture: some seeded shops have a resident with finite supplies.
+				if posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
+					_log("В магазине замечен незнакомец. У ящика предлагает лекарство за две порции еды.")
 				for actor in world.expeditions.living_members(id): positions[actor] = EXIT
 		elif phase == "awaiting_return":
 			var members: Array[String] = world.expeditions.living_members(id)
@@ -337,7 +367,7 @@ func restore(data: Dictionary) -> bool:
 	return index == history.size()
 
 func save_data() -> Dictionary:
-	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
+	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","ironman":ironman,"minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
 
 func _log(message: String) -> void:
 	journal.append({"time":"День %d %02d:%02d" % [clock.day(),clock.hour(),clock.minute()],"text":message})

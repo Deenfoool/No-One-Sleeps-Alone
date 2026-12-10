@@ -111,6 +111,10 @@ func _ready() -> void:
 	_rebuild()
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
+	if session.ironman and not data.has("state"):
+		if not SessionLaunch.save_game(_save_payload(),"ironman"):
+			_fail(SessionLaunch.last_error)
+			return
 	if not SessionLaunch.last_notice.is_empty():
 		status.text = SessionLaunch.last_notice
 		SessionLaunch.last_notice = ""
@@ -140,9 +144,9 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = session.positions[id]
 		node.position = Vector3(pos.x,0.6,pos.y)
 	_refresh_hud_if_changed()
-	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= SessionLaunch.AUTOSAVE_MINUTES:
+	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else SessionLaunch.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes
-		status.text = "Автосохранение выполнено." if SessionLaunch.save_game(_save_payload(),"auto") else "Ошибка автосохранения."
+		status.text = "Автосохранение выполнено." if SessionLaunch.save_game(_save_payload(),"ironman" if session.ironman else "auto") else "Ошибка автосохранения."
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -292,11 +296,14 @@ func _context(target: String,at: Vector2) -> void:
 		if offer.target_id != expected: continue
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
+		if offer.id.begins_with("npc:"): verb = offer.id
 		if verb.is_empty(): continue
 		var label: String = str(LABELS.get(verb,verb))
 		if verb.begins_with("take:"): label = "Взять "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
 		if verb.begins_with("leave:"): label = "Оставить "+str(Items.ITEMS.get(verb.trim_prefix("leave:"),verb))
 		if verb.begins_with("treat:"): label = "Лечить травму"
+		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
+		if verb == "npc:decline": label = "Отказаться от обмена"
 		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""})
 	if target == "shelf" and zone == "home": actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 	hud.show_context(id,objects[target][1],actions,at)
@@ -309,7 +316,7 @@ func _pause() -> void:
 	switch_button.hide()
 	return_button.hide()
 	hud._hud.hide()
-	hud.show_pause(true,not SessionLaunch.latest_slot().is_empty())
+	hud.show_pause(true,not session.ironman and not SessionLaunch.latest_slot().is_empty())
 
 func _resume() -> void:
 	hud.close_window()
@@ -327,6 +334,9 @@ func _save_payload() -> Dictionary:
 	return data
 
 func _save() -> void:
+	if session.ironman:
+		_write_slot("ironman")
+		return
 	hud.show_save_slots(SessionLaunch.slots(),true)
 
 func _choose_save(slot: String) -> void:
@@ -338,7 +348,8 @@ func _write_slot(slot: String) -> void:
 	var ok: bool = SessionLaunch.save_game(_save_payload(),slot)
 	var message: String = "Сохранение записано." if ok else SessionLaunch.last_error
 	status.text = message
-	hud.show_save_slots(SessionLaunch.slots(),true,message)
+	if session.ironman: _pause()
+	else: hud.show_save_slots(SessionLaunch.slots(),true,message)
 
 func _ask_transition(message: String,callback: Callable) -> void:
 	_pending_transition = callback
@@ -351,9 +362,11 @@ func _confirm_transition() -> void:
 	_pending_transition = Callable()
 
 func _load() -> void:
+	if session.ironman: return
 	hud.show_save_slots(SessionLaunch.slots(),false)
 
 func _choose_load(slot: String) -> void:
+	if session.ironman: return
 	_ask_transition("Загрузить «%s»? Несохранённые изменения будут потеряны." % SessionLaunch.slot_label(slot),_load_confirmed.bind(slot))
 
 func _load_confirmed(slot: String) -> void:
@@ -363,7 +376,13 @@ func _load_confirmed(slot: String) -> void:
 		hud.show_save_slots(SessionLaunch.slots(),false,SessionLaunch.last_error)
 
 func _menu() -> void:
-	_ask_transition("Выйти в главное меню? Несохранённые изменения будут потеряны.",func(): get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn"))
+	_ask_transition("Сохранить Ironman и выйти?" if session.ironman else "Выйти в главное меню? Несохранённые изменения будут потеряны.",_exit_to_menu)
+
+func _exit_to_menu() -> void:
+	if session.ironman and not SessionLaunch.save_game(_save_payload(),"ironman"):
+		status.text = SessionLaunch.last_error
+		return
+	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
 
 func _settings() -> void:
 	if is_instance_valid(settings_menu): return

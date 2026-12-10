@@ -11,12 +11,18 @@ var pending: Dictionary = {}
 var last_error: String = ""
 var last_notice: String = ""
 
-func new_game(seed_value: int,profiles: Array[Dictionary],house: String) -> void:
-	pending = {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1}
+func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman: bool = false) -> bool:
+	if ironman and store.exists("ironman"):
+		last_error = "Сначала завершите или удалите существующую кампанию Ironman."
+		return false
+	pending = {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman}
 	last_notice = ""
+	return true
 
 func valid(data: Variant) -> bool:
 	if not data is Dictionary: return false
+	if not data.get("ironman",false) is bool: return false
+	if data.has("slot") and bool(data.get("ironman",false)) != (data["slot"] == "ironman"): return false
 	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
 	if data["minute"] < 0 or data["minute"] > 43200 or data.get("speed") not in [1,2,4]: return false
@@ -70,6 +76,7 @@ func valid(data: Variant) -> bool:
 
 func slot_label(slot: String) -> String:
 	if slot == "auto": return "Автосохранение"
+	if slot == "ironman": return "Железный человек"
 	if slot == "legacy": return "Старое сохранение (формат 1)"
 	return "Слот "+slot.trim_prefix("manual_")
 
@@ -177,6 +184,9 @@ func load_game(slot: String = "") -> bool:
 
 func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	last_error = ""
+	if bool(data.get("ironman",false)) != (slot == "ironman"):
+		last_error = "Для Ironman используется только отдельный слот."
+		return false
 	if slot not in Store.SLOTS or data.get("version") != VERSION or not data.has("state") or not valid(data):
 		last_error = "Некорректное состояние или слот."
 		return false

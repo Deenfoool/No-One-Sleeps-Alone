@@ -17,6 +17,7 @@ var root_margin: MarginContainer
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
 var _capture_action: String = ""
+var ironman_selected: bool = false
 var _capture_button: Button
 var _quit_dialog: ConfirmationDialog
 var _delete_dialog: ConfirmationDialog
@@ -133,19 +134,22 @@ func show_main() -> void:
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.13   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("DEV 0.0.14   /   GODOT 4",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
 
 func _new_game() -> void:
 	roster = null
+	ironman_selected = false
 	chosen_house = ""
 	selected = 0
 	show_campaign()
 
 func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
-	SessionLaunch.new_game(seed,profiles,house)
+	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected):
+		show_load()
+		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
 
 func _continue_game() -> void:
@@ -212,6 +216,11 @@ func show_campaign() -> void:
 	input.max_length = 18
 	input.text = str(seed_value) if roster != null else ""
 	panel.add_child(input)
+	var iron := CheckButton.new()
+	iron.text = "Железный человек — один слот, без загрузки во время игры"
+	iron.button_pressed = ironman_selected
+	iron.toggled.connect(func(value): ironman_selected = value)
+	panel.add_child(iron)
 	var error := UI.wrap_label("",UI.RED)
 	panel.add_child(error)
 	_gap(panel)

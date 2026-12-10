@@ -3,7 +3,7 @@ extends RefCounted
 const MAGIC := 0x4e4f5332
 const MAX_BYTES := 16000000
 const HEADER := 40
-const SLOTS := ["manual_1","manual_2","manual_3","manual_4","manual_5","auto"]
+const SLOTS := ["manual_1","manual_2","manual_3","manual_4","manual_5","auto","ironman"]
 var directory: String = "user://saves"
 
 func _path(slot: String) -> String:

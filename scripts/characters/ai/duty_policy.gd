@@ -33,6 +33,9 @@ func apply(actor: String,offer,world) -> void:
 	elif verb == "switch_on" and obj.kind == "heater":
 		job = "heating"
 		wanted = float(world.room(obj.room_id).get("temperature",0.0)) < 18.0 and (world.powered if obj.electric else world.stock.amount("wood") > wood_reserve or int(world._burn.get(obj.id,0)) > 0)
+	elif verb == "switch_off" and obj.kind == "heater":
+		job = "heating"
+		wanted = float(world.room(obj.room_id).get("temperature",0.0)) >= 23.0
 	elif verb == "repair":
 		job = "repair"
 		wanted = obj.integrity < 65.0

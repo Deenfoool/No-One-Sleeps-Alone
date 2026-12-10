@@ -347,7 +347,7 @@ func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "")
 	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
 	for info in infos:
 		var id: String = info["id"]
-		if saving and id in ["auto","legacy"]: continue
+		if saving and id in ["auto","legacy","ironman"]: continue
 		var row := HBoxContainer.new()
 		v.add_child(row)
 		var details := VBoxContainer.new()
