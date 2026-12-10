@@ -1,0 +1,362 @@
+extends Control
+## Functional shell; no fictitious campaign, saves or house models.
+const UI = preload("res://scripts/ui/survival_theme.gd")
+const Art = preload("res://scripts/ui/menu_art.gd")
+const Settings = preload("res://scripts/ui/ui_settings.gd")
+const Roster = preload("res://scripts/characters/starting_roster.gd")
+const Traits = preload("res://scripts/characters/personality/trait_catalog.gd")
+const SKILLS := {"mechanics":"Механика","construction":"Строительство","medicine":"Медицина","cooking":"Кулинария","shooting":"Стрельба","melee":"Ближний бой","social":"Общение"}
+var settings := Settings.new()
+var roster: Roster
+var seed_value: int = 0
+var selected: int = 0
+var page_name: String = ""
+var page: Control
+var root_margin: MarginContainer
+var _settings_from: String = "main"
+var _settings_tab: String = "video"
+var _quit_dialog: ConfirmationDialog
+signal campaign_requested(seed_value: int,profiles: Array[Dictionary],house_id: String)
+# Future campaign controller must explicitly supply real house options and enable start.
+var available_houses: Array[Dictionary] = []
+var chosen_house: String = ""
+var campaign_available: bool = false
+
+func _ready() -> void:
+	theme = UI.build()
+	# Menu time must never advance the campaign clock.
+	if not GameClock.tactical_paused: GameClock.toggle_tactical_pause()
+	var bg := ColorRect.new()
+	bg.color = UI.BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var art := Art.image(self,Art.BACKGROUND,true)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/ui/themes/menu_gradient.gdshader")
+	shade.material = material
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_margin = MarginContainer.new()
+	add_child(root_margin)
+	root_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]: root_margin.add_theme_constant_override("margin_"+side,32)
+	_quit_dialog = ConfirmationDialog.new()
+	_quit_dialog.title = "Выйти из игры?"
+	_quit_dialog.dialog_text = "Закрыть No One Sleeps Alone?"
+	_quit_dialog.ok_button_text = "Выйти"
+	_quit_dialog.cancel_button_text = "Отмена"
+	_quit_dialog.confirmed.connect(func(): get_tree().quit())
+	add_child(_quit_dialog)
+	settings.read()
+	settings.apply()
+	show_main()
+
+func _page(id: String) -> VBoxContainer:
+	page_name = id
+	if is_instance_valid(page):
+		root_margin.remove_child(page)
+		page.queue_free()
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_margin.add_child(v)
+	page = v
+	return v
+
+func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
+	v.add_child(UI.label(title,30))
+	if not subtitle.is_empty(): v.add_child(UI.wrap_label(subtitle,UI.MUTED))
+	var line := ColorRect.new()
+	line.color = UI.RED
+	line.custom_minimum_size.y = 2
+	v.add_child(line)
+
+func _gap(v: VBoxContainer) -> void:
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(spacer)
+
+func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false) -> Button:
+	var b := UI.button(title,cb,disabled)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(300,42)
+	v.add_child(b)
+	return b
+
+func show_main() -> void:
+	var v := _page("main")
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var menu := VBoxContainer.new()
+	menu.custom_minimum_size.x = 390
+	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(menu)
+	var logo := Art.image(menu,Art.LOGO)
+	logo.custom_minimum_size = Vector2(390,154)
+	if logo.texture == null:
+		menu.add_child(UI.label("NO ONE SLEEPS ALONE",29))
+	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
+	var first := _menu_button(menu,"НОВАЯ ИГРА",show_campaign)
+	UI.accent(first)
+	var unavailable := _menu_button(menu,"ПРОДОЛЖИТЬ",Callable(),true)
+	unavailable.tooltip_text = "Система сохранений ещё не подключена."
+	unavailable = _menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",Callable(),true)
+	unavailable.tooltip_text = "Система сохранений ещё не подключена."
+	_menu_button(menu,"НАСТРОЙКИ",func(): _settings_from="main"; show_settings())
+	_menu_button(menu,"ОБ ИГРЕ",show_about)
+	_menu_button(menu,"ВЫХОД",func(): _quit_dialog.popup_centered())
+	first.grab_focus()
+	var footer := HBoxContainer.new()
+	v.add_child(footer)
+	var version := UI.label("DEV 0.0.10   /   GODOT 4",13,UI.MUTED)
+	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(version)
+	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
+
+func show_campaign() -> void:
+	var v := _page("campaign")
+	_heading(v,"НОВАЯ КАМПАНИЯ","30 дней до последней эвакуации.")
+	var panel := UI.panel(v)
+	panel.add_child(UI.label("Параметры кампании",23))
+	panel.add_child(UI.wrap_label("Стартовая группа: 4 выживших. Зимняя обстановка. Сложность и правила эвакуации ещё требуют балансировки.",UI.MUTED))
+	var input := LineEdit.new()
+	input.placeholder_text = "Seed мира (пусто — случайный)"
+	input.max_length = 18
+	input.text = str(seed_value) if roster != null else ""
+	panel.add_child(input)
+	var error := UI.wrap_label("",UI.RED)
+	panel.add_child(error)
+	_gap(panel)
+	var next := UI.button("К СОСТАВУ ГРУППЫ",func():
+		var raw: String = input.text.strip_edges()
+		if not raw.is_empty() and not raw.is_valid_int():
+			error.text = "Введите целое число."
+			return
+		var requested: int = randi() if raw.is_empty() else raw.to_int()
+		if roster == null or requested != seed_value:
+			seed_value = requested
+			roster = Roster.new(seed_value)
+			selected = 0
+		show_roster())
+	UI.accent(next)
+	panel.add_child(next)
+	v.add_child(UI.button("НАЗАД",show_main))
+
+func show_roster() -> void:
+	if roster == null: return
+	var v := _page("roster")
+	_heading(v,"ВЫЖИВШИЕ","Сформируйте группу. Переброс отдельного персонажа не меняет остальных.")
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(columns)
+	var left := UI.panel(columns)
+	left.custom_minimum_size.x = 215
+	left.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(UI.label("ГРУППА",20,UI.AMBER))
+	for i in range(roster.size()):
+		var p = roster.member(i)
+		var b := UI.button("%02d  %s\n%s" % [i+1,p.full_name(),p.profession_name],_select_member.bind(i))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if i == selected: UI.accent(b)
+		left.add_child(b)
+	var p = roster.member(selected)
+	var center := UI.panel(columns)
+	center.custom_minimum_size.x = 245
+	center.add_child(UI.label(p.full_name(),24))
+	center.add_child(UI.wrap_label("%d лет  /  %s" % [p.age,p.profession_name],UI.AMBER))
+	var preview := PanelContainer.new()
+	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_child(preview)
+	var text := UI.wrap_label("3D-ПРОСМОТР\nМодель и анимации персонажа ещё не подключены.",UI.MUTED)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preview.add_child(text)
+	center.add_child(UI.button("ПЕРЕБРОСИТЬ",func(): roster.reroll(selected); show_roster()))
+	var right := UI.panel(columns)
+	right.custom_minimum_size.x = 375
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(scroll)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(details)
+	details.add_child(UI.label("НАВЫКИ",20,UI.AMBER))
+	for skill in SKILLS:
+		var r := HBoxContainer.new()
+		details.add_child(r)
+		var l := UI.label(SKILLS[skill],15)
+		l.custom_minimum_size.x = 135
+		r.add_child(l)
+		var bar := ProgressBar.new()
+		bar.max_value = 20
+		bar.value = float(p.skills.get(skill,0))
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 12
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(bar)
+		r.add_child(UI.label("%d /20" % int(p.skills.get(skill,0)),14,UI.MUTED))
+		var interest: int = int(p.interests.get(skill,0))
+		if interest > 0: r.add_child(UI.label("+" if interest == 1 else "++",14,UI.AMBER))
+	_trait_section(details,"Сильные стороны",p.positive_traits,UI.GREEN)
+	_trait_section(details,"Недостатки",p.negative_traits,UI.RED)
+	_trait_section(details,"Особенности",p.mixed_traits,UI.AMBER)
+	_trait_section(details,"Привычки",p.habits,UI.MUTED)
+	_trait_section(details,"Здоровье",p.health_conditions,UI.MUTED)
+	details.add_child(UI.label("ПРЕДЫСТОРИЯ",20,UI.AMBER))
+	details.add_child(UI.wrap_label(p.childhood))
+	details.add_child(UI.wrap_label(p.adulthood))
+	var footer := HBoxContainer.new()
+	v.add_child(footer)
+	footer.add_child(UI.button("НАЗАД",show_campaign))
+	var next := UI.button("ВЫБРАТЬ УБЕЖИЩЕ",show_houses)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.accent(next)
+	footer.add_child(next)
+
+func _select_member(slot: int) -> void:
+	selected = slot
+	show_roster()
+
+func _trait_section(v: VBoxContainer,title: String,ids: Array[String],color: Color) -> void:
+	if ids.is_empty(): return
+	v.add_child(UI.label(title,17,color))
+	for id in ids:
+		v.add_child(UI.wrap_label(str(Traits.get_entry(id).get("name",id)),color))
+
+func show_houses() -> void:
+	var v := _page("houses")
+	_heading(v,"ВЫБОР УБЕЖИЩА","Дом выбирается до вступительной катсцены.")
+	var content := UI.panel(v)
+	if available_houses.is_empty():
+		content.add_child(UI.wrap_label("Модели убежищ ещё не подключены. Состав группы сохранён в текущем сеансе.",UI.MUTED))
+	else:
+		for house in available_houses:
+			var id: String = str(house.get("id",""))
+			if id.is_empty(): continue
+			var b := UI.button(str(house.get("title",id)),_select_house.bind(id))
+			if chosen_house == id: UI.accent(b)
+			content.add_child(b)
+	_gap(content)
+	var next := UI.button("ПОДТВЕРДИТЬ ГРУППУ",show_confirm,chosen_house.is_empty())
+	content.add_child(next)
+	v.add_child(UI.button("НАЗАД",show_roster))
+
+func _select_house(id: String) -> void:
+	chosen_house = id
+	show_houses()
+
+func show_confirm() -> void:
+	var v := _page("confirm")
+	_heading(v,"ПОДТВЕРЖДЕНИЕ")
+	var p := UI.panel(v)
+	for i in range(roster.size()):
+		var member = roster.member(i)
+		p.add_child(UI.label(member.full_name()+"  /  "+member.profession_name))
+	p.add_child(UI.label("Убежище: "+chosen_house,18,UI.MUTED))
+	_gap(p)
+	var b := UI.button("НАЧАТЬ КАМПАНИЮ",func(): campaign_requested.emit(seed_value,roster.snapshot(),chosen_house),not campaign_available)
+	b.tooltip_text = "Контроллер кампании и катсцена ещё не подключены." if not campaign_available else ""
+	p.add_child(b)
+	v.add_child(UI.button("НАЗАД",show_houses))
+
+func show_settings() -> void:
+	var v := _page("settings")
+	_heading(v,"НАСТРОЙКИ")
+	var tabs := HBoxContainer.new()
+	v.add_child(tabs)
+	for item in [["video","ГРАФИКА"],["audio","ЗВУК"],["controls","УПРАВЛЕНИЕ"],["game","ИГРА"]]:
+		var b := UI.button(item[1],_select_settings.bind(item[0]))
+		if _settings_tab == item[0]: UI.accent(b)
+		tabs.add_child(b)
+	var content := UI.panel(v)
+	match _settings_tab:
+		"video":
+			var modes := OptionButton.new()
+			for size in Settings.RESOLUTIONS: modes.add_item("%d × %d" % [size.x,size.y])
+			modes.select(settings.resolution_index)
+			modes.item_selected.connect(func(i): settings.resolution_index=i)
+			_setting_row(content,"Разрешение окна",modes)
+			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
+			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
+			content.add_child(UI.wrap_label("Качество теней, снега и тумана будет доступно после подключения 3D-сцен.",UI.MUTED))
+		"audio":
+			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value)
+			_volume(content,"Музыка",settings.music_volume,func(value): settings.music_volume=value)
+			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value)
+			_volume(content,"Окружение",settings.ambient_volume,func(value): settings.ambient_volume=value)
+		"controls":
+			for pair in [["ЛКМ","Выбор"],["ПКМ","Движение / действие"],["Shift + ПКМ","Очередь приказов"],["Ctrl + ЛКМ","Групповой выбор"],["WASD / колесо","Камера / зум"],["1–9","Выбор пешки"],["Space","Тактическая пауза"],["F1 / F2 / F3","Скорость x1 / x2 / x4"],["Esc","Отмена / пауза"]]:
+				_setting_row(content,pair[0],UI.label(pair[1],16,UI.MUTED))
+		"game":
+			content.add_child(UI.wrap_label("Язык: русский. Параметры сложности и интерфейса будут добавлены после интеграции кампании.",UI.MUTED))
+	_gap(content)
+	var result := UI.label("",15,UI.AMBER)
+	content.add_child(result)
+	var buttons := HBoxContainer.new()
+	v.add_child(buttons)
+	buttons.add_child(UI.button("НАЗАД",func(): settings.read(); show_main()))
+	var apply := UI.button("ПРИМЕНИТЬ",func():
+		settings.apply()
+		result.text = "Настройки сохранены." if settings.save() == OK else "Не удалось записать настройки.")
+	UI.accent(apply)
+	buttons.add_child(apply)
+
+func _select_settings(id: String) -> void:
+	_settings_tab = id
+	show_settings()
+
+func _setting_row(v: VBoxContainer,name: String,control: Control) -> void:
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var title := UI.label(name,17)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	control.custom_minimum_size.x = 225
+	row.add_child(control)
+
+func _toggle(v: VBoxContainer,name: String,value: bool,cb: Callable) -> void:
+	var toggle := CheckButton.new()
+	toggle.button_pressed = value
+	toggle.toggled.connect(cb)
+	_setting_row(v,name,toggle)
+
+func _volume(v: VBoxContainer,name: String,value: float,cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	var slider := HSlider.new()
+	slider.max_value = 1.0
+	slider.step = 0.01
+	slider.value = value
+	slider.custom_minimum_size.x = 190
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var number := UI.label("%d%%" % roundi(value*100.0),15,UI.MUTED)
+	slider.value_changed.connect(func(x): number.text="%d%%" % roundi(x*100.0); cb.call(x))
+	row.add_child(slider)
+	row.add_child(number)
+	_setting_row(v,name,row)
+
+func show_about() -> void:
+	var v := _page("about")
+	_heading(v,"ОБ ИГРЕ")
+	var p := UI.panel(v)
+	p.add_child(UI.label("NO ONE SLEEPS ALONE",28))
+	p.add_child(UI.wrap_label("Зима. Эпидемия N-17. Группа незнакомцев пытается пережить распад мира и добраться до последней эвакуации."))
+	p.add_child(UI.label("Разработка: Deenfoool",18,UI.AMBER))
+	p.add_child(UI.wrap_label("DEV 0.0.10. Технический интерфейс разработки: игровые сцены, сохранения и кампания пока не подключены.",UI.MUTED))
+	_gap(p)
+	v.add_child(UI.button("НАЗАД",show_main))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"): return
+	get_viewport().set_input_as_handled()
+	match page_name:
+		"main": _quit_dialog.popup_centered()
+		"roster": show_campaign()
+		"houses": show_roster()
+		"confirm": show_houses()
+		"settings": settings.read(); show_main()
+		_: show_main()
