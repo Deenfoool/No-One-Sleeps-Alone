@@ -100,6 +100,7 @@ func slot_info(slot: String) -> Dictionary:
 		return {"id":slot,"title":label,"exists":store.exists(slot),"available":false,"detail":"Повреждено или несовместимо" if store.exists(slot) else "Пустой слот","saved_at":0}
 	var data: Dictionary = candidates[0]["data"]
 	var date: int = int(data.get("saved_at",0))
+	var stamp: int = int(data.get("saved_at_ms",date*1000))
 	var m: int = data["minute"]
 	var alive: int = 4
 	if data.has("state"):
@@ -111,7 +112,7 @@ func slot_info(slot: String) -> Dictionary:
 	var detail: String = "День %d · %02d:%02d · живых %d" % [floori(float(m)/1440.0)+1,floori(float(m%1440)/60.0),m%60,alive]
 	if date > 0: detail += " · "+Time.get_datetime_string_from_unix_time(date,true)+" UTC"
 	if candidates[0]["recovered"]: detail += " · резервная копия"
-	return {"id":slot,"title":label,"exists":true,"available":true,"detail":detail,"saved_at":date}
+	return {"id":slot,"title":label,"exists":true,"available":true,"detail":detail,"saved_at":stamp}
 
 func slots() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -137,6 +138,7 @@ func read_save() -> Dictionary:
 func load_game(slot: String = "") -> bool:
 	last_notice = ""
 	last_error = ""
+	pending.clear()
 	if slot.is_empty(): slot = latest_slot()
 	if slot.is_empty():
 		last_error = "Сохранений пока нет."
@@ -160,9 +162,17 @@ func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	if slot not in Store.SLOTS or data.get("version") != VERSION or not data.has("state") or not valid(data):
 		last_error = "Некорректное состояние или слот."
 		return false
+	var candidate := Session.new()
+	var restorable: bool = candidate.restore(data)
+	candidate.free()
+	if not restorable:
+		last_error = "Состояние не прошло проверку восстановления. Старый файл сохранён."
+		return false
 	var payload := data.duplicate(true)
 	payload["slot"] = slot
-	payload["saved_at"] = int(Time.get_unix_time_from_system())
+	var now: float = Time.get_unix_time_from_system()
+	payload["saved_at"] = int(now)
+	payload["saved_at_ms"] = int(now*1000.0)
 	if not store.write(slot,payload):
 		last_error = "Не удалось записать файл сохранения."
 		return false

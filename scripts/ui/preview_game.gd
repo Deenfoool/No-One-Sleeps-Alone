@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	else:
 		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
 		status.text = "Достигнут предел технической сессии."
-	if not is_instance_valid(settings_menu) and not modal_pause:
+	if not is_instance_valid(settings_menu) and not modal_pause and not _confirm.visible:
 		var direction := Vector3.ZERO
 		if Input.is_action_pressed("camera_left"): direction.x -= 1
 		if Input.is_action_pressed("camera_right"): direction.x += 1

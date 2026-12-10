@@ -7,6 +7,7 @@ const Book = preload("res://scripts/characters/memory/memory_book.gd")
 const Stock = preload("res://scripts/inventory/stockpile.gd")
 const Location = preload("res://scripts/world/location_state.gd")
 const Infected = preload("res://scripts/zombies/infected_state.gd")
+const WeatherModel = preload("res://scripts/world/weather/weather_simulation.gd")
 const CONTEXT_FIELDS := ["ambient_temperature","clothing_insulation","light_level","inside_shelter","other_survivors_in_shelter","perceived_threat","activity"]
 const STATE_FIELDS := ["survivor_id","health","satiety","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
 const OFFER_FIELDS := ["id","kind","target_id","slot_id","subject_id","reachable","enabled","autonomous","assigned","travel_minutes","duration_minutes","risk","skill_id","skill_level","interest","activity"]
@@ -267,7 +268,7 @@ static func restore(s,data: Variant) -> bool:
 		if not s.group.social._books.has(id): return false
 	s.group.social._signatures = social["event_signatures"].duplicate(true)
 	if not _load_ai(s.group.ai,data["ai"],minute): return false
-	if not _put_fields(s.weather.weather,data["weather"],WEATHER_FIELDS) or s.weather.weather.current_minute != minute or typeof(data["weather"].get("rng_state")) != TYPE_INT or not s.weather.weather.FRONTS.has(s.weather.weather.front): return false
+	if not _put_fields(s.weather.weather,data["weather"],WEATHER_FIELDS) or s.weather.weather.current_minute != minute or typeof(data["weather"].get("rng_state")) != TYPE_INT or not WeatherModel.FRONTS.has(s.weather.weather.front): return false
 	s.weather.weather._rng.state = data["weather"]["rng_state"]
 	if not _put_fields(s.world.director,data["director"],DIRECTOR_FIELDS) or s.world.director.current_minute != minute or typeof(data["director"].get("rng_state")) != TYPE_INT: return false
 	s.world.director._rng.state = data["director"]["rng_state"]
@@ -281,7 +282,8 @@ static func restore(s,data: Variant) -> bool:
 		var t = trips._trips[id]
 		if not _dicts(t,["cargo"]) or t.get("id") != id or not trips._locations.has(t.get("location")) or not _strings(t.get("members")): return false
 		if t.get("phase") not in ["outbound","awaiting_entry","on_site","returning","awaiting_return","returned","missing","lost"] or typeof(t.get("remaining")) != TYPE_INT or t["remaining"] < 0: return false
-		if not Stock.new()._valid_quantities(t["cargo"]): return false
+		var cargo_validator := Stock.new()
+		if not cargo_validator._valid_quantities(t["cargo"]): return false
 		for actor in t["members"]:
 			if not states.has(actor): return false
 	for id in trips._membership:
@@ -290,6 +292,18 @@ static func restore(s,data: Variant) -> bool:
 	for loc in trips._location_locks:
 		var trip_id = trips._location_locks[loc]
 		if not trips._trips.has(trip_id) or trips._trips[trip_id]["location"] != loc or trips._trips[trip_id]["phase"] in ["returned","lost"]: return false
+	for id in data["world_away"]:
+		var status = data["world_away"][id]
+		if not states.has(id) or not status is Dictionary or status.get("trip") != trips.trip_of(id) or not status.get("enabled") is bool or not status.get("autonomous") is bool: return false
+	for id in data["home_away"]:
+		if not data["world_away"].has(id): return false
+	for id in data["world_away"]:
+		if not data["home_away"].has(id): return false
+	for id in data["site_positions"]:
+		var position = data["site_positions"][id]
+		if not states.has(id) or trips.phase_of(id) != "on_site" or not position is Dictionary or not position.get("room") is String or not position.get("point") is String: return false
+	for id in data["site_known"]:
+		if not states.has(id) or not data["site_known"][id] is Dictionary: return false
 	s.world._away = data["world_away"].duplicate(true)
 	if not data.get("world_noise") is float or not is_finite(data["world_noise"]) or not _strings(data.get("eligible")): return false
 	s.world._noise = data["world_noise"]
