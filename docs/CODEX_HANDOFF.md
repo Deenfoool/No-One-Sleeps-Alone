@@ -8,6 +8,7 @@ godot --headless --path . --editor --import --quit
 godot --headless --path . --script res://tests/test_clock.gd
 godot --headless --path . --script res://tests/test_character_generation.gd
 godot --headless --path . --script res://tests/test_survivor_needs.gd
+godot --headless --path . --script res://tests/test_social_simulation.gd
 ```
 Каждая команда должна завершиться без ошибок парсинга, тесты — с кодом 0. Эти команды подготовлены, но не были исполнены в текущем чате (нет Godot).
 Не отмечать тесты пройденными без фактического запуска. При ошибках исправлять причину, а не ослаблять проверку.
@@ -26,3 +27,6 @@ var group_data = roster.snapshot()
 
 ## Подключение симуляции
 См. [NEEDS_SIMULATION.md](NEEDS_SIMULATION.md). После создания группы и завершения/пропуска катсцены создать SurvivorState для каждого профиля, один раз вызвать apply_intro_state() с индивидуальным воспроизводимым seed. Добавить SurvivorSimulation в сцену кампании, bind_clock(GameClock), register_survivor(state, context). Обновлять контекст из фактической среды; свет не связан с яркостью монитора. Тесты должны пройти перед интеграцией. Не добавлять удалённые шкалы.
+
+## Социальная симуляция
+Прочитать SOCIAL_SIMULATION.md. После регистрации стартовой группы и установки физиологии вызвать group.social.apply_intro_memories(ids, group.social.current_minute). Не начислять повторно мораль за вступление. После завершённых действий уведомлять только участников и известных свидетелей; не делать всех пешек всезнающими. Сохранять ID внешних NPC и событий. Файловые сохранения и автоматические социальные действия ещё не реализованы.
