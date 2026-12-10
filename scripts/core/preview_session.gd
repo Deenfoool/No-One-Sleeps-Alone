@@ -1,5 +1,6 @@
 extends Node
 ## Deterministic integration sandbox. Separate from final campaign and Blender geometry.
+const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
@@ -29,6 +30,7 @@ var world := World.new()
 var profiles: Array[Dictionary] = []
 var seed_value: int = 0
 var commands: Array[Dictionary] = []
+var _legacy_recording: bool = false
 var positions: Dictionary = {}
 var destinations: Dictionary = {}
 var pending_departure: Dictionary = {}
@@ -286,7 +288,7 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 			for id in members: group.ai.submit_order(id,"site:route:exit")
 			pending_exits[trip] = true
 		_: return false
-	if record:
+	if record and _legacy_recording:
 		var stored := cmd.duplicate(true)
 		stored["minute"] = clock.elapsed_minutes
 		commands.append(stored)
@@ -294,6 +296,11 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 
 func restore(data: Dictionary) -> bool:
 	if not setup(data): return false
+	if data.get("version") == 2:
+		if data.has("state"): return Snapshot.restore(self,data["state"])
+		return data.get("minute") == 0
+	if data.get("version") != 1: return false
+	_legacy_recording = true
 	var index: int = 0
 	var history: Array = data["commands"]
 	for minute in range(int(data["minute"])+1):
@@ -302,10 +309,12 @@ func restore(data: Dictionary) -> bool:
 			index += 1
 		if minute < data["minute"]: clock.advance(1.0)
 	clock.set_speed(data["speed"])
+	_legacy_recording = false
+	commands.clear()
 	return index == history.size()
 
 func save_data() -> Dictionary:
-	return {"version":1,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","minute":clock.elapsed_minutes,"commands":commands.duplicate(true),"speed":clock.speed}
+	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
 
 func _log(message: String) -> void:
 	journal.append({"time":"День %d %02d:%02d" % [clock.day(),clock.hour(),clock.minute()],"text":message})
