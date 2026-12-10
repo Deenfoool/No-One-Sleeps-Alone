@@ -29,11 +29,15 @@ func bind_group(group: Group,home: Home,combat: Combat = null,seed_value: int = 
 	expeditions.current_minute = group.social.current_minute
 	director.current_minute = group.social.current_minute
 	group.after_world_tick.connect(_on_tick)
+	if is_instance_valid(_combat):
+		_combat.combat.noise_emitted.connect(_on_combat_noise)
 	return true
 
 func _exit_tree() -> void:
 	if is_instance_valid(_group) and _group.after_world_tick.is_connected(_on_tick):
 		_group.after_world_tick.disconnect(_on_tick)
+	if is_instance_valid(_combat) and _combat.combat.noise_emitted.is_connected(_on_combat_noise):
+		_combat.combat.noise_emitted.disconnect(_on_combat_noise)
 
 func register_actor(state: State,context: Context) -> bool:
 	if not is_instance_valid(_group) or state == null or context == null or _group.get_state(state.survivor_id) != state: return false
@@ -41,6 +45,9 @@ func register_actor(state: State,context: Context) -> bool:
 	_contexts[state.survivor_id] = context
 	_group.set_context(state.survivor_id,context)
 	return true
+
+func _on_combat_noise(_actor: String,intensity: float) -> void:
+	set_local_noise(intensity)
 
 func set_local_noise(value: float) -> void:
 	if is_finite(value): _noise = maxf(_noise,clampf(value,0.0,1.0))
@@ -105,6 +112,11 @@ func _update_away_context(id: String) -> void:
 	c.activity = "light_work" if phase in ["outbound","search","returning"] else "rest"
 
 func _on_tick(minute: int) -> void:
+	for id in _contexts.keys():
+		if _group.get_state(id) == null:
+			expeditions.unregister_survivor(id)
+			_restore_actor(id,"")
+			_contexts.erase(id)
 	expeditions.step(minute)
 	for id in _away.keys():
 		var s: State = _group.get_state(id)

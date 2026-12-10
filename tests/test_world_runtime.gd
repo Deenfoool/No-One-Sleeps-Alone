@@ -16,6 +16,7 @@ var failures: int = 0
 
 func _initialize() -> void:
 	test_trips()
+	test_missing_and_loss()
 	test_director()
 	test_runtime()
 	print("World tests: failures=",failures)
@@ -71,6 +72,42 @@ func test_trips() -> void:
 	var t1 := Catalog.create("x","garage",123)
 	var t2 := Catalog.create("x","garage",123)
 	check(t1.snapshot() == t2.snapshot(),"seeded location")
+
+func test_missing_and_loss() -> void:
+	var found: bool = false
+	for seed_value in range(256):
+		var sim := Trips.new(seed_value)
+		var s := person("a")
+		var l := place()
+		l.risk = 1.0
+		l.discovered = true
+		sim.add_location(l)
+		sim.register_survivor(s)
+		var id: String = sim.start("shop",["a"])
+		for minute in range(1,5): sim.step(minute)
+		if sim.phase_of("a") != "missing": continue
+		found = true
+		check(s.is_alive(),"missing not dead")
+		check(not sim.recall(id),"missing cannot be recalled remotely")
+		check(not sim.confirm_return(id,Stock.new()),"missing cannot deliver")
+		check(sim.recover_missing(id),"confirmed contact resumes return")
+		sim.step(5)
+		sim.step(6)
+		check(sim.confirm_return(id,Stock.new()),"recovered group returns")
+		break
+	check(found,"missing scenario covered across seeds")
+	var lost := Trips.new(1)
+	var l := place()
+	l.discovered = true
+	lost.add_location(l)
+	var s := person("a")
+	lost.register_survivor(s)
+	var id: String = lost.start("shop",["a"])
+	for minute in range(1,5): lost.step(minute)
+	lost.unregister_survivor("a")
+	lost.step(5)
+	check(lost.trip(id)["phase"] == "lost","removed actor cannot deliver cargo")
+	check(not lost.confirm_return(id,Stock.new()),"lost cargo unavailable")
 
 func test_director() -> void:
 	var d := Director.new(3)

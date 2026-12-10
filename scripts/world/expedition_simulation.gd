@@ -44,6 +44,10 @@ func register_survivor(state: State) -> bool:
 	_states[state.survivor_id] = state
 	return true
 
+func unregister_survivor(id: String) -> void:
+	# Removed actors cannot contribute capacity or deliver cargo.
+	_states.erase(id)
+
 func trip_of(id: String) -> String:
 	return str(_membership.get(id,""))
 
