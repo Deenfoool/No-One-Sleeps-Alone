@@ -2,7 +2,7 @@ extends RefCounted
 ## Persist only settings actually applied. Rendering controls come with real scenes.
 const PATH := "user://settings.cfg"
 const RESOLUTIONS := [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440)]
-var resolution_index: int = 2
+var resolution_index: int = 0
 var fullscreen: bool = false
 var vsync: bool = true
 var master_volume: float = 0.8
@@ -12,8 +12,16 @@ var ambient_volume: float = 0.8
 
 func read() -> void:
 	var c := ConfigFile.new()
-	if c.load(PATH) != OK: return
-	resolution_index = clampi(int(c.get_value("video","resolution",2)),0,RESOLUTIONS.size()-1)
+	if c.load(PATH) != OK:
+		resolution_index = 0
+		fullscreen = false
+		vsync = true
+		master_volume = 0.8
+		music_volume = 0.7
+		effects_volume = 0.8
+		ambient_volume = 0.8
+		return
+	resolution_index = clampi(int(c.get_value("video","resolution",0)),0,RESOLUTIONS.size()-1)
 	fullscreen = bool(c.get_value("video","fullscreen",false))
 	vsync = bool(c.get_value("video","vsync",true))
 	master_volume = clampf(float(c.get_value("audio","master",0.8)),0.0,1.0)

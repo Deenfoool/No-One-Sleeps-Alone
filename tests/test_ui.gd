@@ -13,6 +13,7 @@ func run() -> void:
 	check(Art.texture(Art.BACKGROUND) != null,"background imported")
 	check(Art.texture(Art.LOGO) != null,"logo imported")
 	check(UI.build().has_stylebox("hover","Button"),"theme hover")
+	check(Art.texture("res://assets/ui/icons/resources/meal.svg") != null,"resource icon imported")
 	var menu = Menu.instantiate()
 	root.add_child(menu)
 	check(menu.page_name == "main","main")
@@ -35,7 +36,8 @@ func run() -> void:
 	menu.free()
 	var hud = Gameplay.instantiate()
 	root.add_child(hud)
-	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",["a"])
+	var selected: Array[String] = ["a"]
+	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",selected)
 	check(hud._actor_buttons.has("a") and hud._resource_values["meal"].text == "3","real HUD data")
 	hud.show_inventory({"meal":3})
 	hud.show_dossier({"first_name":"Алексей","age":30},{"health":80.0})

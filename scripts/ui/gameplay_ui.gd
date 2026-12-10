@@ -2,6 +2,7 @@ extends Control
 ## Presentation only. Controller supplies known information and validates all emitted requests.
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
+const Art = preload("res://scripts/ui/menu_art.gd")
 const RES_SHORT := {"raw_food":"Сырьё","meal":"Еда","water":"Вода","wood":"Дрова","boards":"Доски","metal":"Металл","components":"Детали","cloth":"Ткань","medicine":"Лекарства","bandage":"Бинты","fuel":"Топливо","ammo":"Боезапас"}
 const NEEDS := [["health","Здоровье"],["satiety","Сытость"],["energy","Энергия"],["body_temperature","Температура тела"],["fear","Страх"],["morale","Мораль"],["pain","Боль"]]
 signal survivor_selected(id: String,additive: bool)
@@ -91,7 +92,11 @@ func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: 
 		if not stock.has(id) and not _resource_values.has(id): continue
 		if not _resource_values.has(id):
 			var cell := VBoxContainer.new()
-			cell.add_child(UI.label(RES_SHORT[id],12,UI.MUTED))
+			cell.mouse_filter = Control.MOUSE_FILTER_STOP
+			var icon := Art.image(cell,"res://assets/ui/icons/resources/"+id+".svg")
+			icon.custom_minimum_size = Vector2(26,26)
+			if icon.texture == null: cell.add_child(UI.label(RES_SHORT[id],12,UI.MUTED))
+			cell.tooltip_text = str(Catalog.ITEMS.get(id,RES_SHORT[id]))
 			var amount := UI.label("0",16)
 			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cell.add_child(amount)
