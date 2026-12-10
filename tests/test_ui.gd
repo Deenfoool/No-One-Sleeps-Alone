@@ -1,0 +1,57 @@
+extends SceneTree
+const UI = preload("res://scripts/ui/survival_theme.gd")
+const Art = preload("res://scripts/ui/menu_art.gd")
+const Menu = preload("res://scenes/ui/main_menu.tscn")
+const Gameplay = preload("res://scenes/ui/gameplay_ui.tscn")
+const Roster = preload("res://scripts/characters/starting_roster.gd")
+var failures: int = 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	check(Art.texture(Art.BACKGROUND) != null,"background imported")
+	check(Art.texture(Art.LOGO) != null,"logo imported")
+	check(UI.build().has_stylebox("hover","Button"),"theme hover")
+	var menu = Menu.instantiate()
+	root.add_child(menu)
+	check(menu.page_name == "main","main")
+	menu.show_campaign()
+	check(menu.page_name == "campaign","campaign page")
+	menu.roster = Roster.new(42)
+	menu.show_roster()
+	check(menu.page_name == "roster" and menu.roster.size() == 4,"roster page")
+	var old: Dictionary = menu.roster.member(1).to_dict()
+	menu.roster.reroll(0)
+	check(menu.roster.member(1).to_dict() == old,"single reroll")
+	menu.show_houses()
+	check(menu.page_name == "houses" and not menu.campaign_available,"no fake campaign")
+	for id in ["video","audio","controls","game"]:
+		menu._select_settings(id)
+		check(menu.page_name == "settings","settings "+id)
+	menu.show_about()
+	menu.show_main()
+	root.remove_child(menu)
+	menu.free()
+	var hud = Gameplay.instantiate()
+	root.add_child(hud)
+	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",["a"])
+	check(hud._actor_buttons.has("a") and hud._resource_values["meal"].text == "3","real HUD data")
+	hud.show_inventory({"meal":3})
+	hud.show_dossier({"first_name":"Алексей","age":30},{"health":80.0})
+	hud.show_map([],[])
+	hud.show_journal([])
+	hud.show_pause()
+	hud.show_loading("Загрузка",0.5)
+	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)
+	hud.close_context()
+	hud.close_window()
+	root.remove_child(hud)
+	hud.free()
+	print("UI tests: failures=",failures)
+	quit(0 if failures == 0 else 1)
+
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)

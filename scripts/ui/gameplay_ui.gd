@@ -1,0 +1,308 @@
+extends Control
+## Presentation only. Controller supplies known information and validates all emitted requests.
+const UI = preload("res://scripts/ui/survival_theme.gd")
+const Catalog = preload("res://scripts/inventory/item_catalog.gd")
+const RES_SHORT := {"raw_food":"Сырьё","meal":"Еда","water":"Вода","wood":"Дрова","boards":"Доски","metal":"Металл","components":"Детали","cloth":"Ткань","medicine":"Лекарства","bandage":"Бинты","fuel":"Топливо","ammo":"Боезапас"}
+const NEEDS := [["health","Здоровье"],["satiety","Сытость"],["energy","Энергия"],["body_temperature","Температура тела"],["fear","Страх"],["morale","Мораль"],["pain","Боль"]]
+signal survivor_selected(id: String,additive: bool)
+signal camera_focus_requested(id: String)
+signal speed_requested(speed: int)
+signal pause_requested
+signal system_menu_requested
+signal map_requested
+signal journal_requested
+signal action_requested(actor_id: String,action_id: String,append: bool)
+signal expedition_requested(location_id: String,members: Array[String])
+signal resume_requested
+signal settings_requested
+signal save_requested
+signal load_requested
+signal main_menu_requested
+
+var _hud: PanelContainer
+var _resources: GridContainer
+var _portraits: HBoxContainer
+var _time: Label
+var _tasks: Label
+var _overlay: PanelContainer
+var _window: VBoxContainer
+var _context: PanelContainer
+var _selected: Array[String] = []
+var _actor_buttons: Dictionary = {}
+var _resource_values: Dictionary = {}
+var _last_roster: Array[String] = []
+var _last_click_id: String = ""
+var _last_click_ms: int = -10000
+var _window_name: String = ""
+
+func _ready() -> void:
+	theme = UI.build()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_hud()
+
+func _build_hud() -> void:
+	_hud = PanelContainer.new()
+	add_child(_hud)
+	_hud.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_hud.offset_top = -150
+	_hud.add_theme_stylebox_override("panel",UI.style(Color("#11161bf5"),UI.BORDER,10))
+	var row := HBoxContainer.new()
+	_hud.add_child(row)
+	_resources = GridContainer.new()
+	_resources.columns = 4
+	_resources.custom_minimum_size.x = 280
+	row.add_child(_resources)
+	var center := VBoxContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(center)
+	_time = UI.label("—",16,UI.AMBER)
+	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(_time)
+	_portraits = HBoxContainer.new()
+	_portraits.alignment = BoxContainer.ALIGNMENT_CENTER
+	_portraits.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_child(_portraits)
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = 275
+	row.add_child(right)
+	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,15)
+	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_tasks)
+	var time_row := HBoxContainer.new()
+	right.add_child(time_row)
+	time_row.add_child(UI.button("Ⅱ",func(): pause_requested.emit()))
+	for speed in [1,2,4]:
+		time_row.add_child(UI.button("×%d" % speed,_speed.bind(speed)))
+	var nav := HBoxContainer.new()
+	right.add_child(nav)
+	for pair in [["Карта",func(): map_requested.emit()],["Журнал",func(): journal_requested.emit()],["≡",func(): system_menu_requested.emit()]]:
+		var b := UI.button(pair[0],pair[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nav.add_child(b)
+
+func _speed(speed: int) -> void:
+	speed_requested.emit(speed)
+
+func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: float,days_left: int,task_text: String,selected_ids: Array[String] = []) -> void:
+	_time.text = "%s   |   %+.0f °C   |   ДО ЭВАКУАЦИИ: %d ДН." % [clock_text,temperature,maxi(0,days_left)]
+	_tasks.text = task_text
+	_selected = selected_ids.duplicate()
+	for id in RES_SHORT:
+		if not stock.has(id) and not _resource_values.has(id): continue
+		if not _resource_values.has(id):
+			var cell := VBoxContainer.new()
+			cell.add_child(UI.label(RES_SHORT[id],12,UI.MUTED))
+			var amount := UI.label("0",16)
+			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cell.add_child(amount)
+			_resources.add_child(cell)
+			_resource_values[id] = amount
+		_resource_values[id].text = str(stock.get(id,0))
+	var ids: Array[String] = []
+	for a in actors: ids.append(str(a.get("id","")))
+	if ids != _last_roster:
+		_clear(_portraits)
+		_actor_buttons.clear()
+		_last_roster = ids
+		for a in actors:
+			var id: String = str(a.get("id",""))
+			if id.is_empty(): continue
+			var b := UI.button("",_select.bind(id))
+			b.custom_minimum_size = Vector2(102,85)
+			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_portraits.add_child(b)
+			_actor_buttons[id] = b
+	for a in actors:
+		var id: String = str(a.get("id",""))
+		if not _actor_buttons.has(id): continue
+		var b: Button = _actor_buttons[id]
+		var health: float = float(a.get("health",0.0))
+		var portrait: Texture2D = a.get("portrait",null) as Texture2D
+		b.icon = portrait
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.text = "%s\nЗД %d%%\n%s" % [str(a.get("name",id)),roundi(health),str(a.get("task","—"))]
+		b.tooltip_text = str(a.get("critical",""))
+		b.disabled = health <= 0.0
+		if id in _selected: UI.accent(b)
+		else: b.remove_theme_stylebox_override("normal")
+
+func _select(id: String) -> void:
+	var now: int = Time.get_ticks_msec()
+	if id == _last_click_id and now-_last_click_ms <= 350:
+		camera_focus_requested.emit(id)
+		_last_click_id = ""
+	else:
+		survivor_selected.emit(id,Input.is_key_pressed(KEY_CTRL))
+		_last_click_id = id
+		_last_click_ms = now
+
+func _clear(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
+
+func close_window() -> void:
+	if is_instance_valid(_overlay): _overlay.queue_free()
+	_overlay = null
+	_window = null
+	_window_name = ""
+
+func _open_window(id: String,title: String) -> VBoxContainer:
+	close_context()
+	close_window()
+	_window_name = id
+	_overlay = PanelContainer.new()
+	add_child(_overlay)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.offset_left = 100
+	_overlay.offset_right = -100
+	_overlay.offset_top = 34
+	_overlay.offset_bottom = -166
+	var main := VBoxContainer.new()
+	_overlay.add_child(main)
+	var header := HBoxContainer.new()
+	main.add_child(header)
+	var heading := UI.label(title,25)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	header.add_child(UI.button("×",close_window))
+	var line := ColorRect.new()
+	line.color = UI.RED
+	line.custom_minimum_size.y = 2
+	main.add_child(line)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main.add_child(scroll)
+	_window = VBoxContainer.new()
+	_window.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_window)
+	return _window
+
+func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = []) -> void:
+	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
+	v.add_child(UI.wrap_label("%s  /  %s лет" % [profile.get("profession_name",""),profile.get("age","—")],UI.AMBER))
+	for pair in NEEDS:
+		var value: float = float(state.get(pair[0],0.0))
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var title := UI.label(pair[1],16)
+		title.custom_minimum_size.x = 210
+		row.add_child(title)
+		if pair[0] != "body_temperature":
+			var bar := ProgressBar.new()
+			bar.max_value = 100
+			bar.value = value
+			bar.show_percentage = false
+			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(bar)
+		row.add_child(UI.label("%.1f °C" % value if pair[0] == "body_temperature" else "%d / 100" % roundi(value),16))
+	v.add_child(UI.label("СОСТОЯНИЯ",20,UI.AMBER))
+	var conditions: Dictionary = state.get("conditions",{})
+	if conditions.is_empty(): v.add_child(UI.label("Нет зарегистрированных состояний",15,UI.MUTED))
+	for id in conditions:
+		var c: Dictionary = conditions[id]
+		v.add_child(UI.wrap_label("%s  /  %s" % [c.get("kind",id),"Лечение проведено" if c.get("treated",false) else "Требует внимания"]))
+	v.add_child(UI.label("БИОГРАФИЯ",20,UI.AMBER))
+	v.add_child(UI.wrap_label(str(profile.get("childhood",""))))
+	v.add_child(UI.wrap_label(str(profile.get("adulthood",""))))
+	v.add_child(UI.label("ОТНОШЕНИЯ",20,UI.AMBER))
+	for r in relations:
+		v.add_child(UI.wrap_label("%s  /  %s" % [r.get("name",""),r.get("label","")]))
+
+func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩА") -> void:
+	# Open from a physical storage interaction; no permanent HUD inventory shortcut.
+	var v := _open_window("inventory",title)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	v.add_child(grid)
+	for id in Catalog.ITEMS:
+		var cell := UI.panel(grid)
+		cell.custom_minimum_size.x = 180
+		cell.add_child(UI.label(str(Catalog.ITEMS[id]),15,UI.MUTED))
+		cell.add_child(UI.label(str(stock.get(id,0)),25))
+	v.add_child(UI.wrap_label("Только подтверждённые доступные запасы. Переноска и личное снаряжение подключаются отдельно.",UI.MUTED))
+
+func show_map(locations: Array,actors: Array) -> void:
+	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")
+	v.add_child(UI.wrap_label("Доступные известные локации. Географическая карта и маршруты подключаются из игрового мира.",UI.MUTED))
+	var members: Array[String] = []
+	for a in actors:
+		var id: String = str(a.get("id",""))
+		if id.is_empty(): continue
+		var b := CheckBox.new()
+		b.text = str(a.get("name",id))
+		b.disabled = not bool(a.get("available",false))
+		b.toggled.connect(func(on):
+			if on and id not in members: members.append(id)
+			elif not on: members.erase(id))
+		v.add_child(b)
+	for loc in locations:
+		if not bool(loc.get("discovered",false)): continue
+		var id: String = str(loc.get("id",""))
+		var b := UI.button("%s  /  путь %d мин" % [loc.get("title",id),loc.get("travel_minutes",0)],_request_expedition.bind(id,members),not bool(loc.get("reachable",false)))
+		v.add_child(b)
+
+func _request_expedition(id: String,members: Array[String]) -> void:
+	if not members.is_empty(): expedition_requested.emit(id,members.duplicate())
+
+func show_journal(events: Array) -> void:
+	var v := _open_window("journal","ЖУРНАЛ СОБЫТИЙ")
+	if events.is_empty(): v.add_child(UI.label("Нет известных событий",18,UI.MUTED))
+	for event in events:
+		var p := UI.panel(v)
+		p.add_child(UI.label(str(event.get("time","")),14,UI.AMBER))
+		p.add_child(UI.wrap_label(str(event.get("text",""))))
+
+func show_pause(can_save: bool = false,can_load: bool = false) -> void:
+	var v := _open_window("pause","ПАУЗА")
+	var resume := UI.button("ПРОДОЛЖИТЬ",func(): close_window(); resume_requested.emit())
+	UI.accent(resume)
+	v.add_child(resume)
+	v.add_child(UI.button("СОХРАНИТЬ",func(): save_requested.emit(),not can_save))
+	v.add_child(UI.button("ЗАГРУЗИТЬ",func(): load_requested.emit(),not can_load))
+	v.add_child(UI.button("НАСТРОЙКИ",func(): settings_requested.emit()))
+	v.add_child(UI.button("ГЛАВНОЕ МЕНЮ",func(): main_menu_requested.emit()))
+
+func show_loading(message: String,progress: float) -> void:
+	var v := _open_window("loading","ЗАГРУЗКА")
+	v.add_child(UI.wrap_label(message,UI.MUTED))
+	var bar := ProgressBar.new()
+	bar.max_value = 1.0
+	bar.value = clampf(progress,0.0,1.0)
+	v.add_child(bar)
+
+func close_context() -> void:
+	if is_instance_valid(_context): _context.queue_free()
+	_context = null
+
+func show_context(actor: String,title: String,actions: Array,at: Vector2) -> void:
+	close_context()
+	_context = PanelContainer.new()
+	add_child(_context)
+	_context.custom_minimum_size.x = 290
+	var v := VBoxContainer.new()
+	_context.add_child(v)
+	v.add_child(UI.label(title,20))
+	for action in actions:
+		var id: String = str(action.get("id",""))
+		if id.is_empty(): continue
+		var text: String = str(action.get("label",id))
+		var duration: int = int(action.get("minutes",0))
+		if duration > 0: text += "   %d мин" % duration
+		var b := UI.button(text,_request_action.bind(actor,id),not bool(action.get("enabled",false)))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.tooltip_text = str(action.get("reason",""))
+		v.add_child(b)
+	_context.position = at
+	_clamp_context.call_deferred()
+
+func _clamp_context() -> void:
+	if not is_instance_valid(_context): return
+	_context.position = Vector2(clampf(_context.position.x,0.0,maxf(0.0,size.x-_context.size.x)),clampf(_context.position.y,0.0,maxf(0.0,size.y-_context.size.y)))
+
+func _request_action(actor: String,id: String) -> void:
+	action_requested.emit(actor,id,Input.is_key_pressed(KEY_SHIFT))
+	close_context()

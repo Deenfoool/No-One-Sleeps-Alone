@@ -32,3 +32,5 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 SiteState хранит контейнеры, среду, предметы и заражённых независимо от визуальной сцены. Scene path и стабильные маркеры связывают Blender-модули и игровой мир; см. BLENDER_MODULAR_KIT.md. Автоматический поиск и случайные травмы удалены.
 
 WeatherSimulation и WeatherRuntime обновляют общую погоду на weather_tick до ShelterRuntime; WorldRuntime копирует климат на внешние локации. WeatherVisual — отдельный адаптер освещения/частиц/ветра. См. WEATHER_RUNTIME.md.
+
+UI: main_menu.tscn теперь стартовая сцена. SurvivalTheme, MenuArt, UISettings и MainMenu — независимая оболочка; GameplayUI принимает известные данные и отправляет сигналы, не меняет симуляцию напрямую. См. UI_RUNTIME.md. Bootstrap оставлен для диагностики.
