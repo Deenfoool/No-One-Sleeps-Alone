@@ -8,6 +8,12 @@ const HEATER_GAIN_PER_MINUTE := 0.30
 var stock := Stock.new()
 var outside_temperature: float = -15.0
 var daylight: float = 0.0
+var wind: float = 0.0 # 0..1, gameplay wind intensity
+var visibility_factor: float = 1.0
+
+func exposed_temperature() -> float:
+	return outside_temperature-8.0*clampf(wind,0.0,1.0)
+
 var grid_power: bool = false
 var powered: bool = false
 var _rooms: Dictionary = {}
@@ -86,7 +92,7 @@ func step_minute() -> void:
 			lamps[r] = float(lamps.get(r,0.0)) + 0.75
 		if o.kind in ["door","window"]:
 			var leak: float = 0.012 if o.opened or not o.usable() else (0.0004 if o.barricaded else 0.0015)
-			leaks[r] = float(leaks.get(r,0.0)) + leak
+			leaks[r] = float(leaks.get(r,0.0)) + leak*(1.0+1.5*clampf(wind,0.0,1.0))
 	for id in _rooms:
 		var r: Dictionary = _rooms[id]
 		var loss: float = 0.002 + (1.0-float(r["insulation"]))*0.006 + float(leaks.get(id,0.0))
@@ -99,4 +105,4 @@ func step_minute() -> void:
 func snapshot() -> Dictionary:
 	var objects: Dictionary = {}
 	for id in _objects: objects[id] = _objects[id].snapshot()
-	return {"stock":stock.snapshot(),"rooms":_rooms.duplicate(true),"objects":objects,"burn":_burn.duplicate(),"outside_temperature":outside_temperature,"daylight":daylight,"grid_power":grid_power,"powered":powered}
+	return {"stock":stock.snapshot(),"rooms":_rooms.duplicate(true),"objects":objects,"burn":_burn.duplicate(),"outside_temperature":outside_temperature,"daylight":daylight,"wind":wind,"visibility_factor":visibility_factor,"grid_power":grid_power,"powered":powered}

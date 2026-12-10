@@ -51,7 +51,7 @@ func _on_tick(_minute: int) -> void:
 		var room_id: String = actions.location(id)
 		var room: Dictionary = shelter.room(room_id)
 		c.inside_shelter = not room.is_empty()
-		c.ambient_temperature = float(room.get("temperature",shelter.outside_temperature))
+		c.ambient_temperature = float(room.get("temperature",shelter.exposed_temperature()))
 		c.light_level = float(room.get("light",shelter.daylight))
 		c.other_survivors_in_shelter = actions.other_living_in_shelter(id) if c.inside_shelter else 0
 		if not external_offer_actors.has(id):

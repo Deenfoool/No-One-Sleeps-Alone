@@ -30,3 +30,5 @@ Godot 4, GDScript, Forward+, Blender, GitHub. Раздельные симуля�
 Добавлены LocationState, LocationCatalog, ExpeditionSimulation, EventDirector и WorldRuntime. Путь абстрактный, на месте SiteState и SiteActions используют общий AI и отдельный CombatSimulation; участники исключены из локального AI/боя дома. Груз доставляется однократно при подтверждении возвращения. Директор использует факты среды и существующих заражённых; не спавнит их. См. WORLD_RUNTIME.md.
 
 SiteState хранит контейнеры, среду, предметы и заражённых независимо от визуальной сцены. Scene path и стабильные маркеры связывают Blender-модули и игровой мир; см. BLENDER_MODULAR_KIT.md. Автоматический поиск и случайные травмы удалены.
+
+WeatherSimulation и WeatherRuntime обновляют общую погоду на weather_tick до ShelterRuntime; WorldRuntime копирует климат на внешние локации. WeatherVisual — отдельный адаптер освещения/частиц/ветра. См. WEATHER_RUNTIME.md.

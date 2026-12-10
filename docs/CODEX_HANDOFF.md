@@ -13,6 +13,7 @@ godot --headless --path . --script res://tests/test_action_ai.gd
 godot --headless --path . --script res://tests/test_shelter_runtime.gd
 godot --headless --path . --script res://tests/test_combat.gd
 godot --headless --path . --script res://tests/test_world_runtime.gd
+godot --headless --path . --script res://tests/test_weather.gd
 ```
 Каждая команда должна завершиться без ошибок парсинга, тесты — с кодом 0. Эти команды подготовлены, но не были исполнены в текущем чате (нет Godot).
 Не отмечать тесты пройденными без фактического запуска. При ошибках исправлять причину, а не ослаблять проверку.
@@ -49,3 +50,6 @@ var group_data = roster.snapshot()
 
 ## Важное изменение: полноценные 3D-вылазки
 WORLD_RUNTIME.md заменяет прежнюю абстрактную модель. Не реализовывать старый автоматический сбор. Создать модульный набор по BLENDER_MODULAR_KIT.md, привязать scene_path, объекты, контейнеры, маркеры, навигацию и контакты. Сцены читают существующий SiteState и не ресетят его при повторном входе. Использовать confirm_site_entry/confirm_site_exit и site_actions. Дом и вылазка идут по общим часам. Сначала запустить все накопленные headless-тесты; при ошибках исправлять их до сборки графики.
+
+## Погода
+Прочитать WEATHER_RUNTIME.md. Подключить один WeatherRuntime к кампании; один WeatherVisual на видимую сцену, назначить свет, частицы, звук, не менять логическую погоду из рендера. Не создавать снег внутри дома; наружную видимость подключить к восприятию, не удваивая штраф. Тесты запустить до визуальной интеграции.

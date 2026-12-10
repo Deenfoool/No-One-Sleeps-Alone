@@ -140,7 +140,7 @@ func _restore_actor(id: String,room: String) -> void:
 	var c: Context = _contexts[id]
 	var info: Dictionary = _home.shelter.room(room)
 	c.inside_shelter = not info.is_empty()
-	c.ambient_temperature = float(info.get("temperature",_home.shelter.outside_temperature))
+	c.ambient_temperature = float(info.get("temperature",_home.shelter.exposed_temperature()))
 	c.light_level = float(info.get("light",_home.shelter.daylight))
 	c.other_survivors_in_shelter = _home.actions.other_living_in_shelter(id)
 	c.activity = "idle"
@@ -156,7 +156,7 @@ func _update_away_context(id: String) -> void:
 		var p := site_actions.position(id)
 		var room: Dictionary = loc.site.environment.room(str(p.get("room","")))
 		c.inside_shelter = not room.is_empty()
-		c.ambient_temperature = float(room.get("temperature",_home.shelter.outside_temperature))
+		c.ambient_temperature = float(room.get("temperature",_home.shelter.exposed_temperature()))
 		c.light_level = float(room.get("light",_home.shelter.daylight))
 		c.other_survivors_in_shelter = 0
 		if c.inside_shelter:
@@ -166,7 +166,7 @@ func _update_away_context(id: String) -> void:
 		site_actions.refresh(id)
 		return
 	c.inside_shelter = false
-	c.ambient_temperature = _home.shelter.outside_temperature
+	c.ambient_temperature = _home.shelter.exposed_temperature()
 	c.light_level = _home.shelter.daylight
 	c.other_survivors_in_shelter = 0
 	c.perceived_threat = 0.35 if phase == "missing" else 0.0
@@ -184,6 +184,8 @@ func _on_tick(minute: int) -> void:
 		var loc = expeditions.location(location_id)
 		loc.site.environment.outside_temperature = _home.shelter.outside_temperature
 		loc.site.environment.daylight = _home.shelter.daylight
+		loc.site.environment.wind = _home.shelter.wind
+		loc.site.environment.visibility_factor = _home.shelter.visibility_factor
 		loc.site.environment.step_minute()
 		loc.site.combat.step(minute,loc.site.environment)
 	for id in _away.keys():
