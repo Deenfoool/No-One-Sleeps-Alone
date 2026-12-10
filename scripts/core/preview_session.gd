@@ -32,6 +32,7 @@ var commands: Array[Dictionary] = []
 var positions: Dictionary = {}
 var destinations: Dictionary = {}
 var pending_departure: Dictionary = {}
+var _waiting_at_exit: Dictionary = {}
 var pending_exits: Dictionary = {}
 var journal: Array = []
 var initialized: bool = false
@@ -193,10 +194,18 @@ func _tick(_minute: int) -> void:
 	if not pending_departure.is_empty():
 		var members: Array[String] = []
 		members.assign(pending_departure["members"])
-		if _all_at_exit(members,"home"):
-			var trip: String = world.depart(pending_departure["location"],members)
-			if not trip.is_empty(): pending_departure.clear()
-		elif _any_dead(members): pending_departure.clear()
+		if _any_dead(members):
+			_clear_departure()
+		elif _all_at_exit(members,"home"):
+			var location: String = pending_departure["location"]
+			_clear_departure()
+			var trip: String = world.depart(location,members)
+			if trip.is_empty(): _log("Отправление отменено: локация недоступна.")
+		else:
+			for id in members:
+				if positions[id].distance_to(EXIT) < 0.01 and not _waiting_at_exit.has(id):
+					_waiting_at_exit[id] = bool(group.ai.snapshot(id)["autonomous"])
+					group.ai.configure(id,false)
 	for trip in pending_exits.keys():
 		var members: Array[String] = world.expeditions.living_members(trip)
 		if members.is_empty(): pending_exits.erase(trip)
@@ -214,6 +223,13 @@ func _tick(_minute: int) -> void:
 			if world.confirm_return(id,"room"):
 				for actor in members: positions[actor] = EXIT
 	for p in profiles: _refresh(p["id"])
+
+func _clear_departure() -> void:
+	for id in _waiting_at_exit:
+		var s = group.get_state(id)
+		if s != null and s.is_alive(): group.ai.configure(id,true,bool(_waiting_at_exit[id]))
+	_waiting_at_exit.clear()
+	pending_departure.clear()
 
 func _all_at_exit(ids: Array[String],zone: String) -> bool:
 	if ids.is_empty(): return false
@@ -233,21 +249,30 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 	match kind:
 		"order":
 			var id: String = cmd["actor"]
+			var found: bool = false
+			for offer in group.ai.available_offers(id):
+				if offer.id == cmd["action"] and offer.enabled and offer.reachable: 
+					found = true
+					break
+			if not found: return false
+			if id in pending_departure.get("members",[]): _clear_departure()
 			if not group.ai.submit_order(id,cmd["action"],cmd["append"]): return false
-			# A fresh manual order cancels a pending group departure for this actor.
-			if id in pending_departure.get("members",[]): pending_departure.clear()
 			var trip: String = world.expeditions.trip_of(id)
 			pending_exits.erase(trip)
 		"cancel":
 			var id: String = cmd["actor"]
 			if not group.ai.cancel_orders(id): return false
-			if id in pending_departure.get("members",[]): pending_departure.clear()
+			if id in pending_departure.get("members",[]): _clear_departure()
 			pending_exits.erase(world.expeditions.trip_of(id))
 		"depart":
-			if not pending_departure.is_empty() or cmd["location"] != "preview_shop": return false
+			if not pending_departure.is_empty() or cmd["location"] != "preview_shop" or world.expeditions._location_locks.has(cmd["location"]): return false
 			var members: Array[String] = []
 			members.assign(cmd["members"])
-			if members.is_empty() or _any_dead(members): return false
+			if members.is_empty() or members.size() > 4 or _any_dead(members): return false
+			var seen: Dictionary = {}
+			for id in members:
+				if seen.has(id): return false
+				seen[id] = true
 			for id in members:
 				if actor_zone(id) != "home" or not group.ai.enabled(id): return false
 			for id in members: group.ai.submit_order(id,"preview:move:exit")

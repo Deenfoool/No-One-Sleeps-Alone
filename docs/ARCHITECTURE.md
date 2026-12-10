@@ -34,3 +34,5 @@ SiteState хранит контейнеры, среду, предметы и з�
 WeatherSimulation и WeatherRuntime обновляют общую погоду на weather_tick до ShelterRuntime; WorldRuntime копирует климат на внешние локации. WeatherVisual — отдельный адаптер освещения/частиц/ветра. См. WEATHER_RUNTIME.md.
 
 UI: main_menu.tscn теперь стартовая сцена. SurvivalTheme, MenuArt, UISettings и MainMenu — независимая оболочка; GameplayUI принимает известные данные и отправляет сигналы, не меняет симуляцию напрямую. См. UI_RUNTIME.md. Bootstrap оставлен для диагностики.
+
+PreviewSession — временный адаптер существующих модулей с собственными часами и движением по точкам; PreviewGame — 3D-представление из примитивов и связка UI. SessionLaunch хранит локальный replay-слот; это не финальный формат сохранения кампании. См. PREVIEW_SESSION.md.

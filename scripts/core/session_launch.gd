@@ -23,6 +23,9 @@ func valid(data: Variant) -> bool:
 			if not p.get(key) is String: return false
 		for key in ["skills","interests","appearance"]:
 			if not p.get(key) is Dictionary: return false
+			if key in ["skills","interests"]:
+				for value in p[key].values():
+					if typeof(value) != TYPE_INT or value < 0 or value > 20: return false
 		for key in ["positive_traits","negative_traits","mixed_traits","health_conditions"]:
 			if not p.get(key) is Array: return false
 			for trait in p[key]:
@@ -36,7 +39,11 @@ func valid(data: Variant) -> bool:
 		if cmd["kind"] in ["order","cancel"] and not ids.has(cmd.get("actor")): return false
 		if cmd["kind"] == "order" and (not cmd.get("action") is String or typeof(cmd.get("append")) != TYPE_BOOL): return false
 		if cmd["kind"] == "depart":
-			if cmd.get("location") != "preview_shop" or not cmd.get("members") is Array or cmd["members"].is_empty(): return false
+			if cmd.get("location") != "preview_shop" or not cmd.get("members") is Array or cmd["members"].is_empty() or cmd["members"].size() > 4: return false
+			var members_seen: Dictionary = {}
+			for id in cmd["members"]:
+				if members_seen.has(id): return false
+				members_seen[id] = true
 			for id in cmd["members"]:
 				if not ids.has(id): return false
 		if cmd["kind"] == "exit" and not cmd.get("trip") is String: return false

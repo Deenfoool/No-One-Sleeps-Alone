@@ -19,6 +19,8 @@ var settings_menu: Control
 var modal_pause: bool = false
 var previous_pause: bool = false
 var _ready_ok: bool = false
+var _confirm: ConfirmationDialog
+var _pending_transition: Callable
 const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
@@ -79,6 +81,11 @@ func _ready() -> void:
 	hud.save_requested.connect(_save)
 	hud.load_requested.connect(_load)
 	hud.main_menu_requested.connect(_menu)
+	_confirm = ConfirmationDialog.new()
+	_confirm.ok_button_text = "Подтвердить"
+	_confirm.cancel_button_text = "Отмена"
+	_confirm.confirmed.connect(_confirm_transition)
+	layer.add_child(_confirm)
 	for p in session.profiles:
 		if session.group.get_state(p["id"]).is_alive():
 			selected.append(p["id"])
@@ -171,6 +178,7 @@ func _update_hud() -> void:
 		if session.actor_zone(p["id"]) == "site": has_site = true
 	switch_button.disabled = not has_site and zone == "home"
 	return_button.visible = zone == "site"
+	return_button.disabled = not has_site
 
 func _select(id: String,additive: bool) -> void:
 	if not session.group.get_state(id).is_alive(): return
@@ -239,8 +247,12 @@ func _order(id: String,action: String,append: bool) -> void:
 
 func _context(target: String,at: Vector2) -> void:
 	if selected.is_empty(): return
-	var id: String = selected[0]
-	if session.actor_zone(id) != zone: return
+	var id: String = ""
+	for actor in selected:
+		if session.actor_zone(actor) == zone and session.group.get_state(actor).is_alive():
+			id = actor
+			break
+	if id.is_empty(): return
 	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
 	var actions: Array = []
 	for offer in session.group.ai.available_offers(id):
@@ -261,23 +273,38 @@ func _pause() -> void:
 		previous_pause = session.clock.tactical_paused
 		if not previous_pause: session.clock.toggle_tactical_pause()
 		modal_pause = true
+	hud._hud.hide()
 	hud.show_pause(true,not SessionLaunch.read_save().is_empty())
 
 func _resume() -> void:
 	hud.close_window()
 	if modal_pause and session.clock.tactical_paused != previous_pause: session.clock.toggle_tactical_pause()
 	modal_pause = false
+	hud._hud.show()
 
 func _save() -> void:
 	status.text = "Сессия сохранена." if SessionLaunch.save_game(session.save_data()) else "Ошибка сохранения."
 	_pause()
 
+func _ask_transition(message: String,callback: Callable) -> void:
+	_pending_transition = callback
+	_confirm.title = "Подтверждение"
+	_confirm.dialog_text = message
+	_confirm.popup_centered()
+
+func _confirm_transition() -> void:
+	if _pending_transition.is_valid(): _pending_transition.call()
+	_pending_transition = Callable()
+
 func _load() -> void:
+	_ask_transition("Загрузить сохранение? Несохранённые изменения будут потеряны.",_load_confirmed)
+
+func _load_confirmed() -> void:
 	if SessionLaunch.load_game(): get_tree().reload_current_scene.call_deferred()
 	else: status.text = "Нет корректного сохранения."
 
 func _menu() -> void:
-	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
+	_ask_transition("Выйти в главное меню? Несохранённые изменения будут потеряны.",func(): get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn"))
 
 func _settings() -> void:
 	if is_instance_valid(settings_menu): return
@@ -288,7 +315,8 @@ func _settings() -> void:
 	hud.get_parent().add_child(menu)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _ready_ok or is_instance_valid(settings_menu): return
+	if not _ready_ok or is_instance_valid(settings_menu) or _confirm.visible: return
+	if event.is_echo(): return
 	if event.is_action_pressed("ui_cancel"):
 		if is_instance_valid(hud._context): hud.close_context()
 		elif modal_pause: _resume()
