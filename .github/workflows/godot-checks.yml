@@ -1,0 +1,40 @@
+name: Godot checks
+on:
+  push:
+    branches: [godot]
+  pull_request:
+    branches: [godot]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: godot-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.6.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$archive" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/${archive%.zip}"
+          echo "GODOT_BIN=$RUNNER_TEMP/godot/${archive%.zip}" >> "$GITHUB_ENV"
+      - name: Import and run all project tests
+        run: python3 tools/check_godot.py
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-test-logs
+          path: test-logs/
+          if-no-files-found: warn
