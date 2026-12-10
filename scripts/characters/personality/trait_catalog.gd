@@ -22,14 +22,14 @@ const NEGATIVE := {
 	"cowardly": {"name":"Трусость", "effect":"panic_risk"},
 	"lazy": {"name":"Лень", "effect":"work_avoidance"},
 	"pessimistic": {"name":"Пессимизм", "effect":"morale_loss"},
-	"squeamish": {"name":"Брезгливость", "effect":"disgust_stress"},
+	"squeamish": {"name":"Брезгливость", "effect":"disgust_reaction"},
 	"withdrawn": {"name":"Замкнутость", "effect":"social_difficulty"},
 	"cold_sensitive": {"name":"Чувствительность к холоду", "effect":"cold_intolerance"},
-	"claustrophobic": {"name":"Клаустрофобия", "effect":"confined_stress"},
+	"claustrophobic": {"name":"Клаустрофобия", "effect":"confined_fear"},
 	"impulsive": {"name":"Импульсивность", "effect":"rash_decisions"},
 	"inexperienced": {"name":"Неопытность", "effect":"unfamiliar_task_risk"},
 	"aggressive": {"name":"Агрессивность", "effect":"hostile_reaction"},
-	"anxious": {"name":"Тревожность", "effect":"anticipatory_stress"},
+	"anxious": {"name":"Тревожность", "effect":"anticipatory_fear"},
 	"stubborn": {"name":"Упрямство", "effect":"adaptation_difficulty"}
 }
 const MIXED := {
