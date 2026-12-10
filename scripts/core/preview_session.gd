@@ -62,6 +62,7 @@ func setup(data: Dictionary) -> bool:
 		if qty > 0: home.shelter.stock.add(id,qty)
 	var loc := Location.new()
 	loc.id = "preview_shop"
+	loc.site.combat._rng.seed = seed_value+2
 	loc.title = "Тестовый магазин"
 	loc.category = "shop"
 	loc.travel_minutes = 15

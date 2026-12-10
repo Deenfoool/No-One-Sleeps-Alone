@@ -20,6 +20,9 @@ signal settings_requested
 signal save_requested
 signal load_requested
 signal main_menu_requested
+signal slot_save_requested(slot: String)
+signal slot_load_requested(slot: String)
+signal slot_back_requested
 
 var _hud: PanelContainer
 var _resources: GridContainer
@@ -159,8 +162,10 @@ func close_window() -> void:
 
 func _dismiss_window() -> void:
 	var was_pause: bool = _window_name == "pause"
+	var was_slots: bool = _window_name == "save_slots" or _window_name == "load_slots"
 	close_window()
 	if was_pause: resume_requested.emit()
+	elif was_slots: slot_back_requested.emit()
 
 func _open_window(id: String,title: String) -> VBoxContainer:
 	close_context()
@@ -285,6 +290,27 @@ func show_pause(can_save: bool = false,can_load: bool = false) -> void:
 	v.add_child(UI.button("ЗАГРУЗИТЬ",func(): load_requested.emit(),not can_load))
 	v.add_child(UI.button("НАСТРОЙКИ",func(): settings_requested.emit()))
 	v.add_child(UI.button("ГЛАВНОЕ МЕНЮ",func(): main_menu_requested.emit()))
+
+func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "") -> void:
+	var v := _open_window("save_slots" if saving else "load_slots","СОХРАНИТЬ ИГРУ" if saving else "ЗАГРУЗИТЬ ИГРУ")
+	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
+	for info in infos:
+		var id: String = info["id"]
+		if saving and id in ["auto","legacy"]: continue
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var details := VBoxContainer.new()
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(details)
+		details.add_child(UI.label(info["title"],18,UI.AMBER))
+		details.add_child(UI.wrap_label(info["detail"],UI.MUTED,14))
+		var b := UI.button("СОХРАНИТЬ" if saving else "ЗАГРУЗИТЬ",_slot_chosen.bind(id,saving),not saving and not info["available"])
+		row.add_child(b)
+	v.add_child(UI.button("НАЗАД",func(): slot_back_requested.emit()))
+
+func _slot_chosen(id: String,saving: bool) -> void:
+	if saving: slot_save_requested.emit(id)
+	else: slot_load_requested.emit(id)
 
 func show_loading(message: String,progress: float,kind: String = "forest") -> void:
 	var v := _open_window("loading","ЗАГРУЗКА")

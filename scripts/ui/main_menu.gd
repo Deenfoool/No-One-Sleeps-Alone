@@ -17,6 +17,8 @@ var root_margin: MarginContainer
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
 var _quit_dialog: ConfirmationDialog
+var _delete_dialog: ConfirmationDialog
+var _delete_id: String = ""
 signal campaign_requested(seed_value: int,profiles: Array[Dictionary],house_id: String)
 # Future campaign controller must explicitly supply real house options and enable start.
 var available_houses: Array[Dictionary] = []
@@ -54,6 +56,12 @@ func _ready() -> void:
 	_quit_dialog.cancel_button_text = "Отмена"
 	_quit_dialog.confirmed.connect(func(): get_tree().quit())
 	add_child(_quit_dialog)
+	_delete_dialog = ConfirmationDialog.new()
+	_delete_dialog.title = "Удалить сохранение?"
+	_delete_dialog.ok_button_text = "Удалить"
+	_delete_dialog.cancel_button_text = "Отмена"
+	_delete_dialog.confirmed.connect(_delete_confirmed)
+	add_child(_delete_dialog)
 	settings.read()
 	settings.apply()
 	if embedded_settings:
@@ -122,7 +130,7 @@ func show_main() -> void:
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.11   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("DEV 0.0.12   /   GODOT 4",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
@@ -138,22 +146,52 @@ func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
 	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
 
 func _continue_game() -> void:
-	if SessionLaunch.load_game():
+	_load_slot("")
+
+func _load_slot(slot: String) -> void:
+	if SessionLaunch.load_game(slot):
 		get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
 	else: show_load()
 
 func show_load() -> void:
 	var v := _page("load")
-	_heading(v,"ЗАГРУЗИТЬ ИГРУ","Локальное сохранение технической сессии.")
-	var p := UI.panel(v)
-	var data: Dictionary = SessionLaunch.read_save()
-	if data.is_empty():
-		p.add_child(UI.wrap_label("Сохранений пока нет. Создайте игру и сохранитесь через меню паузы.",UI.MUTED))
-	else:
-		p.add_child(UI.label("Тестовый дом  /  День %d" % (int(data["minute"])/1440+1),22))
-		p.add_child(UI.button("ЗАГРУЗИТЬ СОХРАНЕНИЕ",_continue_game))
-	_gap(p)
+	_heading(v,"ЗАГРУЗИТЬ ИГРУ","Выберите сохранение.")
+	var panel := UI.panel(v)
+	if not SessionLaunch.last_error.is_empty():
+		panel.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED,15))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for info in SessionLaunch.slots():
+		var id: String = info["id"]
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		var details := VBoxContainer.new()
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(details)
+		details.add_child(UI.label(info["title"],18,UI.AMBER))
+		details.add_child(UI.wrap_label(info["detail"],UI.MUTED,14))
+		var load_button := UI.button("ЗАГРУЗИТЬ",_load_slot.bind(id),not info["available"])
+		row.add_child(load_button)
+		if id != "legacy":
+			var remove := UI.button("УДАЛИТЬ",_ask_delete.bind(id),not info["exists"])
+			UI.danger(remove)
+			row.add_child(remove)
 	v.add_child(UI.button("НАЗАД",show_main))
+
+func _ask_delete(slot: String) -> void:
+	_delete_id = slot
+	_delete_dialog.dialog_text = "Удалить «%s» и резервную копию? Это действие необратимо." % SessionLaunch.slot_label(slot)
+	_delete_dialog.popup_centered()
+
+func _delete_confirmed() -> void:
+	SessionLaunch.last_error = "" if SessionLaunch.delete_slot(_delete_id) else "Не удалось удалить сохранение."
+	_delete_id = ""
+	show_load()
 
 func _settings_back() -> void:
 	settings.read()

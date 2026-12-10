@@ -21,6 +21,7 @@ var previous_pause: bool = false
 var _ready_ok: bool = false
 var _confirm: ConfirmationDialog
 var _pending_transition: Callable
+var _last_autosave_minute: int = 0
 const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
@@ -81,6 +82,9 @@ func _ready() -> void:
 	hud.save_requested.connect(_save)
 	hud.load_requested.connect(_load)
 	hud.main_menu_requested.connect(_menu)
+	hud.slot_save_requested.connect(_choose_save)
+	hud.slot_load_requested.connect(_choose_load)
+	hud.slot_back_requested.connect(_pause)
 	_confirm = ConfirmationDialog.new()
 	_confirm.ok_button_text = "Подтвердить"
 	_confirm.cancel_button_text = "Отмена"
@@ -90,8 +94,21 @@ func _ready() -> void:
 		if session.group.get_state(p["id"]).is_alive():
 			selected.append(p["id"])
 			break
+	if data.has("view"):
+		var view: Dictionary = data["view"]
+		zone = view["zone"]
+		selected.clear()
+		for id in view["selected"]:
+			if session.group.get_state(id).is_alive(): selected.append(id)
+		camera.position = view["camera_position"]
+		camera.rotation = view["camera_rotation"]
+		camera.fov = view["fov"]
 	_rebuild()
+	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
+	if not SessionLaunch.last_notice.is_empty():
+		status.text = SessionLaunch.last_notice
+		SessionLaunch.last_notice = ""
 	_update_hud()
 
 func _fail(message: String) -> void:
@@ -118,6 +135,9 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = session.positions[id]
 		node.position = Vector3(pos.x,0.6,pos.y)
 	_update_hud()
+	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= SessionLaunch.AUTOSAVE_MINUTES:
+		_last_autosave_minute = session.clock.elapsed_minutes
+		status.text = "Автосохранение выполнено." if SessionLaunch.save_game(_save_payload(),"auto") else "Ошибка автосохранения."
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -274,7 +294,7 @@ func _pause() -> void:
 		if not previous_pause: session.clock.toggle_tactical_pause()
 		modal_pause = true
 	hud._hud.hide()
-	hud.show_pause(true,not SessionLaunch.read_save().is_empty())
+	hud.show_pause(true,not SessionLaunch.latest_slot().is_empty())
 
 func _resume() -> void:
 	hud.close_window()
@@ -282,9 +302,26 @@ func _resume() -> void:
 	modal_pause = false
 	hud._hud.show()
 
+func _save_payload() -> Dictionary:
+	var data: Dictionary = session.save_data()
+	# Menu pause is temporary. Preserve the underlying tactical pause instead.
+	if modal_pause: data["state"]["clock"]["paused"] = previous_pause
+	data["view"] = {"zone":zone,"selected":selected.duplicate(),"camera_position":camera.position,"camera_rotation":camera.rotation,"fov":camera.fov}
+	return data
+
 func _save() -> void:
-	status.text = "Сессия сохранена." if SessionLaunch.save_game(session.save_data()) else "Ошибка сохранения."
-	_pause()
+	hud.show_save_slots(SessionLaunch.slots(),true)
+
+func _choose_save(slot: String) -> void:
+	if SessionLaunch.slot_info(slot)["exists"]:
+		_ask_transition("Перезаписать «%s»?" % SessionLaunch.slot_label(slot),_write_slot.bind(slot))
+	else: _write_slot(slot)
+
+func _write_slot(slot: String) -> void:
+	var ok: bool = SessionLaunch.save_game(_save_payload(),slot)
+	var message: String = "Сохранение записано." if ok else SessionLaunch.last_error
+	status.text = message
+	hud.show_save_slots(SessionLaunch.slots(),true,message)
 
 func _ask_transition(message: String,callback: Callable) -> void:
 	_pending_transition = callback
@@ -297,11 +334,16 @@ func _confirm_transition() -> void:
 	_pending_transition = Callable()
 
 func _load() -> void:
-	_ask_transition("Загрузить сохранение? Несохранённые изменения будут потеряны.",_load_confirmed)
+	hud.show_save_slots(SessionLaunch.slots(),false)
 
-func _load_confirmed() -> void:
-	if SessionLaunch.load_game(): get_tree().reload_current_scene.call_deferred()
-	else: status.text = "Нет корректного сохранения."
+func _choose_load(slot: String) -> void:
+	_ask_transition("Загрузить «%s»? Несохранённые изменения будут потеряны." % SessionLaunch.slot_label(slot),_load_confirmed.bind(slot))
+
+func _load_confirmed(slot: String) -> void:
+	if SessionLaunch.load_game(slot): get_tree().reload_current_scene.call_deferred()
+	else:
+		status.text = SessionLaunch.last_error
+		hud.show_save_slots(SessionLaunch.slots(),false,SessionLaunch.last_error)
 
 func _menu() -> void:
 	_ask_transition("Выйти в главное меню? Несохранённые изменения будут потеряны.",func(): get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn"))
@@ -319,6 +361,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo(): return
 	if event.is_action_pressed("ui_cancel"):
 		if is_instance_valid(hud._context): hud.close_context()
+		elif modal_pause and hud._window_name in ["save_slots","load_slots"]: _pause()
 		elif modal_pause: _resume()
 		elif is_instance_valid(hud._overlay): hud.close_window()
 		else: _pause()
