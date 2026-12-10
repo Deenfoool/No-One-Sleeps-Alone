@@ -1,14 +1,11 @@
 extends RefCounted
-## Off-map travel. No teleportation at the house: departure/return confirmed by adapter.
+## Travel is timed; on-site actions are driven by a playable scene, never by random loot rolls.
 const Location = preload("res://scripts/world/location_state.gd")
 const State = preload("res://scripts/characters/survivor_state.gd")
 const Stock = preload("res://scripts/inventory/stockpile.gd")
-const Condition = preload("res://scripts/characters/health/health_condition.gd")
 const CAPACITY_PER_LIVING_MEMBER := 8
 const MAX_GROUP := 4
-const MISSING_THRESHOLD := 0.70
 var current_minute: int = 0
-var _rng := RandomNumberGenerator.new()
 var _serial: int = 0
 var _locations: Dictionary = {}
 var _states: Dictionary = {}
@@ -17,13 +14,22 @@ var _membership: Dictionary = {}
 var _location_locks: Dictionary = {}
 var _events: Array[Dictionary] = []
 
-func _init(seed_value: int = 0) -> void:
-	_rng.seed = seed_value
+func _init(_seed_value: int = 0) -> void:
+	pass # Retained API; no random injuries or automatic loot.
 
 func add_location(location: Location) -> bool:
 	if location == null or not location.valid() or _locations.has(location.id): return false
+	location.site.combat.current_minute = current_minute
 	_locations[location.id] = location
 	return true
+
+func location(id: String) -> Location:
+	return _locations.get(id) as Location
+
+func location_ids() -> Array:
+	var ids: Array = _locations.keys()
+	ids.sort()
+	return ids
 
 func discover(id: String) -> bool:
 	if not _locations.has(id): return false
@@ -32,11 +38,8 @@ func discover(id: String) -> bool:
 
 func known_locations() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var keys: Array = _locations.keys()
-	keys.sort()
-	for id in keys:
-		var location: Location = _locations[id]
-		if location.discovered: result.append(location.public_info())
+	for id in location_ids():
+		if _locations[id].discovered: result.append(_locations[id].public_info())
 	return result
 
 func register_survivor(state: State) -> bool:
@@ -45,56 +48,41 @@ func register_survivor(state: State) -> bool:
 	return true
 
 func unregister_survivor(id: String) -> void:
-	# Removed actors cannot contribute capacity or deliver cargo.
 	_states.erase(id)
 
 func trip_of(id: String) -> String:
 	return str(_membership.get(id,""))
 
 func phase_of(id: String) -> String:
-	var trip: String = trip_of(id)
-	return "" if trip.is_empty() else str(_trips[trip]["phase"])
+	var id_trip: String = trip_of(id)
+	return "" if id_trip.is_empty() else str(_trips[id_trip]["phase"])
 
-func start(location_id: String, members: Array[String], requested_loot: Array[String] = []) -> String:
+func start(location_id: String,members: Array[String],requested_loot: Array[String] = []) -> String:
 	if not _locations.has(location_id) or _location_locks.has(location_id) or members.is_empty() or members.size() > MAX_GROUP: return ""
-	var location: Location = _locations[location_id]
-	if not location.discovered or not location.reachable: return ""
+	var loc: Location = _locations[location_id]
+	if not loc.discovered or not loc.reachable: return ""
 	var seen: Dictionary = {}
 	for id in members:
 		var s: State = _states.get(id) as State
 		if s == null or not s.is_alive() or not trip_of(id).is_empty() or seen.has(id): return ""
 		seen[id] = true
-	# All group members have been confirmed at the departure point by caller.
 	_serial += 1
-	var trip_id: String = "trip_%d" % _serial
+	var id_trip: String = "trip_%d" % _serial
 	var sorted: Array[String] = members.duplicate()
 	sorted.sort()
-	_trips[trip_id] = {"id":trip_id,"location":location_id,"members":sorted,"phase":"outbound",
-		"remaining":location.travel_minutes,"cargo":{},"requested":requested_loot.duplicate(),"started":current_minute,"missing_since":-1}
-	_location_locks[location_id] = trip_id
-	for id in sorted: _membership[id] = trip_id
-	_record(trip_id,"departed")
-	return trip_id
+	_trips[id_trip] = {"id":id_trip,"location":location_id,"members":sorted,"phase":"outbound",
+		"remaining":loc.travel_minutes,"cargo":{},"requested":requested_loot.duplicate(),"started":current_minute,"missing_since":-1}
+	_location_locks[location_id] = id_trip
+	for id in sorted: _membership[id] = id_trip
+	_record(id_trip,"departed")
+	return id_trip
 
-func recall(id: String) -> bool:
-	if not _trips.has(id): return false
-	var t: Dictionary = _trips[id]
-	var location: Location = _locations[t["location"]]
-	match t["phase"]:
-		"outbound":
-			t["remaining"] = maxi(1,location.travel_minutes-int(t["remaining"]))
-		"search":
-			t["remaining"] = location.travel_minutes
-		_: return false
-	t["phase"] = "returning"
-	_record(id,"recalled")
-	return true
-
-func _living(t: Dictionary) -> Array[String]:
+func living_members(id: String) -> Array[String]:
 	var result: Array[String] = []
-	for id in t["members"]:
-		var s: State = _states.get(id) as State
-		if s != null and s.is_alive(): result.append(id)
+	if not _trips.has(id): return result
+	for actor in _trips[id]["members"]:
+		var s: State = _states.get(actor) as State
+		if s != null and s.is_alive(): result.append(actor)
 	return result
 
 func step(minute: int) -> bool:
@@ -105,90 +93,101 @@ func step(minute: int) -> bool:
 	for id in ids:
 		var t: Dictionary = _trips[id]
 		if t["phase"] in ["returned","lost"]: continue
-		if _living(t).is_empty():
+		if living_members(id).is_empty():
 			_close(t,"lost")
 			continue
-		if t["phase"] in ["missing","awaiting_return"]: continue
+		if t["phase"] not in ["outbound","returning"]: continue
 		t["remaining"] = maxi(0,int(t["remaining"])-1)
 		if int(t["remaining"]) > 0: continue
-		var location: Location = _locations[t["location"]]
-		match t["phase"]:
-			"outbound":
-				if not location.reachable:
-					t["phase"] = "returning"
-					t["remaining"] = location.travel_minutes
-					_record(id,"route_blocked")
-				else:
-					t["phase"] = "search"
-					t["remaining"] = location.search_minutes
-					_record(id,"arrived")
-			"search":
-				location.explored = true
-				_encounter(t,location)
-				if t["phase"] != "missing" and t["phase"] != "lost":
-					_collect(t,location)
-					t["phase"] = "returning"
-					t["remaining"] = location.travel_minutes
-			"returning":
-				t["phase"] = "awaiting_return"
-				_record(id,"at_home_boundary")
+		var loc: Location = _locations[t["location"]]
+		if t["phase"] == "outbound":
+			if not loc.reachable:
+				t["phase"] = "returning"
+				t["remaining"] = loc.travel_minutes
+				_record(id,"route_blocked")
+			else:
+				t["phase"] = "awaiting_entry"
+				_record(id,"site_ready")
+		else:
+			t["phase"] = "awaiting_return"
+			_record(id,"at_home_boundary")
 	return true
 
-func _encounter(t: Dictionary,location: Location) -> void:
-	var living := _living(t)
-	if living.is_empty(): return
-	var fatigue: float = 0.0
-	for id in living:
-		var s: State = _states[id]
-		fatigue += 1.0-s.energy/100.0
-	fatigue /= float(living.size())
-	var chance: float = clampf(location.risk*(0.65+0.5*fatigue)/sqrt(float(living.size())),0.0,0.9)
-	if _rng.randf() >= chance: return
-	var victim: State = _states[living[_rng.randi_range(0,living.size()-1)]]
-	victim.add_condition(Condition.new("expedition_%s" % t["id"],"injury",10.0,0.5,12.0),_rng.randf_range(5.0,15.0))
-	_record(t["id"],"encounter")
-	if _living(t).is_empty():
-		_close(t,"lost")
-	elif location.risk >= MISSING_THRESHOLD and _rng.randf() < 0.20:
-		t["phase"] = "missing"
-		t["missing_since"] = current_minute
-		_record(t["id"],"overdue")
+func confirm_entry(id: String) -> bool:
+	# Adapter confirms the scene exists and living members reached entry marker.
+	if not _trips.has(id) or _trips[id]["phase"] != "awaiting_entry" or living_members(id).is_empty(): return false
+	var t: Dictionary = _trips[id]
+	t["phase"] = "on_site"
+	_locations[t["location"]].explored = true
+	_record(id,"entered_site")
+	return true
 
-func _collect(t: Dictionary,location: Location) -> void:
-	var capacity: int = _living(t).size()*CAPACITY_PER_LIVING_MEMBER
-	var available: Dictionary = location.supplies.snapshot()
-	var order: Array = available.keys()
-	order.sort()
-	var priority: Array = []
-	for key in t["requested"]:
-		if available.has(key) and key not in priority: priority.append(key)
-	for key in order:
-		if key not in priority: priority.append(key)
-	var cargo: Dictionary = {}
-	for key in priority:
-		var quantity: int = mini(capacity,int(available[key]))
-		if quantity <= 0: break
-		cargo[key] = quantity
-		capacity -= quantity
-	if location.supplies.transact(cargo):
-		t["cargo"] = cargo
-	_record(t["id"],"searched")
+func search_container(id: String,actor: String,container: String) -> bool:
+	if not _can_interact(id,actor): return false
+	var loc: Location = _locations[_trips[id]["location"]]
+	return loc.site.search(container)
+
+func cargo_size(id: String) -> int:
+	if not _trips.has(id): return 0
+	var total: int = 0
+	for quantity in _trips[id]["cargo"].values(): total += int(quantity)
+	return total
+
+func collect(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
+	# Called only by the validated scene executor at the actual container.
+	if not _can_interact(id,actor) or quantity <= 0 or cargo_size(id)+quantity > living_members(id).size()*CAPACITY_PER_LIVING_MEMBER: return false
+	var t: Dictionary = _trips[id]
+	var loc: Location = _locations[t["location"]]
+	if not loc.site.take(container,item,quantity): return false
+	t["cargo"][item] = int(t["cargo"].get(item,0))+quantity
+	_record(id,"loot_collected")
+	return true
+
+func _can_interact(id: String,actor: String) -> bool:
+	return _trips.has(id) and _trips[id]["phase"] == "on_site" and actor in living_members(id)
+
+func recall(id: String) -> bool:
+	if not _trips.has(id): return false
+	var t: Dictionary = _trips[id]
+	var loc: Location = _locations[t["location"]]
+	match t["phase"]:
+		"outbound": t["remaining"] = maxi(1,loc.travel_minutes-int(t["remaining"]))
+		"awaiting_entry": t["remaining"] = loc.travel_minutes
+		_: return false
+	t["phase"] = "returning"
+	_record(id,"recalled")
+	return true
+
+func leave_site(id: String) -> bool:
+	# Scene confirms all living members at the exit; no teleportation out of danger.
+	if not _trips.has(id) or _trips[id]["phase"] != "on_site" or living_members(id).is_empty(): return false
+	var t: Dictionary = _trips[id]
+	var loc: Location = _locations[t["location"]]
+	t["phase"] = "returning"
+	t["remaining"] = loc.travel_minutes
+	_record(id,"left_site")
+	return true
+
+func mark_missing(id: String) -> bool:
+	# Explicit world event only; no automatic disappearance roll.
+	if not _trips.has(id) or _trips[id]["phase"] not in ["outbound","returning"] or living_members(id).is_empty(): return false
+	_trips[id]["phase"] = "missing"
+	_trips[id]["missing_since"] = current_minute
+	_record(id,"overdue")
+	return true
 
 func recover_missing(id: String) -> bool:
-	# Caller confirms an actual rescue/contact outcome. Not a free recall button.
-	if not _trips.has(id) or _trips[id]["phase"] != "missing": return false
+	if not _trips.has(id) or _trips[id]["phase"] != "missing" or living_members(id).is_empty(): return false
 	var t: Dictionary = _trips[id]
-	if _living(t).is_empty(): return false
-	var location: Location = _locations[t["location"]]
 	t["phase"] = "returning"
-	t["remaining"] = location.travel_minutes
+	t["remaining"] = _locations[t["location"]].travel_minutes
 	_record(id,"contact_restored")
 	return true
 
 func confirm_return(id: String,stock: Stock) -> bool:
 	if stock == null or not _trips.has(id) or _trips[id]["phase"] != "awaiting_return": return false
 	var t: Dictionary = _trips[id]
-	if _living(t).is_empty():
+	if living_members(id).is_empty():
 		_close(t,"lost")
 		return false
 	if not stock.transact({},t["cargo"]): return false
@@ -203,8 +202,8 @@ func _close(t: Dictionary,phase: String) -> void:
 	for id in t["members"]: _membership.erase(id)
 	_record(t["id"],phase)
 
-func _record(trip_id: String,kind: String) -> void:
-	_events.append({"trip_id":trip_id,"kind":kind,"minute":current_minute})
+func _record(id: String,kind: String) -> void:
+	_events.append({"trip_id":id,"kind":kind,"minute":current_minute})
 
 func drain_events() -> Array[Dictionary]:
 	var result: Array[Dictionary] = _events.duplicate(true)
@@ -218,5 +217,5 @@ func trip(id: String) -> Dictionary:
 func snapshot() -> Dictionary:
 	var locations: Dictionary = {}
 	for id in _locations: locations[id] = _locations[id].snapshot()
-	return {"minute":current_minute,"serial":_serial,"rng_state":_rng.state,"locations":locations,
-		"trips":_trips.duplicate(true),"membership":_membership.duplicate(),"location_locks":_location_locks.duplicate(),"events":_events.duplicate(true)}
+	return {"minute":current_minute,"serial":_serial,"locations":locations,"trips":_trips.duplicate(true),
+		"membership":_membership.duplicate(),"location_locks":_location_locks.duplicate(),"events":_events.duplicate(true)}

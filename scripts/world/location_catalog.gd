@@ -17,6 +17,7 @@ static func create(id: String, kind: String, seed_value: int) -> Location:
 	var data: Dictionary = TEMPLATES[kind]
 	var location := Location.new()
 	location.id = id
+	location.site.combat = location.site.combat.get_script().new(seed_value+1)
 	location.title = data["title"]
 	location.category = kind
 	location.travel_minutes = int(data["travel"])

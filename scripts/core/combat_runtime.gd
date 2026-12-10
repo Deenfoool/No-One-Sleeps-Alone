@@ -84,7 +84,7 @@ func _on_tick(minute: int) -> void:
 		refresh_offers(id)
 
 func _on_result(actor: String, token: String, action: String) -> void:
-	if not action.begins_with("combat:defend:") or not _contexts.has(actor): return
+	if not action.begins_with("combat:defend:") or not _contexts.has(actor) or _away.has(actor): return
 	if not _group.ai.can_report_result(actor,token): return
 	var target: String = action.trim_prefix("combat:defend:")
 	var success: bool = combat.defend(actor,target,_home.shelter)

@@ -1,5 +1,5 @@
 extends Node
-## Opt-in abstract expedition and event layer. Bind after home/combat.
+## Playable location expedition and event layer. Bind after home/combat.
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
 const Combat = preload("res://scripts/core/combat_runtime.gd")
@@ -7,8 +7,10 @@ const State = preload("res://scripts/characters/survivor_state.gd")
 const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Expeditions = preload("res://scripts/world/expedition_simulation.gd")
 const Director = preload("res://scripts/events/event_director.gd")
+const SiteActions = preload("res://scripts/world/site_actions.gd")
 var expeditions: Expeditions
 var director: Director
+var site_actions: SiteActions
 var _group: Group
 var _home: Home
 var _combat: Combat
@@ -26,6 +28,8 @@ func bind_group(group: Group,home: Home,combat: Combat = null,seed_value: int = 
 	_combat = combat
 	expeditions = Expeditions.new(seed_value)
 	director = Director.new(seed_value+1)
+	site_actions = SiteActions.new(expeditions,group.ai)
+	group.ai.result_requested.connect(_on_site_result)
 	expeditions.current_minute = group.social.current_minute
 	director.current_minute = group.social.current_minute
 	group.after_world_tick.connect(_on_tick)
@@ -34,6 +38,8 @@ func bind_group(group: Group,home: Home,combat: Combat = null,seed_value: int = 
 	return true
 
 func _exit_tree() -> void:
+	if is_instance_valid(_group) and _group.ai.result_requested.is_connected(_on_site_result):
+		_group.ai.result_requested.disconnect(_on_site_result)
 	if is_instance_valid(_group) and _group.after_world_tick.is_connected(_on_tick):
 		_group.after_world_tick.disconnect(_on_tick)
 	if is_instance_valid(_combat) and _combat.combat.noise_emitted.is_connected(_on_combat_noise):
@@ -72,6 +78,44 @@ func depart(location_id: String,members: Array[String],requested: Array[String] 
 		_update_away_context(id)
 	return trip_id
 
+func confirm_site_entry(trip_id: String,entry_room: String,entry_point: String) -> bool:
+	var t: Dictionary = expeditions.trip(trip_id)
+	if t.is_empty() or t["phase"] != "awaiting_entry" or entry_point.is_empty(): return false
+	var loc = expeditions.location(t["location"])
+	if not entry_room.is_empty() and loc.site.environment.room(entry_room).is_empty(): return false
+	if not expeditions.confirm_entry(trip_id): return false
+	for id in expeditions.living_members(trip_id):
+		var s: State = _group.get_state(id)
+		loc.site.combat.register_survivor(s)
+		site_actions.set_position(id,entry_room,entry_point)
+		_group.ai.set_offers(id,[])
+		_group.ai.configure(id,true,bool(_away[id]["autonomous"]))
+		_update_away_context(id)
+	return true
+
+func confirm_site_exit(trip_id: String,exit_point: String) -> bool:
+	var t: Dictionary = expeditions.trip(trip_id)
+	if t.is_empty() or t["phase"] != "on_site" or exit_point.is_empty(): return false
+	for id in expeditions.living_members(trip_id):
+		if site_actions.position(id).get("point","") != exit_point: return false
+	if not expeditions.leave_site(trip_id): return false
+	for id in t["members"]:
+		_detach_site_actor(id,t["location"])
+		_group.ai.cancel_orders(id)
+		_group.ai.configure(id,false)
+		_group.ai.set_offers(id,[])
+		if _away.has(id): _update_away_context(id)
+	return true
+
+func _detach_site_actor(id: String,location_id: String) -> void:
+	var loc = expeditions.location(location_id)
+	if loc != null: loc.site.combat.remove_survivor(id)
+	site_actions.clear_actor(id)
+
+func _on_site_result(actor: String,token: String,action: String) -> void:
+	if _away.has(actor) and action.begins_with("site:"):
+		site_actions.execute_result(actor,token,action)
+
 func confirm_return(trip_id: String,entry_room: String) -> bool:
 	# Scene confirms group has crossed the boundary; only living members return.
 	if _home.shelter.room(entry_room).is_empty(): return false
@@ -85,6 +129,8 @@ func confirm_return(trip_id: String,entry_room: String) -> bool:
 func _restore_actor(id: String,room: String) -> void:
 	if not _away.has(id): return
 	var status: Dictionary = _away[id]
+	var trip: Dictionary = expeditions.trip(status["trip"])
+	if not trip.is_empty(): _detach_site_actor(id,trip["location"])
 	var s: State = _group.get_state(id)
 	_away.erase(id)
 	_home.away_actors.erase(id)
@@ -104,12 +150,27 @@ func _restore_actor(id: String,room: String) -> void:
 func _update_away_context(id: String) -> void:
 	var c: Context = _contexts[id]
 	var phase: String = expeditions.phase_of(id)
+	if phase == "on_site":
+		var t: Dictionary = expeditions.trip(expeditions.trip_of(id))
+		var loc = expeditions.location(t["location"])
+		var p := site_actions.position(id)
+		var room: Dictionary = loc.site.environment.room(str(p.get("room","")))
+		c.inside_shelter = not room.is_empty()
+		c.ambient_temperature = float(room.get("temperature",_home.shelter.outside_temperature))
+		c.light_level = float(room.get("light",_home.shelter.daylight))
+		c.other_survivors_in_shelter = 0
+		if c.inside_shelter:
+			for other in expeditions.living_members(t["id"]):
+				if other != id and not str(site_actions.position(other).get("room","")).is_empty(): c.other_survivors_in_shelter += 1
+		c.perceived_threat = loc.site.combat.threat_for(id)
+		site_actions.refresh(id)
+		return
 	c.inside_shelter = false
 	c.ambient_temperature = _home.shelter.outside_temperature
 	c.light_level = _home.shelter.daylight
 	c.other_survivors_in_shelter = 0
-	c.perceived_threat = 0.35 if phase == "missing" else (0.15 if phase == "search" else 0.0)
-	c.activity = "light_work" if phase in ["outbound","search","returning"] else "rest"
+	c.perceived_threat = 0.35 if phase == "missing" else 0.0
+	c.activity = "light_work" if phase in ["outbound","returning"] else "rest"
 
 func _on_tick(minute: int) -> void:
 	for id in _contexts.keys():
@@ -118,6 +179,13 @@ func _on_tick(minute: int) -> void:
 			_restore_actor(id,"")
 			_contexts.erase(id)
 	expeditions.step(minute)
+	# Each persistent site advances on the same clock, not on camera visibility.
+	for location_id in expeditions.location_ids():
+		var loc = expeditions.location(location_id)
+		loc.site.environment.outside_temperature = _home.shelter.outside_temperature
+		loc.site.environment.daylight = _home.shelter.daylight
+		loc.site.environment.step_minute()
+		loc.site.combat.step(minute,loc.site.environment)
 	for id in _away.keys():
 		var s: State = _group.get_state(id)
 		if s == null or not s.is_alive() or expeditions.phase_of(id) == "":
