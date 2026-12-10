@@ -63,3 +63,5 @@ WORLD_RUNTIME.md заменяет прежнюю абстрактную моде
 DEV 0.0.11: прочитать PREVIEW_SESSION.md. Временно есть 3D-полигон, переход из меню и replay-сохранение. Запустить tests/test_preview_session.gd; проверить клики и возвраты вручную. Не считать полигон финальной кампанией.
 
 DEV 0.0.12: прочитать SAVE_SYSTEM.md. Сохранение теперь прямое, не replay; legacy только миграционный путь. Запустить tests/test_preview_session.gd и tests/test_save_system.gd. Проверить меню слотов, возврат из паузы, ручное/auto, порчу файла и восстановление .bak.
+
+Инженерный аудит: ENGINEERING_REVIEW.md. Запуск всех тестов: python tools/check_godot.py --godot /path/to/godot. Проверять test-logs/*.log. Не объявлять тесты зелёными по одному коду выхода. Применить контракт импорта при подключении дома.

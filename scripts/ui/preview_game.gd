@@ -22,6 +22,7 @@ var _ready_ok: bool = false
 var _confirm: ConfirmationDialog
 var _pending_transition: Callable
 var _last_autosave_minute: int = 0
+var _hud_key: Array = []
 const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
@@ -117,7 +118,7 @@ func _fail(message: String) -> void:
 
 func _process(delta: float) -> void:
 	if not _ready_ok: return
-	if session.clock.elapsed_minutes < 43200: session.clock.advance(delta)
+	if session.clock.elapsed_minutes < 43200: session.clock.advance_frame(delta,43200)
 	else:
 		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
 		status.text = "Достигнут предел технической сессии."
@@ -134,7 +135,7 @@ func _process(delta: float) -> void:
 		node.visible = session.actor_zone(id) == zone and session.group.get_state(id).is_alive()
 		var pos: Vector2 = session.positions[id]
 		node.position = Vector3(pos.x,0.6,pos.y)
-	_update_hud()
+	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= SessionLaunch.AUTOSAVE_MINUTES:
 		_last_autosave_minute = session.clock.elapsed_minutes
 		status.text = "Автосохранение выполнено." if SessionLaunch.save_game(_save_payload(),"auto") else "Ошибка автосохранения."
@@ -184,7 +185,14 @@ func _rebuild() -> void:
 		_tag(node,p["first_name"],Vector3(0,0.95,0))
 		pawns[p["id"]] = node
 
+func _hud_state_key() -> Array:
+	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate()]
+
+func _refresh_hud_if_changed() -> void:
+	if _hud_key != _hud_state_key(): _update_hud()
+
 func _update_hud() -> void:
+	_hud_key = _hud_state_key()
 	var actors: Array = []
 	for p in session.profiles:
 		var id: String = p["id"]
@@ -197,7 +205,7 @@ func _update_hud() -> void:
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
 	switch_button.disabled = not has_site and zone == "home"
-	return_button.visible = zone == "site"
+	return_button.visible = zone == "site" and not modal_pause
 	return_button.disabled = not has_site
 
 func _select(id: String,additive: bool) -> void:
@@ -293,6 +301,8 @@ func _pause() -> void:
 		previous_pause = session.clock.tactical_paused
 		if not previous_pause: session.clock.toggle_tactical_pause()
 		modal_pause = true
+	switch_button.hide()
+	return_button.hide()
 	hud._hud.hide()
 	hud.show_pause(true,not SessionLaunch.latest_slot().is_empty())
 
@@ -301,6 +311,8 @@ func _resume() -> void:
 	if modal_pause and session.clock.tactical_paused != previous_pause: session.clock.toggle_tactical_pause()
 	modal_pause = false
 	hud._hud.show()
+	switch_button.show()
+	_update_hud()
 
 func _save_payload() -> Dictionary:
 	var data: Dictionary = session.save_data()

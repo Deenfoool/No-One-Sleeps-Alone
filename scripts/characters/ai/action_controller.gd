@@ -104,6 +104,8 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 	var state: State = a["state"]
 	if int(a["last_tick"]) == current_minute: return
 	a["last_tick"] = current_minute
+	for key in a["retry"].keys():
+		if int(a["retry"][key]) <= current_minute: a["retry"].erase(key)
 	if not state.is_alive():
 		cancel_orders(id,false)
 		_finish(id,"dead",false)
@@ -152,6 +154,7 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 		queue.pop_front()
 		order_failed.emit(id,head,"target_unavailable")
 		head = queue.front()
+	if head.is_empty(): a["replace"] = false
 	var best: Dictionary = {}
 	var ids: Array = offers.keys()
 	ids.sort()

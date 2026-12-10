@@ -14,6 +14,7 @@ func _initialize() -> void:
 	test_failure()
 	test_replacement_and_no_escape()
 	test_clock()
+	test_invalid_replacement()
 	print("Action AI: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
@@ -195,3 +196,19 @@ func check(ok: bool,label: String) -> void:
 	if not ok:
 		failures += 1
 		push_error(label)
+
+func test_invalid_replacement() -> void:
+	var ai := AI.new()
+	var s := person("a")
+	var c := Context.new()
+	var work := offer("work","work")
+	var next := offer("next","move")
+	setup(ai,s,[work,next],false)
+	ai.submit_order("a","work")
+	tick(ai,"a",c,1)
+	var token: String = task(ai,"a")["token"]
+	ai.submit_order("a","next")
+	ai.set_offers("a",[work])
+	tick(ai,"a",c,2)
+	check(task(ai,"a").get("token","") == token,"invalid replacement does not cancel valid action")
+	check(ai.snapshot("a")["queue"].is_empty(),"invalid command removed")
