@@ -23,7 +23,7 @@ var _confirm: ConfirmationDialog
 var _pending_transition: Callable
 var _last_autosave_minute: int = 0
 var _hud_key: Array = []
-const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
 	var data: Dictionary = SessionLaunch.pending.duplicate(true)
@@ -87,7 +87,7 @@ func _ready() -> void:
 	hud.slot_load_requested.connect(_choose_load)
 	hud.slot_back_requested.connect(_pause)
 	hud.duty_changed.connect(func(actor,job,value): session.home.actions.duties.set_priority(actor,job,value); session._refresh(actor))
-	hud.reserve_changed.connect(func(meals,wood): session.home.actions.duties.set_targets(meals,wood))
+	hud.reserve_changed.connect(func(meals,wood,fuel): session.home.actions.duties.set_targets(meals,wood,fuel))
 	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
 	hud.critical_pause_changed.connect(func(value): session.critical.enabled = value)
 	_confirm = ConfirmationDialog.new()
@@ -246,7 +246,7 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"name":other["first_name"],"label":r.get("label","—")})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id)})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id)})
 			return
 
 func _switch_zone() -> void:

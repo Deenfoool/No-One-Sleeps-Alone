@@ -35,6 +35,10 @@ func _initialize() -> void:
 	o.autonomous = false
 	duties.apply("a",o,home)
 	check(not o.autonomous,"target reached")
+	check(duties.set_targets(8,3,2),"reserve targets")
+	check(not duties.set_targets(8,3,-1),"reject negative fuel target")
+	var restored := Duties.new()
+	check(restored.restore(duties.snapshot()) and restored.snapshot() == duties.snapshot(),"policy roundtrip")
 	var alert := Critical.new()
 	check(alert.observe("a",["danger"]).size() == 1,"first danger")
 	check(alert.observe("a",["danger"]).is_empty(),"no repeated pause")

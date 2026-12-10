@@ -25,7 +25,7 @@ signal slot_load_requested(slot: String)
 signal slot_back_requested
 signal duty_changed(actor: String,job: String,priority: int)
 signal combat_mode_changed(actor: String,mode: String)
-signal reserve_changed(meals: int,wood: int)
+signal reserve_changed(meals: int,wood: int,fuel: int)
 signal critical_pause_changed(enabled: bool)
 
 var _hud: PanelContainer
@@ -259,13 +259,18 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	wood.min_value = 0
 	wood.max_value = 100
 	wood.value = int(extra.get("wood_reserve",3))
-	for pair in [["Цель готовых порций",meals],["Минимум дров для автозапуска печи",wood]]:
+	var fuel := SpinBox.new()
+	fuel.min_value = 0
+	fuel.max_value = 100
+	fuel.value = int(extra.get("fuel_reserve",2))
+	for pair in [["Цель готовых порций",meals],["Резерв дров",wood],["Резерв горючего",fuel]]:
 		var row := HBoxContainer.new()
 		v.add_child(row)
 		row.add_child(UI.label(pair[0]))
 		row.add_child(pair[1])
-	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value)))
-	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value)))
+	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
+	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
+	fuel.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
 	var pause := CheckButton.new()
 	pause.text = "Автопауза при критических событиях"
 	pause.button_pressed = bool(extra.get("critical_enabled",false))

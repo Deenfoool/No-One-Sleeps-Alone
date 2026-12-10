@@ -43,6 +43,7 @@ const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
 var life_log: Dictionary = {}
+var reserve_alerts: Dictionary = {}
 const Encounters = preload("res://scripts/events/npc_encounters.gd")
 var encounters := Encounters.new()
 
@@ -278,6 +279,16 @@ func _tick(_minute: int) -> void:
 			if world.confirm_return(id,"room"):
 				for actor in members: positions[actor] = EXIT
 	for p in profiles: _refresh(p["id"])
+	_check_reserves()
+
+func _check_reserves() -> void:
+	var targets := {"meal":home.actions.duties.meal_target,"wood":home.actions.duties.wood_reserve,"fuel":home.actions.duties.fuel_reserve}
+	var labels := {"meal":"Готовая еда","wood":"Дрова","fuel":"Горючее"}
+	for item in targets:
+		var low: bool = home.shelter.stock.amount(item) < int(targets[item])
+		if low and not bool(reserve_alerts.get(item,false)):
+			_log(labels[item]+": запас ниже цели. Нужны материалы или вылазка.")
+		reserve_alerts[item] = low
 
 func _clear_departure() -> void:
 	for id in _waiting_at_exit:

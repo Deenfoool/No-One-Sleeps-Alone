@@ -397,7 +397,7 @@ func show_settings() -> void:
 				if action == "cancel_or_menu": continue
 				var b := UI.button(OS.get_keycode_string(Controls.binding(action)))
 				b.pressed.connect(_capture_key.bind(action,b))
-				_setting_row(rows,action,b)
+				_setting_row(rows,_binding_label(action),b)
 			rows.add_child(UI.wrap_label("ЛКМ / ПКМ, модификаторы мыши и Esc пока фиксированы.",UI.MUTED))
 			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): Controls.reset_bindings(); Controls.save_bindings(); show_settings()))
 		"game":
@@ -457,6 +457,11 @@ func show_about() -> void:
 	p.add_child(UI.wrap_label("DEV 0.0.10. Технический 3D-полигон с тестовым сохранением. Финальная кампания и модели ещё не подключены.",UI.MUTED))
 	_gap(p)
 	v.add_child(UI.button("НАЗАД",show_main))
+
+func _binding_label(action: String) -> String:
+	var labels := {"camera_up":"Камера вверх","camera_down":"Камера вниз","camera_left":"Камера влево","camera_right":"Камера вправо","tactical_pause":"Тактическая пауза","speed_1":"Скорость ×1","speed_2":"Скорость ×2","speed_4":"Скорость ×4"}
+	if action.begins_with("select_survivor_"): return "Выбор персонажа "+action.trim_prefix("select_survivor_")
+	return str(labels.get(action,action))
 
 func _capture_key(action: String,b: Button) -> void:
 	_capture_action = action
