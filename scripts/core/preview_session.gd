@@ -27,6 +27,8 @@ const Dialogue = preload("res://scripts/events/dialogue_content.gd")
 const GroupDialogue = preload("res://scripts/events/group_dialogue.gd")
 const Council = preload("res://scripts/events/group_council.gd")
 var council := Council.new()
+const Agency = preload("res://scripts/events/group_agency.gd")
+var agency := Agency.new()
 signal council_resolved(entry: Dictionary)
 signal conversation_ready(actor: String,kind: String,contact: String)
 signal conversation_outcome(actor: String,speaker: String,message: String,success: bool)
@@ -140,7 +142,8 @@ func setup(data: Dictionary) -> bool:
 	group.ai.travel_requested.connect(_travel)
 	group.ai.action_finished.connect(_finished)
 	group.ai.result_requested.connect(_result)
-	group.ai.order_failed.connect(func(actor,action,reason): _log(actor+": "+action+" / "+Explain.reason(reason)))
+	group.ai.order_failed.connect(_order_failed)
+	agency.changed.connect(_agency_changed)
 	home.actions.radio_checked.connect(func(_actor,_radio): _radio_world_news())
 	world.director_event.connect(func(event): _log(str(event["kind"])); world.director.resolve(event["id"],true))
 	world.expedition_event.connect(func(event): _log(str(event["trip_id"])+": "+str(event["kind"])))
@@ -674,7 +677,7 @@ func _group_dialogue_data(a: String,b: String) -> Dictionary:
 		if clock.elapsed_minutes-int(event["learned_minute"]) > 7*1440: continue
 		grief_name = str(deceased["first_name"])
 		learned = int(event["learned_minute"])
-	return GroupDialogue.build({"profile":p,"state":group.get_state(b).snapshot(),"opinion":group.social.relationship(b,a),"offense":interactions.apology_due(group.social,a,b),"moral":_known_moral_choice(b,a),"override":_known_council_override(b,a),"grief_name":grief_name,"night":clock.period() == "Ночь","newcomer":b.begins_with("refugee_"),"scarce":actor_zone(a) == "home" and (home.shelter.stock.amount("meal") < _home_actors().size() or home.shelter.stock.amount("water") < _home_actors().size())},options)
+	return GroupDialogue.build({"profile":p,"state":group.get_state(b).snapshot(),"opinion":group.social.relationship(b,a),"offense":interactions.apology_due(group.social,a,b),"demand":agency.records.get(b,{}).duplicate(true),"moral":_known_moral_choice(b,a),"override":_known_council_override(b,a),"grief_name":grief_name,"night":clock.period() == "Ночь","newcomer":b.begins_with("refugee_"),"scarce":actor_zone(a) == "home" and (home.shelter.stock.amount("meal") < _home_actors().size() or home.shelter.stock.amount("water") < _home_actors().size())},options)
 
 func _social_offers(id: String) -> Array:
 	var result := []
@@ -874,6 +877,31 @@ func conversation_data(actor: String,kind: String,contact: String) -> Dictionary
 		"shop": data = {}
 		_: return {}
 	return Dialogue.build(kind,data,all[key])
+
+func _order_failed(actor: String,action: String,reason: String) -> void:
+	var p := _profile(actor)
+	if reason.begins_with("refuse_"):
+		_log(str(p.get("first_name",actor))+": «"+Agency.line(reason,"hot_tempered" in p.get("negative_traits",[]) or "aggressive" in p.get("negative_traits",[]))+"»")
+		critical_alert.emit(str(p.get("first_name",actor))+": "+Explain.reason(reason))
+	else: _log(actor+": "+action+" / "+Explain.reason(reason))
+
+func _agency_changed(id: String,reason: String,phase: String) -> void:
+	var p := _profile(id)
+	var name := str(p.get("first_name",id))
+	if phase == "resolved":
+		_log(name+": причина недовольства больше не действует.")
+	else:
+		_log(name+(" требует внимания: «" if phase == "crisis" else ": «")+Agency.line(reason,"hot_tempered" in p.get("negative_traits",[]) or "aggressive" in p.get("negative_traits",[]))+"»")
+		if phase == "crisis": critical_alert.emit(name+": длительная неудовлетворённая потребность или конфликт.")
+
+func _agency_tick(minute: int) -> void:
+	if minute % Agency.INTERVAL != 0: return
+	for p in profiles:
+		var id := str(p["id"])
+		var state = group.get_state(id)
+		var has_leader := not council.leader.is_empty() and council.leader != id
+		var trust := float(group.social.relationship(id,council.leader)["trust"]) if has_leader else 0.0
+		agency.step(id,Agency.pressure(state,trust,has_leader),minute)
 
 func _council_gatherable() -> bool:
 	if not pending_departure.is_empty() or not active_trip().is_empty(): return false
@@ -1270,6 +1298,15 @@ func _tick(_minute: int) -> void:
 		if _any_dead(members):
 			_clear_departure()
 		elif _all_at_exit(members,"home"):
+			var refused := false
+			for actor in members:
+				var refusal := Agency.expedition_refusal(group.get_state(actor),float(group._contexts[actor].perceived_threat))
+				if not refusal.is_empty():
+					_order_failed(actor,"depart",refusal)
+					refused = true
+			if refused:
+				_clear_departure()
+				return
 			var location: String = pending_departure["location"]
 			_clear_departure()
 			var trip: String = world.depart(location,members)
@@ -1316,6 +1353,7 @@ func _tick(_minute: int) -> void:
 	var unsafe: bool = int(defense.info()["inside"]) > 0 or int(defense.info()["nearby"]) > 0
 	external.step_visitors(factions,world.expeditions,not residents.is_empty(),home.shelter.wind,home.shelter.daylight,unsafe)
 	_social_tick(_minute)
+	_agency_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()
 
@@ -1382,6 +1420,10 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 				seen[id] = true
 			for id in members:
 				if actor_zone(id) != "home" or not group.ai.enabled(id): return false
+				var refusal := Agency.expedition_refusal(group.get_state(id),float(group._contexts[id].perceived_threat))
+				if not refusal.is_empty():
+					_order_failed(id,"depart",refusal)
+					return false
 			for id in members: group.ai.submit_order(id,"preview:move:exit")
 			pending_departure = {"location":cmd["location"],"members":members}
 		"recall":

@@ -319,6 +319,10 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(bar)
 		row.add_child(UI.label("%.1f °C" % value if pair[0] == "body_temperature" else "%d / 100" % roundi(value),16))
+	var demand: Dictionary = extra.get("demand",{})
+	if not demand.is_empty() and demand.get("phase","calm") != "calm":
+		v.add_child(UI.label("НЕДОВОЛЬСТВО",20,UI.AMBER))
+		v.add_child(UI.wrap_label(str(extra.get("demand_text",""))+" · "+("Кризис" if demand["phase"] == "crisis" else "Предупреждение")+" · %d мин" % int(demand["minutes"]),UI.AMBER))
 	v.add_child(UI.label("СОСТОЯНИЯ",20,UI.AMBER))
 	var infection_minutes := int(state.get("n17_minutes",-1))
 	if infection_minutes >= 360:
@@ -410,6 +414,7 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 
 func _council_title(proposal: String,names: Dictionary) -> String:
 	if proposal.begins_with("elect:"): return "Выбрать ответственным: "+str(names.get(proposal.trim_prefix("elect:"),"Товарищ"))
+	if proposal.begins_with("recall:"): return "Отстранить ответственного: "+str(names.get(proposal.trim_prefix("recall:"),"Товарищ"))
 	return str({"equal":"Выдать по порции тем, у кого её нет","need":"Выдать порции наиболее голодным","open":"Разрешить приём новых людей","closed":"Временно закрыть приём новых людей"}.get(proposal,proposal))
 
 func show_council(info: Dictionary,choice: String = "") -> void:

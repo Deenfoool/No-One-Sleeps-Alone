@@ -4,6 +4,7 @@ const State = preload("res://scripts/characters/survivor_state.gd")
 const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Policy = preload("res://scripts/characters/ai/utility_policy.gd")
+const Agency = preload("res://scripts/events/group_agency.gd")
 const Queue = preload("res://scripts/commands/order_queue.gd")
 const Reservations = preload("res://scripts/interaction/reservation_table.gd")
 const Social = preload("res://scripts/characters/relationships/social_simulation.gd")
@@ -129,7 +130,10 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 		var invalid: bool = live == null or not live.enabled or not live.reachable
 		if not invalid:
 			invalid = live.target_id != offer.target_id or live.slot_id != offer.slot_id or live.kind != offer.kind
-		if invalid:
+		var refusal := Agency.refusal(state,context,offer) if bool(active["player"]) else ""
+		if not refusal.is_empty():
+			_finish(id,refusal,false,true)
+		elif invalid:
 			_finish(id,"target_unavailable",false,true)
 		elif not bool(active["player"]) and ((offer.kind == "defend" and combat_mode(id) != "defend") or (combat_mode(id) == "hold" and active_tier < Policy.CRITICAL_TIER)):
 			_finish(id,"cancelled",false)
@@ -161,9 +165,11 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 	# Invalid queued intents fail explicitly; occupied slots wait instead of losing order.
 	while not head.is_empty():
 		var pending: Offer = offers.get(head) as Offer
-		if pending != null and pending.enabled and pending.reachable: break
+		var refusal := "" if pending == null else Agency.refusal(state,context,pending)
+		if pending != null and pending.enabled and pending.reachable and refusal.is_empty(): break
 		queue.pop_front()
-		order_failed.emit(id,head,"target_unavailable")
+		a["last_reason"] = "target_unavailable" if refusal.is_empty() else refusal
+		order_failed.emit(id,head,str(a["last_reason"]))
 		head = queue.front()
 	if head.is_empty(): a["replace"] = false
 	var best: Dictionary = {}

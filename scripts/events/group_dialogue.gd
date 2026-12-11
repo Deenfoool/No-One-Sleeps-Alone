@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure, context-aware authored conversations. State is read from the simulation.
 const D = preload("res://scripts/events/dialogue_content.gd")
+const Agency = preload("res://scripts/events/group_agency.gd")
 static func build(data: Dictionary,offers: Dictionary) -> Dictionary:
 	var p: Dictionary = data["profile"]
 	var state: Dictionary = data["state"]
@@ -16,6 +17,7 @@ static func build(data: Dictionary,offers: Dictionary) -> Dictionary:
 	var conflict: bool = data.get("offense",false)
 	var grief: String = str(data.get("grief_name",""))
 	var moral: Dictionary = data.get("moral",{})
+	var demand: Dictionary = data.get("demand",{})
 	var night: bool = data.get("night",false)
 	var newcomer: bool = data.get("newcomer",false)
 	var greeting: Array = []
@@ -35,7 +37,10 @@ static func build(data: Dictionary,offers: Dictionary) -> Dictionary:
 	if night: root.append(D.link("О чём думаешь по ночам?","night"))
 	if not moral.is_empty(): root.append(D.link("Ты хотел поговорить о нашем решении?","moral"))
 	if data.get("override",false): root.append(D.link("Ты недоволен решением совета?","override"))
+	if demand.get("phase","calm") != "calm": root.append(D.link("Что нужно изменить прямо сейчас?","demand"))
 	pages["root"] = D.node("",greeting,root)
+	if demand.get("phase","calm") != "calm":
+		pages["demand"] = D.node("Что я могу сделать, чтобы стало легче?",[Agency.line(str(demand["reason"]),rough),"Не надо обещать, что всё изменится завтра. Мне нужно, чтобы изменилось что-то конкретное. Тогда и поговорим."],[D.back()])
 	if data.get("override",false):
 		pages["override"] = D.node("Давай поговорим о последнем решении.",["Зачем тогда вообще было спрашивать, если ты всё равно решил по-своему? Мне не нужно, чтобы со мной всегда соглашались. Но если мой голос ничего не значит, скажи об этом прямо.","Я не собираюсь бросать остальных из-за одного спора. Только доверять тебе после такого сложнее."],[D.back()])
 	if not moral.is_empty():

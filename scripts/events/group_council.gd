@@ -18,6 +18,7 @@ func proposals(members: Dictionary) -> Array:
 	ids.sort()
 	for id in ids:
 		if id != leader: result.append("elect:"+id)
+	if not leader.is_empty() and members.has(leader): result.append("recall:"+leader)
 	return result
 
 static func ration_plan(proposal: String,members: Dictionary,stock: int) -> Dictionary:
@@ -48,7 +49,12 @@ static func ballot(proposal: String,id: String,members: Dictionary,food: int,wat
 	var hungry: bool = float(p["satiety"]) < 40.0
 	var altruistic := _has(p,"caring") or _has(p,"empathetic") or _has(p,"selfless")
 	var cautious := _has(p,"frugal") or _has(p,"anxious")
-	if proposal.begins_with("elect:"):
+	if proposal.begins_with("recall:"):
+		var incumbent := proposal.trim_prefix("recall:")
+		score = -float(p.get("trust",{}).get(incumbent,0.0))-10.0
+		if incumbent == id: score = -100.0
+		reason = "Я больше не доверяю этому человеку. Нам нужен другой ответственный." if score > 0.0 else "Не вижу смысла менять ответственного прямо сейчас."
+	elif proposal.begins_with("elect:"):
 		var candidate := proposal.trim_prefix("elect:")
 		var c: Dictionary = members[candidate]
 		score = float(p.get("trust",{}).get(candidate,0.0))
@@ -116,6 +122,7 @@ func record(result: Dictionary,actor: String,force: bool,minute: int) -> Diction
 	var forced: bool = applied and not result["passed"]
 	if applied:
 		if proposal.begins_with("elect:"): leader = proposal.trim_prefix("elect:")
+		elif proposal.begins_with("recall:"): leader = ""
 		elif proposal in ["open","closed"]: admissions_open = proposal == "open"
 	serial += 1
 	last_minute = minute
@@ -137,7 +144,7 @@ func restore(data: Variant,minute: int,ids: Array) -> bool:
 	for entry in data["history"]:
 		if not entry is Dictionary or entry.get("serial") != previous+1 or typeof(entry.get("minute")) != TYPE_INT or entry["minute"]-last < INTERVAL or entry["minute"] > minute or entry.get("actor") not in ids: return false
 		var proposal = entry.get("proposal")
-		if not proposal is String or (proposal not in BASIC and (not proposal.begins_with("elect:") or proposal.trim_prefix("elect:") not in ids)): return false
+		if not proposal is String or (proposal not in BASIC and (not (proposal.begins_with("elect:") or proposal.begins_with("recall:")) or proposal.get_slice(":",1) not in ids)): return false
 		if not entry.get("passed") is bool or not entry.get("forced") is bool or not entry.get("votes") is Array or not entry.get("allocation") is Dictionary: return false
 		var seen := {}
 		var yes := 0
