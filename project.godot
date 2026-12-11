@@ -12,11 +12,15 @@ GameClock="*res://scripts/core/game_clock.gd"
 Controls="*res://scripts/core/controls.gd"
 
 [display]
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=1920
+window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
-window/size/window_width_override=1280
-window/size/window_height_override=720
+window/stretch/aspect="expand"
+window/size/window_width_override=1920
+window/size/window_height_override=1080
+
+[gui]
+theme/default_font_multichannel_signed_distance_field=true
 
 [rendering]
 renderer/rendering_method="forward_plus"

@@ -1,12 +1,13 @@
 extends RefCounted
 ## One palette and theme shared by menu, HUD and in-game windows.
-const BG := Color("#11161b")
-const PANEL := Color("#20272c")
-const BORDER := Color("#42494c")
+const BG := Color("#151615")
+static var _font: SystemFont
+const PANEL := Color("#292925")
+const BORDER := Color("#514b41")
 const TEXT := Color("#dad9d0")
 const MUTED := Color("#969d9f")
 const RED := Color("#a4473d")
-const AMBER := Color("#b79b70")
+const AMBER := Color("#d1a462")
 const GREEN := Color("#849377")
 const COLD := Color("#809eb9")
 
@@ -21,10 +22,19 @@ static func style(fill: Color,border: Color = BORDER,padding: int = 12) -> Style
 	s.content_margin_bottom = padding
 	return s
 
+static func font() -> SystemFont:
+	if _font == null:
+		_font = SystemFont.new()
+		_font.font_names = PackedStringArray(["Roboto Condensed","PT Sans","Segoe UI","Arial","DejaVu Sans"])
+		_font.font_weight = 500
+		_font.multichannel_signed_distance_field = true
+		_font.msdf_size = 64
+	return _font
+
 static func build() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 18
-	# Engine fallback font supports Cyrillic; no unlicensed font binaries.
+	t.default_font = font()
+	t.default_font_size = 22
 	for type in ["Label","Button","CheckButton","OptionButton","LineEdit","ItemList","RichTextLabel","TabBar","TabContainer"]:
 		t.set_color("font_color",type,TEXT)
 	for type in ["Button","CheckButton","OptionButton"]:
@@ -54,14 +64,14 @@ static func build() -> Theme:
 static func label(value: String,size: int = 18,color: Color = TEXT) -> Label:
 	var l := Label.new()
 	l.text = value
-	l.add_theme_font_size_override("font_size",size)
+	l.add_theme_font_size_override("font_size",size + 4 if size < 20 else size)
 	l.add_theme_color_override("font_color",color)
 	return l
 
 static func button(value: String,callback: Callable = Callable(),disabled: bool = false) -> Button:
 	var b := Button.new()
 	b.text = value
-	b.custom_minimum_size.y = 42
+	b.custom_minimum_size.y = 48
 	b.disabled = disabled
 	if callback.is_valid(): b.pressed.connect(callback)
 	return b
@@ -81,8 +91,8 @@ static func wrap_label(value: String,color: Color = TEXT,size: int = 16) -> Labe
 	return l
 
 static func accent(b: Button) -> void:
-	var s := style(Color("#303936"),GREEN)
-	s.border_width_left = 3
+	var s := style(Color("#373027"),AMBER)
+	s.set_border_width_all(2)
 	b.add_theme_stylebox_override("normal",s)
 
 static func danger(b: Button) -> void:

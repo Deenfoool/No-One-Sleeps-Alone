@@ -2,8 +2,11 @@ extends RefCounted
 ## Persist only settings actually applied. Rendering controls come with real scenes.
 const PATH := "user://settings.cfg"
 const RESOLUTIONS := [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440)]
-var resolution_index: int = 0
-var fullscreen: bool = false
+const DEFAULT_RESOLUTION_INDEX := 2
+const UI_SCALES := [0.75,0.9,1.0,1.1,1.25,1.5]
+var resolution_index: int = DEFAULT_RESOLUTION_INDEX
+var fullscreen: bool = true
+var ui_scale: float = 1.0
 var vsync: bool = true
 var master_volume: float = 0.8
 var music_volume: float = 0.7
@@ -13,15 +16,19 @@ var ambient_volume: float = 0.8
 func read() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
-		resolution_index = 0
-		fullscreen = false
+		resolution_index = DEFAULT_RESOLUTION_INDEX
+		fullscreen = true
+		ui_scale = 1.0
 		vsync = true
 		master_volume = 0.8
 		music_volume = 0.7
 		effects_volume = 0.8
 		ambient_volume = 0.8
 		return
-	resolution_index = clampi(int(c.get_value("video","resolution",0)),0,RESOLUTIONS.size()-1)
+	resolution_index = clampi(int(c.get_value("video","resolution",DEFAULT_RESOLUTION_INDEX)),0,RESOLUTIONS.size()-1)
+	# The old 720p default caused the reported tiny HUD. Migrate once; explicit later choices are retained.
+	if not c.has_section_key("video","ui_scale") and resolution_index == 0: resolution_index = DEFAULT_RESOLUTION_INDEX
+	ui_scale = clampf(float(c.get_value("video","ui_scale",1.0)),0.75,1.5)
 	fullscreen = bool(c.get_value("video","fullscreen",false))
 	vsync = bool(c.get_value("video","vsync",true))
 	master_volume = clampf(float(c.get_value("audio","master",0.8)),0.0,1.0)
@@ -32,6 +39,7 @@ func read() -> void:
 func save() -> Error:
 	var c := ConfigFile.new()
 	c.set_value("video","resolution",resolution_index)
+	c.set_value("video","ui_scale",ui_scale)
 	c.set_value("video","fullscreen",fullscreen)
 	c.set_value("video","vsync",vsync)
 	c.set_value("audio","master",master_volume)
@@ -55,6 +63,8 @@ func apply() -> void:
 	_bus("Music",music_volume)
 	_bus("Effects",effects_volume)
 	_bus("Ambient",ambient_volume)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null: tree.root.content_scale_factor = ui_scale
 	if DisplayServer.get_name() == "headless": return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	if not fullscreen:

@@ -6,6 +6,8 @@ const Art = preload("res://scripts/ui/menu_art.gd")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
 const Gameplay = preload("res://scenes/ui/gameplay_ui.tscn")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
+const Framing = preload("res://scripts/ui/shelter_camera.gd")
+const Settings = preload("res://scripts/ui/ui_settings.gd")
 var failures: int = 0
 
 func _initialize() -> void:
@@ -30,6 +32,18 @@ func run() -> void:
 			check(not seen.has(id),"unique portrait in roster")
 			seen[id] = true
 	check(UI.build().has_stylebox("hover","Button"),"theme hover")
+	check(UI.build().default_font_size >= 22 and UI.font().multichannel_signed_distance_field,"readable MSDF theme")
+	check(Settings.RESOLUTIONS[Settings.DEFAULT_RESOLUTION_INDEX] == Vector2i(1920,1080),"FHD default")
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	Framing.reset(camera)
+	check(camera.fov == Framing.DEFAULT_FOV and absf(camera.rotation_degrees.x) < 10.0,"low cutaway camera")
+	check(Framing.compatible_rotation(camera.rotation) and not Framing.compatible_rotation(Vector3(deg_to_rad(-35.0),0,0)),"old camera migration")
+	for i in range(30): Framing.zoom(camera,-1)
+	check(camera.fov == Framing.MIN_FOV,"zoom lower bound")
+	for i in range(30): Framing.zoom(camera,1)
+	check(camera.fov == Framing.MAX_FOV,"zoom upper bound")
+	camera.free()
 	check(Art.texture("res://assets/ui/icons/resources/meal.svg") != null,"resource icon imported")
 	var menu = Menu.instantiate()
 	root.add_child(menu)
@@ -60,6 +74,7 @@ func run() -> void:
 	var selected: Array[String] = ["a"]
 	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",selected)
 	check(hud._actor_buttons.has("a") and hud._resource_values["meal"].text == "3","real HUD data")
+	check(hud._actor_buttons["a"].custom_minimum_size.x >= 200 and hud._resource_values["meal"].get_theme_font_size("font_size") >= 24,"large HUD")
 	hud.show_inventory({"meal":3})
 	hud.show_dossier({"first_name":"Алексей","age":30},{"health":80.0})
 	hud.show_map([],[])

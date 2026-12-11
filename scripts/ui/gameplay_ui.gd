@@ -28,7 +28,12 @@ signal combat_mode_changed(actor: String,mode: String)
 signal reserve_changed(meals: int,wood: int,fuel: int)
 signal critical_pause_changed(enabled: bool)
 
+const HUD_HEIGHT := 210
 var _hud: PanelContainer
+var _resource_scroll: ScrollContainer
+var _portrait_scroll: ScrollContainer
+var _speed_buttons: Dictionary = {}
+var _pause_button: Button
 var _resources: GridContainer
 var _portraits: HBoxContainer
 var _time: Label
@@ -53,41 +58,73 @@ func _build_hud() -> void:
 	_hud = PanelContainer.new()
 	add_child(_hud)
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_hud.offset_top = -150
-	_hud.add_theme_stylebox_override("panel",UI.style(Color("#11161bf5"),UI.BORDER,10))
+	_hud.offset_top = -HUD_HEIGHT
+	_hud.add_theme_stylebox_override("panel",UI.style(Color("#191916f7"),UI.BORDER,10))
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
 	_hud.add_child(row)
+	_resource_scroll = ScrollContainer.new()
+	_resource_scroll.custom_minimum_size.x = 280
+	_resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	row.add_child(_resource_scroll)
 	_resources = GridContainer.new()
-	_resources.columns = 4
-	_resources.custom_minimum_size.x = 280
-	row.add_child(_resources)
+	_resources.columns = 6
+	_resources.add_theme_constant_override("h_separation",6)
+	_resources.add_theme_constant_override("v_separation",3)
+	_resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_resource_scroll.add_child(_resources)
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(center)
-	_time = UI.label("—",16,UI.AMBER)
+	_time = UI.label("—",24,UI.AMBER)
 	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_time.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	center.add_child(_time)
+	_portrait_scroll = ScrollContainer.new()
+	_portrait_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_portrait_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_portrait_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	center.add_child(_portrait_scroll)
 	_portraits = HBoxContainer.new()
-	_portraits.alignment = BoxContainer.ALIGNMENT_CENTER
+	_portraits.add_theme_constant_override("separation",6)
+	_portraits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_portraits.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.add_child(_portraits)
+	_portrait_scroll.add_child(_portraits)
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 275
+	right.custom_minimum_size.x = 172
 	row.add_child(right)
-	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,15)
+	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
 	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_tasks)
-	var time_row := HBoxContainer.new()
-	right.add_child(time_row)
-	time_row.add_child(UI.button("Ⅱ",func(): pause_requested.emit()))
-	for speed in [1,2,4]:
-		time_row.add_child(UI.button("×%d" % speed,_speed.bind(speed)))
-	var nav := HBoxContainer.new()
-	right.add_child(nav)
-	for pair in [["Карта",func(): map_requested.emit()],["Журнал",func(): journal_requested.emit()],["≡",func(): system_menu_requested.emit()]]:
+	for pair in [["Карта",func(): map_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
 		var b := UI.button(pair[0],pair[1])
+		b.custom_minimum_size.y = 38
+		b.add_theme_font_size_override("font_size",20)
+		b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
+		right.add_child(b)
+	var time_controls := VBoxContainer.new()
+	time_controls.custom_minimum_size.x = 190
+	time_controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(time_controls)
+	_pause_button = UI.button("Ⅱ  Пауза",func(): pause_requested.emit())
+	time_controls.add_child(_pause_button)
+	var time_row := HBoxContainer.new()
+	time_row.add_theme_constant_override("separation",4)
+	time_controls.add_child(time_row)
+	for speed in [1,2,4]:
+		var b := UI.button("×%d" % speed,_speed.bind(speed))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nav.add_child(b)
+		b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
+		time_row.add_child(b)
+		_speed_buttons[speed] = b
+	resized.connect(_resize_hud)
+	_resize_hud()
+
+func _resize_hud() -> void:
+	if not is_instance_valid(_resource_scroll): return
+	_resource_scroll.custom_minimum_size.x = clampf(size.x*0.235,280.0,450.0)
+	_resources.columns = 6
 
 func _speed(speed: int) -> void:
 	speed_requested.emit(speed)
@@ -95,17 +132,24 @@ func _speed(speed: int) -> void:
 func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: float,days_left: int,task_text: String,selected_ids: Array[String] = []) -> void:
 	_time.text = "%s   |   %+.0f °C   |   ДО ЭВАКУАЦИИ: %d ДН." % [clock_text,temperature,maxi(0,days_left)]
 	_tasks.text = task_text
+	_pause_button.text = "▶  Продолжить" if "ПАУЗА" in clock_text else "Ⅱ  Пауза"
+	for speed in _speed_buttons:
+		var b: Button = _speed_buttons[speed]
+		if ("×%d" % speed) in clock_text: UI.accent(b)
+		else: b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
 	_selected = selected_ids.duplicate()
 	for id in RES_SHORT:
 		if not stock.has(id) and not _resource_values.has(id): continue
 		if not _resource_values.has(id):
 			var cell := VBoxContainer.new()
+			cell.custom_minimum_size.x = 65
+			cell.add_theme_constant_override("separation",1)
 			cell.mouse_filter = Control.MOUSE_FILTER_STOP
 			var icon := Art.image(cell,"res://assets/ui/icons/resources/"+id+".svg")
-			icon.custom_minimum_size = Vector2(26,26)
+			icon.custom_minimum_size = Vector2(40,40)
 			if icon.texture == null: cell.add_child(UI.label(RES_SHORT[id],12,UI.MUTED))
 			cell.tooltip_text = str(Catalog.ITEMS.get(id,RES_SHORT[id]))
-			var amount := UI.label("0",16)
+			var amount := UI.label("0",26)
 			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cell.add_child(amount)
 			_resources.add_child(cell)
@@ -121,7 +165,12 @@ func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: 
 			var id: String = str(a.get("id",""))
 			if id.is_empty(): continue
 			var b := UI.button("",_select.bind(id))
-			b.custom_minimum_size = Vector2(102,85)
+			b.custom_minimum_size = Vector2(208,136)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size",22)
+			b.add_theme_constant_override("icon_max_width",86)
+			b.clip_text = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			_portraits.add_child(b)
 			_actor_buttons[id] = b
@@ -133,10 +182,10 @@ func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: 
 		var portrait: Texture2D = a.get("portrait",null) as Texture2D
 		b.icon = portrait if portrait != null else Portraits.texture(str(a.get("portrait_id","")))
 		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		b.text = "%s\nЗД %d%%\n%s" % [str(a.get("name",id)),roundi(health),str(a.get("task","—"))]
-		b.tooltip_text = str(a.get("critical",""))
+		b.tooltip_text = b.text + ("\n" + str(a.get("critical","")) if not str(a.get("critical","")).is_empty() else "")
 		b.disabled = health <= 0.0
 		if id in _selected: UI.accent(b)
 		else: b.remove_theme_stylebox_override("normal")
@@ -181,7 +230,7 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	_overlay.offset_left = 100
 	_overlay.offset_right = -100
 	_overlay.offset_top = 34
-	_overlay.offset_bottom = -166
+	_overlay.offset_bottom = -HUD_HEIGHT-12
 	var main := VBoxContainer.new()
 	_overlay.add_child(main)
 	var header := HBoxContainer.new()

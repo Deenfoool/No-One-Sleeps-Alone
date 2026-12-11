@@ -5,6 +5,7 @@ const UI = preload("res://scripts/ui/survival_theme.gd")
 const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
 const Items = preload("res://scripts/inventory/item_catalog.gd")
+const Framing = preload("res://scripts/ui/shelter_camera.gd")
 var session := Session.new()
 var hud
 var camera := Camera3D.new()
@@ -37,9 +38,7 @@ func _ready() -> void:
 		return
 	add_child(scenery)
 	add_child(camera)
-	camera.position = Vector3(0,9,13)
-	camera.look_at(Vector3.ZERO)
-	camera.fov = 48
+	Framing.reset(camera)
 	camera.current = true
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -105,9 +104,11 @@ func _ready() -> void:
 		selected.clear()
 		for id in view["selected"]:
 			if session.group.get_state(id).is_alive(): selected.append(id)
-		camera.position = view["camera_position"]
-		camera.rotation = view["camera_rotation"]
-		camera.fov = view["fov"]
+		# Old saves keep simulation/selection but do not restore the former top-down camera.
+		if Framing.compatible_rotation(view["camera_rotation"]):
+			camera.position = view["camera_position"]
+			camera.rotation = view["camera_rotation"]
+			camera.fov = clampf(view["fov"],Framing.MIN_FOV,Framing.MAX_FOV)
 	_rebuild()
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
@@ -134,9 +135,9 @@ func _process(delta: float) -> void:
 		var direction := Vector3.ZERO
 		if Input.is_action_pressed("camera_left"): direction.x -= 1
 		if Input.is_action_pressed("camera_right"): direction.x += 1
-		if Input.is_action_pressed("camera_up"): direction.z -= 1
-		if Input.is_action_pressed("camera_down"): direction.z += 1
-		camera.position += direction.normalized()*delta*5.0
+		if Input.is_action_pressed("camera_up"): direction.y += 1
+		if Input.is_action_pressed("camera_down"): direction.y -= 1
+		Framing.pan(camera,Vector2(direction.x,direction.y),delta)
 	for p in session.profiles:
 		var id: String = p["id"]
 		var node: Node3D = pawns[id]
@@ -163,8 +164,10 @@ func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshI
 func _tag(parent: Node3D,value: String,pos: Vector3) -> void:
 	var l := Label3D.new()
 	l.text = value
-	l.font_size = 30
-	l.pixel_size = 0.012
+	l.font = UI.font()
+	l.font_size = 36
+	l.pixel_size = 0.010
+	l.outline_size = 8
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	parent.add_child(l)
@@ -177,8 +180,8 @@ func _rebuild() -> void:
 	pawns.clear()
 	_box(scenery,Vector3(0,-0.1,0),Vector3(11,0.2,9),Color("#77756d"))
 	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
-	_box(scenery,Vector3(-5.5,1.3,0),Vector3(0.2,2.6,9),Color("#57534e"))
-	_box(scenery,Vector3(5.5,1.3,0),Vector3(0.2,2.6,9),Color("#57534e"))
+	_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
+	_box(scenery,Vector3(5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
 	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
 	for id in objects:
 		var p: Vector2 = objects[id][2]
@@ -234,8 +237,7 @@ func _focus(id: String) -> void:
 		zone = next
 		_rebuild()
 	var p: Vector2 = session.positions[id]
-	camera.position = Vector3(p.x,9,p.y+13)
-	camera.look_at(Vector3(p.x,0,p.y))
+	Framing.focus(camera,Vector3(p.x,0.6,p.y))
 	_select(id,false)
 
 func _dossier(id: String) -> void:
@@ -251,6 +253,7 @@ func _dossier(id: String) -> void:
 
 func _switch_zone() -> void:
 	zone = "site" if zone == "home" else "home"
+	Framing.reset(camera)
 	_rebuild()
 	_update_hud()
 
@@ -416,7 +419,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(hud._overlay): return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			camera.fov = clampf(camera.fov+(-3.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 3.0),24.0,70.0)
+			Framing.zoom(camera,-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 			return
 		var at: Vector2 = event.position
 		var nearest: String = ""

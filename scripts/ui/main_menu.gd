@@ -14,6 +14,7 @@ var selected: int = 0
 var page_name: String = ""
 var page: Control
 var root_margin: MarginContainer
+var page_scroll: ScrollContainer
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
 var _capture_action: String = ""
@@ -52,6 +53,12 @@ func _ready() -> void:
 	add_child(root_margin)
 	root_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]: root_margin.add_theme_constant_override("margin_"+side,32)
+	page_scroll = ScrollContainer.new()
+	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_margin.add_child(page_scroll)
 	_quit_dialog = ConfirmationDialog.new()
 	_quit_dialog.title = "Выйти из игры?"
 	_quit_dialog.dialog_text = "Закрыть No One Sleeps Alone?"
@@ -79,11 +86,14 @@ func _page(id: String) -> VBoxContainer:
 	page_name = id
 	_capture_action = ""
 	if is_instance_valid(page):
-		root_margin.remove_child(page)
+		page_scroll.remove_child(page)
 		page.queue_free()
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_margin.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_scroll.add_child(v)
+	page_scroll.scroll_vertical = 0
+	page_scroll.scroll_horizontal = 0
 	page = v
 	return v
 
@@ -103,7 +113,7 @@ func _gap(v: VBoxContainer) -> void:
 func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false) -> Button:
 	var b := UI.button(title,cb,disabled)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(300,42)
+	b.custom_minimum_size = Vector2(340,52)
 	v.add_child(b)
 	return b
 
@@ -117,7 +127,7 @@ func show_main() -> void:
 	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(menu)
 	var logo := Art.image(menu,Art.LOGO)
-	logo.custom_minimum_size = Vector2(390,154)
+	logo.custom_minimum_size = Vector2(460,182)
 	if logo.texture == null:
 		menu.add_child(UI.label("NO ONE SLEEPS ALONE",29))
 	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
@@ -378,6 +388,14 @@ func show_settings() -> void:
 			modes.select(settings.resolution_index)
 			modes.item_selected.connect(func(i): settings.resolution_index=i)
 			_setting_row(content,"Разрешение окна",modes)
+			var scales := OptionButton.new()
+			var closest := 0
+			for i in range(Settings.UI_SCALES.size()):
+				scales.add_item("%d%%" % roundi(Settings.UI_SCALES[i]*100.0))
+				if absf(Settings.UI_SCALES[i]-settings.ui_scale) < absf(Settings.UI_SCALES[closest]-settings.ui_scale): closest = i
+			scales.select(closest)
+			scales.item_selected.connect(func(i): settings.ui_scale = Settings.UI_SCALES[i])
+			_setting_row(content,"Масштаб интерфейса",scales)
 			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
 			content.add_child(UI.wrap_label("Качество теней, снега и тумана будет доступно после подключения 3D-сцен.",UI.MUTED))
