@@ -117,6 +117,14 @@ func run() -> void:
 	hud._city_map.set_selected("79c88138-3021-45bd-8bf1-7fc26af3c260")
 	check(hud._city_map.selected_id == "79c88138-3021-45bd-8bf1-7fc26af3c260","shelter selection")
 	hud.show_journal([])
+	var graph := {"title":"Незнакомец","subtitle":"Разговор","portrait":"","pages":{"root":{"question":"","lines":["Длинная реплика"],"choices":[{"label":"Узнать больше","next":"past"}]},"past":{"question":"Что случилось?","lines":["Ответ"],"choices":[{"label":"Помочь","action":"refugee:r:aid","enabled":true,"minutes":15,"detail":"Бинт"}]}}}
+	hud.show_dialogue("a","Алексей",graph)
+	check(hud._window_name == "dialogue","dialogue window")
+	hud.show_dialogue("a","Алексей",graph,"past")
+	var requests := []
+	hud.action_requested.connect(func(actor,action,append): requests.append([actor,action,append]))
+	hud._dialogue_action("a","refugee:r:aid")
+	check(requests == [["a","refugee:r:aid",false]] and hud._window_name.is_empty(),"dialogue uses actual order")
 	hud.show_pause()
 	hud.show_loading("Загрузка",0.5)
 	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)

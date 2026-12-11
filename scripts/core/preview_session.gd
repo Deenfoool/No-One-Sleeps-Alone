@@ -25,6 +25,7 @@ const Defense = preload("res://scripts/zombies/shelter_defense.gd")
 const Interactions = preload("res://scripts/characters/relationships/group_interactions.gd")
 const Dialogue = preload("res://scripts/events/dialogue_content.gd")
 signal conversation_ready(actor: String,kind: String,contact: String)
+signal conversation_outcome(actor: String,speaker: String,message: String,success: bool)
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
@@ -887,6 +888,22 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
+func _conversation_outcome(actor: String,kind: String,contact: String,verb: String,success: bool) -> void:
+	var speaker := "Незнакомец"
+	var data := {}
+	match kind:
+		"refugee":
+			data = external.people.get(contact,{})
+			speaker = str(data.get("profile",{}).get("first_name","Незнакомец"))
+		"faction":
+			data = factions.records.get(contact,{})
+			speaker = str(FactionCatalog.ENTRIES.get(contact,{}).get("name","Фракция"))
+		"visitor": speaker = "Посланник"
+	var line := Dialogue.outcome(kind,verb,success,data)
+	if line.is_empty(): return
+	_log(speaker+": «"+line+"»" if success else "Разговор не завершён: "+line)
+	conversation_outcome.emit(actor,speaker,line,success)
+
 func _result(id: String,token: String,action: String) -> void:
 	if action.begins_with("dialogue:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
@@ -908,6 +925,7 @@ func _result(id: String,token: String,action: String) -> void:
 			else: ok = external.decide(person,verb,id,world.expeditions.trip_of(id),inventories[id],profiles.size())
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		if ok and (verb == "aid" or (verb == "refuse" and not already_helped)): _moral_choice(id,person,verb)
+		_conversation_outcome(id,"refugee",person,verb,ok)
 		return
 	if action.begins_with("faction:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
@@ -918,6 +936,7 @@ func _result(id: String,token: String,action: String) -> void:
 			if verb in ["aid_meal","aid_water","support_meal","support_water"]: ok = external.support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
 			else: ok = factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		_conversation_outcome(id,"faction",faction,verb,ok)
 		return
 	if action.begins_with("social:comfort:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
@@ -937,6 +956,7 @@ func _result(id: String,token: String,action: String) -> void:
 				var verb := action.get_slice(":",3)
 				ok = positions[id].distance_to(EXIT) < 0.01 and group._contexts[id].perceived_threat < 0.25 and external.visit_decide(factions,visit_id,verb,inventories[id])
 				if ok: _moral_choice(id,visit_id,verb)
+				_conversation_outcome(id,"visitor",visit_id,verb,ok)
 			elif action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01
 			elif action == "home:retreat": ok = positions[id].distance_to(point("home","grid_3_1")) < 0.01
 			elif action.begins_with("home:defend:"): ok = defense.site.site.combat.defend(id,action.trim_prefix("home:defend:"),home.shelter)
@@ -973,6 +993,7 @@ func _result(id: String,token: String,action: String) -> void:
 			elif action == "npc:decline": ok = encounters.decline("shop_contact")
 		group.ai.report_result(id,token,ok,"site_requirements_changed")
 		if ok: _log("Встреча в магазине: "+("обмен завершён" if action == "npc:trade" else "отказ от обмена"))
+		_conversation_outcome(id,"shop","shop_contact",action.get_slice(":",1),ok)
 		return
 	if not action.begins_with("preview:move:"): return
 	var target: String = action.trim_prefix("preview:move:")

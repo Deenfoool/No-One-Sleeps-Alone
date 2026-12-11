@@ -720,7 +720,7 @@ func show_dialogue(actor: String,actor_name: String,graph: Dictionary,page_id: S
 	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speaker.add_child(meta)
 	meta.add_child(UI.label(str(graph.get("subtitle","")),18,UI.AMBER))
-	meta.add_child(UI.wrap_label("Разговаривает: "+actor_name,UI.MUTED))
+	if not actor_name.is_empty(): meta.add_child(UI.wrap_label("Разговаривает: "+actor_name,UI.MUTED))
 	meta.add_child(UI.wrap_label("Время остановлено для чтения. Решение будет выполнено обычным игровым приказом.",UI.MUTED))
 	var page: Dictionary = pages[page_id]
 	if not str(page["question"]).is_empty():
@@ -741,7 +741,7 @@ func show_dialogue(actor: String,actor_name: String,graph: Dictionary,page_id: S
 			if not c["enabled"]: v.add_child(UI.wrap_label("Сейчас недоступно: не выполнены игровые условия.",UI.MUTED))
 		elif c.has("next"):
 			v.add_child(UI.button(title,show_dialogue.bind(actor,actor_name,graph,str(c["next"]))))
-	v.add_child(UI.button("Закончить разговор без решения",close_window))
+	v.add_child(UI.button("Продолжить" if page["choices"].is_empty() else "Закончить разговор без решения",close_window))
 
 func _dialogue_action(actor: String,action: String) -> void:
 	close_window()

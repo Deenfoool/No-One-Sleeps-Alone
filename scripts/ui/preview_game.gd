@@ -97,6 +97,7 @@ func _ready() -> void:
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
 	hud.action_requested.connect(_order)
 	session.conversation_ready.connect(_conversation_ready)
+	session.conversation_outcome.connect(_show_conversation_outcome)
 	hud.expedition_requested.connect(_depart)
 	hud.resume_requested.connect(_resume)
 	hud.settings_requested.connect(_settings)
@@ -463,6 +464,12 @@ func _return_group() -> void:
 		if session.actor_zone(id) == "site":
 			if session.apply_command({"kind":"exit","trip":session.world.expeditions.trip_of(id)}): status.text = "Группа идёт к выходу."
 			return
+
+func _show_conversation_outcome(actor: String,speaker: String,message: String,success: bool) -> void:
+	if not _ready_ok: return
+	if success and not modal_pause and not _confirm.visible and not is_instance_valid(settings_menu) and not is_instance_valid(hud._overlay) and session.actor_zone(actor) == zone:
+		hud.show_dialogue(actor,"",{"title":speaker,"subtitle":"Результат разговора","portrait":"","pages":{"root":{"question":"","lines":[message],"choices":[]}}})
+	else: status.text = message
 
 func _conversation_ready(actor: String,kind: String,contact: String) -> void:
 	if not _ready_ok or modal_pause or _confirm.visible or is_instance_valid(settings_menu) or is_instance_valid(hud._overlay):

@@ -21,6 +21,9 @@ func _initialize() -> void:
 		check_graph(Dialogue.build("faction",data,{}),{})
 	check_graph(Dialogue.build("visitor",{"name":"Северные","item":"water"},{}),{})
 	check_graph(Dialogue.build("shop",{}),{})
+	check(Dialogue.profession_line("mechanic") != Dialogue.profession_line("nurse"),"profession voice")
+	check(Dialogue.outcome("refugee","aid",true,{"story":{"promise":"kept"}}).contains("сдержали"),"fulfilled promise response")
+	check(not Dialogue.outcome("refugee","aid",false).contains("Спасибо"),"no false success dialogue")
 	print("Dialogue content: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
