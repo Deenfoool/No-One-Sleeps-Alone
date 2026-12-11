@@ -3,12 +3,15 @@ extends RefCounted
 const Location = preload("res://scripts/world/location_state.gd")
 const State = preload("res://scripts/characters/survivor_state.gd")
 const Stock = preload("res://scripts/inventory/stockpile.gd")
+const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const CAPACITY_PER_LIVING_MEMBER := 8
 const MAX_GROUP := 4
 var current_minute: int = 0
 var _serial: int = 0
 var _locations: Dictionary = {}
 var _states: Dictionary = {}
+# References to the session-owned packs; never serialize twice.
+var personal: Dictionary = {}
 var _trips: Dictionary = {}
 var _membership: Dictionary = {}
 var _location_locks: Dictionary = {}
@@ -133,9 +136,23 @@ func cargo_size(id: String) -> int:
 	for quantity in _trips[id]["cargo"].values(): total += int(quantity)
 	return total
 
+func cargo_capacity_grams(id: String) -> int:
+	var total := 0
+	for actor in living_members(id):
+		var pack = personal.get(actor)
+		total += pack.free_weight() if pack != null else 10000
+	return total
+
+func cargo_weight(id: String) -> int:
+	return Catalog.weight(_trips.get(id,{}).get("cargo",{}))
+
+func can_collect(id: String,actor: String,item: String,quantity: int) -> bool:
+	if not _can_interact(id,actor) or not Catalog.valid(item) or quantity <= 0 or quantity > Stock.MAX_AMOUNT: return false
+	return cargo_size(id)+quantity <= living_members(id).size()*CAPACITY_PER_LIVING_MEMBER and cargo_weight(id)+int(Catalog.WEIGHTS[item])*quantity <= cargo_capacity_grams(id)
+
 func collect(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
 	# Called only by the validated scene executor at the actual container.
-	if not _can_interact(id,actor) or quantity <= 0 or cargo_size(id)+quantity > living_members(id).size()*CAPACITY_PER_LIVING_MEMBER: return false
+	if not can_collect(id,actor,item,quantity): return false
 	var t: Dictionary = _trips[id]
 	var loc: Location = _locations[t["location"]]
 	if not loc.site.take(container,item,quantity): return false

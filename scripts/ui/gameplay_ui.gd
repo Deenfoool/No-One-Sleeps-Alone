@@ -30,6 +30,8 @@ signal combat_mode_changed(actor: String,mode: String)
 signal reserve_changed(meals: int,wood: int,fuel: int)
 signal critical_pause_changed(enabled: bool)
 signal tutorial_skipped
+signal personal_inventory_requested(actor: String)
+signal personal_inventory_command(actor: String,verb: String,item: String,quantity: int,target: String)
 
 const HUD_HEIGHT := 210
 var _hud: PanelContainer
@@ -321,6 +323,8 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 	v.add_child(UI.label("ОТНОШЕНИЯ",20,UI.AMBER))
 	for r in relations:
 		v.add_child(UI.wrap_label("%s  /  %s" % [r.get("name",""),r.get("label","")]))
+	if extra.has("personal"):
+		v.add_child(UI.button("ЛИЧНЫЕ ВЕЩИ",func(): personal_inventory_requested.emit(str(profile.get("id","")))))
 	if not extra.is_empty(): add_dossier_policy(v,str(profile.get("id","")),extra)
 
 func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> void:
@@ -374,6 +378,48 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	for item in extra.get("memories",[]):
 		v.add_child(UI.wrap_label("Воспоминание: "+str(item.get("kind",""))))
 
+func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:
+	var v := _open_window("personal_inventory","ЛИЧНЫЕ ВЕЩИ / "+str(info.get("name","")))
+	v.add_child(UI.label("Вес: %.2f / %.2f кг" % [float(info["weight"])/1000.0,float(info["capacity"])/1000.0],20,UI.AMBER))
+	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
+	var gear: Dictionary = info["equipment"]
+	v.add_child(UI.label("ЭКИПИРОВКА",20,UI.AMBER))
+	for slot in ["back","body","hand"]:
+		var item := str(gear.get(slot,""))
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		row.add_child(UI.label(str({"back":"Спина","body":"Одежда","hand":"Руки"}[slot])+": "+str(Catalog.ITEMS.get(item,"Пусто"))))
+		if not item.is_empty():
+			row.add_child(UI.button("Снять",_personal_command.bind(actor,"unequip",slot,1,""),not bool(info["at_home"])))
+	var items: Dictionary = info["items"]
+	v.add_child(UI.label("В РЮКЗАКЕ И КАРМАНАХ",20,UI.AMBER))
+	if items.is_empty(): v.add_child(UI.label("Пусто",16,UI.MUTED))
+	for item in items:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],items[item]]))
+		if Catalog.EQUIPMENT.has(item): row.add_child(UI.button("Надеть",_personal_command.bind(actor,"equip",item,1,""),not bool(info["at_home"])))
+		row.add_child(UI.button("На склад",_personal_command.bind(actor,"store",item,1,""),not bool(info["storage_access"])))
+		for peer in info["peers"]:
+			row.add_child(UI.button("Передать: "+str(peer["name"]),_personal_command.bind(actor,"transfer",item,1,str(peer["id"]))))
+	v.add_child(UI.label("ЗАПАСЫ УБЕЖИЩА",20,UI.AMBER))
+	if not bool(info["storage_access"]):
+		v.add_child(UI.wrap_label("Для обмена со складом подведите персонажа к стеллажу.",UI.MUTED))
+	else:
+		for item in info["stock"]:
+			var row := HBoxContainer.new()
+			v.add_child(row)
+			row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["stock"][item]]))
+			row.add_child(UI.button("Взять 1",_personal_command.bind(actor,"take",item,1,""),int(Catalog.WEIGHTS[item]) > int(info["free"])))
+	if info.has("cargo"):
+		v.add_child(UI.label("ОБЩИЙ ГРУЗ ВЫЛАЗКИ",20,UI.AMBER))
+		v.add_child(UI.label("%.2f / %.2f кг" % [float(info["cargo_weight"])/1000.0,float(info["cargo_capacity"])/1000.0]))
+		for item in info["cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["cargo"][item]]))
+	v.add_child(UI.button("НАЗАД К ДОСЬЕ",func(): personal_inventory_requested.emit(actor+":back")))
+
+func _personal_command(actor: String,verb: String,item: String,quantity: int,target: String) -> void:
+	personal_inventory_command.emit(actor,verb,item,quantity,target)
+
 func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩА") -> void:
 	# Open from a physical storage interaction; no permanent HUD inventory shortcut.
 	var v := _open_window("inventory",title)
@@ -385,7 +431,7 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 		cell.custom_minimum_size.x = 180
 		cell.add_child(UI.label(str(Catalog.ITEMS[id]),15,UI.MUTED))
 		cell.add_child(UI.label(str(stock.get(id,0)),25))
-	v.add_child(UI.wrap_label("Только подтверждённые доступные запасы. Переноска и личное снаряжение подключаются отдельно.",UI.MUTED))
+	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
 
 func show_map(locations: Array,actors: Array) -> void:
 	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")

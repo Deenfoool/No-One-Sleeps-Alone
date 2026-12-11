@@ -209,6 +209,11 @@ static func _load_ai(ai,data: Variant,minute: int) -> bool:
 	ai.reservations._owners = reservations
 	return true
 
+static func _personal(s) -> Dictionary:
+	var result := {}
+	for id in s.inventories: result[id] = s.inventories[id].snapshot()
+	return result
+
 static func capture(s) -> Dictionary:
 	var states: Dictionary = {}
 	var contexts: Dictionary = {}
@@ -228,7 +233,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
+		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
@@ -340,6 +345,12 @@ static func restore(s,data: Variant) -> bool:
 		s.life_log = policy["life_log"].duplicate(true)
 		s.encounters.contacts = policy.get("encounters",{}).duplicate(true)
 		s.reserve_alerts = policy.get("reserve_alerts",{}).duplicate(true)
+	if data.has("personal_inventory"):
+		var packs = data["personal_inventory"]
+		if not packs is Dictionary or packs.size() != states.size(): return false
+		for id in states:
+			if not packs.has(id) or not s.inventories[id].restore(packs[id]): return false
+			if not is_equal_approx(s.group._contexts[id].clothing_insulation,s.inventories[id].insulation()): return false
 	if not s.onboarding.restore(data.get("onboarding",{"enabled":false,"done":{}})): return false
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]

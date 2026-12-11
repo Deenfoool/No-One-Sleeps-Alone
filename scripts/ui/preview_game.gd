@@ -76,6 +76,8 @@ func _ready() -> void:
 	hud.speed_requested.connect(func(speed): session.clock.set_speed(speed); _update_hud())
 	hud.pause_requested.connect(_toggle_tactical_pause)
 	hud.tutorial_skipped.connect(func(): session.onboarding.skip(); _update_hud())
+	hud.personal_inventory_requested.connect(_personal_inventory)
+	hud.personal_inventory_command.connect(_personal_command)
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
@@ -297,8 +299,31 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"name":other["first_name"],"label":r.get("label","—")})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id)})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"personal":true})
 			return
+
+func _personal_inventory(id: String,message: String = "") -> void:
+	if id.ends_with(":back"):
+		_dossier(id.trim_suffix(":back"))
+		return
+	if not session.inventories.has(id): return
+	var pack = session.inventories[id]
+	var name := id
+	for p in session.profiles:
+		if p["id"] == id: name = str(p["first_name"])
+	var info: Dictionary = pack.snapshot()
+	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id)})
+	var trip_id: String = session.world.expeditions.trip_of(id)
+	if not trip_id.is_empty():
+		info["cargo"] = session.world.expeditions.trip(trip_id).get("cargo",{})
+		info["cargo_weight"] = session.world.expeditions.cargo_weight(trip_id)
+		info["cargo_capacity"] = session.world.expeditions.cargo_capacity_grams(trip_id)
+	hud.show_personal_inventory(id,info,message)
+
+func _personal_command(id: String,verb: String,item: String,quantity: int,target: String) -> void:
+	var ok: bool = session.inventory_command(id,verb,item,quantity,target)
+	_personal_inventory(id,"Выполнено." if ok else "Недоступно: проверьте расстояние, наличие предмета и свободный вес.")
+	_update_hud()
 
 func _switch_zone() -> void:
 	zone = "site" if zone == "home" else "home"
@@ -328,6 +353,9 @@ func _return_group() -> void:
 			return
 
 func _order(id: String,action: String,append: bool) -> void:
+	if action == "ui:personal_inventory":
+		_personal_inventory(id)
+		return
 	if action == "ui:inventory":
 		session.onboarding.mark("inventory")
 		hud.show_inventory(session.home.shelter.stock.snapshot())
@@ -359,7 +387,9 @@ func _context(target: String,at: Vector2) -> void:
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
 		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""})
-	if target == "shelf" and zone == "home": actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
+	if target == "shelf" and zone == "home":
+		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
+		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})
 	hud.show_context(id,objects[target][1],actions,at)
 
 func _pause() -> void:

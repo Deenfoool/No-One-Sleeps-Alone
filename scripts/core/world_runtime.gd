@@ -86,7 +86,8 @@ func confirm_site_entry(trip_id: String,entry_room: String,entry_point: String) 
 	if not expeditions.confirm_entry(trip_id): return false
 	for id in expeditions.living_members(trip_id):
 		var s: State = _group.get_state(id)
-		loc.site.combat.register_survivor(s)
+		var pack = expeditions.personal.get(id)
+		loc.site.combat.register_survivor(s,pack.weapon() if pack != null else "unarmed")
 		site_actions.set_position(id,entry_room,entry_point)
 		_group.ai.set_offers(id,[])
 		_group.ai.configure(id,true,bool(_away[id]["autonomous"]))

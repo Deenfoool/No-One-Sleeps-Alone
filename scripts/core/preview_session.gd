@@ -3,6 +3,7 @@ extends Node
 const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Onboarding = preload("res://scripts/core/onboarding.gd")
+const Personal = preload("res://scripts/inventory/personal_inventory.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
@@ -45,6 +46,7 @@ var difficulty: String = Rules.DEFAULT
 var campaign_id: String = ""
 signal critical_alert(message: String)
 var onboarding := Onboarding.new()
+var inventories: Dictionary = {}
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -113,9 +115,13 @@ func setup(data: Dictionary) -> bool:
 		var s := State.new(profile)
 		s.apply_intro_state(seed_value+i)
 		var c := Context.new()
+		var pack := Personal.new()
+		inventories[s.survivor_id] = pack
+		c.clothing_insulation = pack.insulation()
 		group.register_survivor(s,c)
 		home.register_actor(s,c,p["skills"],p["interests"])
 		world.register_actor(s,c)
+		world.expeditions.personal[s.survivor_id] = pack
 		home.actions.set_location(s.survivor_id,"room")
 		home.external_offer_actors[s.survivor_id] = true
 		positions[s.survivor_id] = Vector2(-1.5+i,0)
@@ -127,6 +133,48 @@ func setup(data: Dictionary) -> bool:
 	initialized = true
 	_log("Группа добралась до убежища. Необходимо проверить припасы и подготовиться к холодам.")
 	return true
+
+func inventory_access(id: String) -> bool:
+	var state = group.get_state(id)
+	return state != null and state.is_alive() and inventories.has(id) and actor_zone(id) != "road"
+
+func storage_access(id: String) -> bool:
+	if not inventory_access(id) or actor_zone(id) != "home" or not positions.has(id): return false
+	if id in pending_departure.get("members",[]): return false
+	return positions[id].distance_to(point("home","shelf")) <= 1.5
+
+func inventory_peers(id: String) -> Array:
+	var result := []
+	if not inventory_access(id) or not positions.has(id): return result
+	for p in profiles:
+		var other := str(p["id"])
+		if other == id or not inventory_access(other) or actor_zone(other) != actor_zone(id) or not positions.has(other): continue
+		if actor_zone(id) == "site" and world.expeditions.trip_of(id) != world.expeditions.trip_of(other): continue
+		if positions[id].distance_to(positions[other]) <= 1.5:
+			result.append({"id":other,"name":str(p["first_name"])})
+	return result
+
+func inventory_command(id: String,verb: String,item: String,quantity: int = 1,target: String = "") -> bool:
+	if not inventory_access(id): return false
+	var pack: Personal = inventories[id]
+	var ok := false
+	match verb:
+		"take":
+			if storage_access(id): ok = pack.receive(home.shelter.stock,item,quantity)
+		"store":
+			if storage_access(id): ok = pack.give(home.shelter.stock,item,quantity)
+		"transfer":
+			for peer in inventory_peers(id):
+				if peer["id"] == target: ok = pack.transfer(inventories[target],item,quantity)
+		"equip":
+			if actor_zone(id) == "home": ok = pack.equip(item)
+		"unequip":
+			if actor_zone(id) == "home": ok = pack.unequip(item)
+	if ok:
+		group._contexts[id].clothing_insulation = pack.insulation()
+		_refresh(id)
+		if verb == "transfer": _refresh(target)
+	return ok
 
 func actor_zone(id: String) -> String:
 	var phase: String = world.expeditions.phase_of(id)
