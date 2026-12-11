@@ -6,6 +6,7 @@ const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const THREAT := 0.65
 const PANIC_THREAT := 0.25
 const CRITICAL_FOOD := 10.0
+const Balance = preload("res://scripts/characters/needs/needs_balance.gd")
 const CRITICAL_ENERGY := 12.0
 const CRITICAL_TEMP := 35.0
 const CRITICAL_HEALTH := 30.0
@@ -29,6 +30,8 @@ func tier(state: State, context: Context, offer: Offer, player: bool) -> int:
 		return SAFE_TIER + 10
 	if offer.kind == "escape" and danger(state,context):
 		return SAFE_TIER
+	if offer.kind == "drink" and state.hydration <= Balance.CRITICAL_HYDRATION:
+		return CRITICAL_TIER
 	if offer.kind == "eat" and state.satiety <= CRITICAL_FOOD:
 		return CRITICAL_TIER
 	if offer.kind in ["sleep","rest"] and state.energy <= CRITICAL_ENERGY:
@@ -48,6 +51,8 @@ func score(state: State, context: Context, offer: Offer, opinion: Dictionary) ->
 			value = 75.0 if offer.assigned else 0.0
 		"escape":
 			value = 100.0 if danger(state,context) else 0.0
+		"drink":
+			value = maxf(0.0,65.0-state.hydration)*1.6
 		"eat":
 			value = maxf(0.0,65.0-state.satiety)*1.5
 		"sleep":

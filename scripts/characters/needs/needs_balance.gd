@@ -58,3 +58,11 @@ const MORALE_COMPANY_BONUS := 0.25
 const HEALTH_RECOVERY_PER_HOUR := 1.0
 const OPTIMISTIC_RECOVERY_FACTOR := 1.25
 const PESSIMISTIC_LOSS_FACTOR := 1.25
+
+# Hydration is a normalized gameplay reserve, not litres or clinical thresholds.
+const DRINK_HYDRATION := 40.0
+const THIRST_THRESHOLD := 30.0
+const CRITICAL_HYDRATION := 10.0
+const DEHYDRATION_DAMAGE_PER_HOUR := 3.0
+const THIRST_ENERGY_EXTRA := 2.5
+const HYDRATION_DRAIN := {"idle":3.5,"rest":3.0,"sleep":2.5,"light_work":4.5,"heavy_work":6.0,"run":8.0}

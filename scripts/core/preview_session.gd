@@ -93,8 +93,8 @@ func setup(data: Dictionary) -> bool:
 	loc.travel_minutes = 15
 	loc.discovered = true
 	loc.site.environment.add_room("room",5.0,0.5,0.5)
-	var shelf_stock := Rules.site_stock(difficulty,{"meal":8})
-	var box_stock := Rules.site_stock(difficulty,{"wood":6,"medicine":3})
+	var shelf_stock := Rules.site_stock(difficulty,{"meal":8,"water":6})
+	var box_stock := Rules.site_stock(difficulty,{"wood":6,"medicine":3,"dirty_water":3})
 	# One finite set of equipment in the existing location, not generated on each visit.
 	box_stock["knife"] = 1
 	box_stock["insulated_coat"] = 1
@@ -191,6 +191,7 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 
 func _personal_action(item: String,target: String) -> String:
 	if item == "meal": return "personal:eat"
+	if item in ["water","dirty_water"]: return "personal:drink:"+item
 	if item == "medicine" and not target.is_empty(): return "personal:treat:"+target
 	return ""
 
@@ -199,6 +200,7 @@ func _can_use_personal(id: String,item: String,target: String) -> bool:
 	var pack: Personal = inventories[id]
 	var state = group.get_state(id)
 	if item == "meal": return state.satiety < 100.0 and pack.stock.amount("meal") > 0
+	if item in ["water","dirty_water"]: return state.hydration < 100.0 and pack.stock.amount(item) > 0
 	if item == "medicine": return state.conditions.has(target) and not state.conditions[target].treated and pack.stock.can_apply({"medicine":1,"bandage":1})
 	return false
 
@@ -206,7 +208,7 @@ func _personal_offers(id: String) -> Array:
 	var result := []
 	if not inventory_access(id): return result
 	var state = group.get_state(id)
-	var candidates: Array = [{"item":"meal","target":""}]
+	var candidates: Array = [{"item":"meal","target":""},{"item":"water","target":""},{"item":"dirty_water","target":""}]
 	var keys: Array = state.conditions.keys()
 	keys.sort()
 	for key in keys: candidates.append({"item":"medicine","target":str(key)})
@@ -216,12 +218,12 @@ func _personal_offers(id: String) -> Array:
 		if not _can_use_personal(id,item,target): continue
 		var o := Offer.new()
 		o.id = _personal_action(item,target)
-		o.kind = "eat" if item == "meal" else "treat"
+		o.kind = "eat" if item == "meal" else ("drink" if item in ["water","dirty_water"] else "treat")
 		o.target_id = "personal:self"
 		o.slot_id = "personal:"+id
-		o.duration_minutes = 5 if item == "meal" else 15
+		o.duration_minutes = 5 if item == "meal" else (3 if item in ["water","dirty_water"] else 15)
 		o.activity = "rest"
-		o.autonomous = false
+		o.autonomous = item == "water"
 		result.append(o)
 	return result
 
@@ -238,6 +240,11 @@ func _use_personal(id: String,item: String,target: String) -> bool:
 		if state.satiety >= 100.0 or not pack.stock.take("meal",1): return false
 		if not state.eat():
 			pack.stock.add("meal",1)
+			return false
+	elif item in ["water","dirty_water"]:
+		if not pack.stock.take(item,1): return false
+		if not state.drink(item == "dirty_water"):
+			pack.stock.add(item,1)
 			return false
 	elif item == "medicine":
 		if not state.conditions.has(target) or state.conditions[target].treated: return false
@@ -434,6 +441,7 @@ func _result(id: String,token: String,action: String) -> void:
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var ok := false
 		if action == "personal:eat": ok = _use_personal(id,"meal","")
+		elif action.begins_with("personal:drink:"): ok = _use_personal(id,action.trim_prefix("personal:drink:"),"")
 		elif action.begins_with("personal:treat:"): ok = _use_personal(id,"medicine",action.trim_prefix("personal:treat:"))
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		return

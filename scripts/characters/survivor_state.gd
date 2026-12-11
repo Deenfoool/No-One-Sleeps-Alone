@@ -1,5 +1,5 @@
 extends RefCounted
-## Seven runtime indicators, independent of visuals. The generated profile is not mutated.
+## Eight runtime indicators, independent of visuals. The generated profile is not mutated.
 const Profile = preload("res://scripts/characters/survivor_profile.gd")
 const Condition = preload("res://scripts/characters/health/health_condition.gd")
 const Balance = preload("res://scripts/characters/needs/needs_balance.gd")
@@ -9,6 +9,7 @@ var traits: Array[String] = []
 var chronic_conditions: Array[String] = []
 var health: float = 100.0
 var satiety: float = 85.0
+var hydration: float = 85.0
 var energy: float = 85.0
 var body_temperature: float = 37.0
 var fear: float = 0.0
@@ -44,6 +45,23 @@ func eat(amount: float = Balance.MEAL_SATIETY) -> bool:
 	if not is_alive() or amount <= 0.0 or satiety >= 100.0:
 		return false
 	satiety = clampf(satiety + amount, 0.0, 100.0)
+	return true
+
+func drink(unsafe_water: bool = false) -> bool:
+	# Gameplay-only illness and hydration, not a medical model.
+	if not is_alive() or hydration >= 100.0: return false
+	hydration = minf(100.0,hydration+Balance.DRINK_HYDRATION)
+	if unsafe_water:
+		const ILLNESS := "water_illness"
+		if conditions.has(ILLNESS):
+			var existing: Condition = conditions[ILLNESS]
+			existing.treated = false
+			existing.damage_per_hour = 0.6
+			existing.recovery_hours_remaining = maxf(existing.recovery_hours_remaining,18.0)
+			existing.pain = maxf(existing.pain,12.0)
+			refresh_pain()
+		else:
+			add_condition(Condition.new(ILLNESS,"water_illness",12.0,0.6,18.0))
 	return true
 
 func change_morale(amount: float) -> void:
@@ -92,6 +110,8 @@ func apply_intro_state(seed_value: int) -> bool:
 	body_temperature = rng.randf_range(35.5, 36.4)
 	fear = rng.randf_range(55.0, 75.0)
 	morale = rng.randf_range(40.0, 60.0)
+	# No additional RNG draws: existing injury generation remains reproducible.
+	hydration = clampf(satiety+5.0,0.0,100.0)
 	if rng.randf() < 0.55:
 		add_condition(Condition.new("intro_bruise", "bruise", rng.randf_range(8.0, 18.0), 0.0, 12.0),
 			rng.randf_range(3.0, 10.0))
@@ -101,7 +121,7 @@ func snapshot() -> Dictionary:
 	var condition_data: Dictionary = {}
 	for id in conditions:
 		condition_data[id] = conditions[id].to_dict()
-	return {"survivor_id":survivor_id, "health":health, "satiety":satiety, "energy":energy,
+	return {"survivor_id":survivor_id, "health":health, "satiety":satiety, "hydration":hydration, "energy":energy,
 		"body_temperature":body_temperature, "fear":fear, "morale":morale, "pain":pain,
 		"traits":traits.duplicate(), "chronic_conditions":chronic_conditions.duplicate(),
 		"conditions":condition_data, "recovery_credit":recovery_credit, "intro_applied":intro_applied, "grief_penalty":grief_penalty}

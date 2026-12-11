@@ -28,7 +28,7 @@ var _pending_transition: Callable
 var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
-const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
 	var data: Dictionary = SessionLaunch.pending.duplicate(true)
@@ -265,6 +265,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	var action := str(active.get("action_id",""))
 	if action.begins_with("build:work:"): return "Строит"
 	if action == "personal:eat": return "Ест личные припасы"
+	if action.begins_with("personal:drink:"): return "Пьёт воду"
 	if action.begins_with("personal:treat:"): return "Обрабатывает травму"
 	var verb := action.get_slice("|",2 if action.begins_with("site:") else 1)
 	if action.contains("move:") or action.contains("route:"): return "Перемещение"
@@ -323,7 +324,7 @@ func _personal_inventory(id: String,message: String = "") -> void:
 	for p in session.profiles:
 		if p["id"] == id: name = str(p["first_name"])
 	var info: Dictionary = pack.snapshot()
-	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id),"usable":session.inventory_access(id),"conditions":session.group.get_state(id).snapshot()["conditions"],"satiety":session.group.get_state(id).satiety})
+	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id),"usable":session.inventory_access(id),"conditions":session.group.get_state(id).snapshot()["conditions"],"satiety":session.group.get_state(id).satiety,"hydration":session.group.get_state(id).hydration})
 	var trip_id: String = session.world.expeditions.trip_of(id)
 	if not trip_id.is_empty():
 		info["cargo"] = session.world.expeditions.trip(trip_id).get("cargo",{})

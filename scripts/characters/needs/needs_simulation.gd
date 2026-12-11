@@ -19,6 +19,10 @@ func step_minute(state: State, context: Context) -> void:
 	var cold: float = clampf((B.COLD_THRESHOLD - state.body_temperature) / 3.0, 0.0, 1.0)
 	var hungry: float = clampf((B.HUNGER_THRESHOLD - state.satiety) / B.HUNGER_THRESHOLD, 0.0, 1.0)
 	state.satiety = clampf(state.satiety - float(activity["food"]) * dt, 0.0, 100.0)
+	var water_loss := float(B.HYDRATION_DRAIN.get(context.activity,B.HYDRATION_DRAIN["idle"]))
+	if state.conditions.has("water_illness") and not state.conditions["water_illness"].treated: water_loss += 2.0
+	state.hydration = clampf(state.hydration-water_loss*dt,0.0,100.0)
+	var thirsty := clampf((B.THIRST_THRESHOLD-state.hydration)/B.THIRST_THRESHOLD,0.0,1.0)
 	var energy_rate: float = float(activity["energy"])
 	if energy_rate < 0.0:
 		var recovery_factor: float = 1.0
@@ -32,18 +36,20 @@ func step_minute(state: State, context: Context) -> void:
 		energy_rate *= maxf(0.0, recovery_factor)
 	elif state.has_trait("enduring"):
 		energy_rate *= B.ENDURING_FATIGUE_FACTOR
-	energy_rate += B.HUNGER_ENERGY_EXTRA * hungry + B.COLD_ENERGY_EXTRA * cold
+	energy_rate += B.HUNGER_ENERGY_EXTRA * hungry + B.COLD_ENERGY_EXTRA * cold + B.THIRST_ENERGY_EXTRA * thirsty
 	state.energy = clampf(state.energy - energy_rate * dt, 0.0, 100.0)
 	_update_temperature(state, context, float(activity["heat"]), dt)
 	_update_fear(state, context, dt)
 	_update_morale(state, context, dt)
 	_update_conditions(state, dt)
+	if state.hydration <= 0.001:
+		state.apply_damage(B.DEHYDRATION_DAMAGE_PER_HOUR * dt)
 	if state.satiety <= 0.001:
 		state.apply_damage(B.STARVATION_DAMAGE_PER_HOUR * dt)
 	if state.body_temperature < B.COLD_THRESHOLD:
 		state.apply_damage((B.COLD_THRESHOLD - state.body_temperature) * B.COLD_DAMAGE_SCALE * dt)
 	# Sleep alone never restores health. Treatment grants a bounded recovery budget.
-	if state.is_alive() and state.recovery_credit > 0.0 and state.satiety >= 40.0 and state.body_temperature >= 36.0 and state.fear < B.PANIC_THRESHOLD and context.perceived_threat <= 0.0 and context.activity in ["rest", "sleep"]:
+	if state.is_alive() and state.recovery_credit > 0.0 and state.hydration >= 30.0 and state.satiety >= 40.0 and state.body_temperature >= 36.0 and state.fear < B.PANIC_THRESHOLD and context.perceived_threat <= 0.0 and context.activity in ["rest", "sleep"]:
 		var healing: float = minf(B.HEALTH_RECOVERY_PER_HOUR * dt, minf(state.recovery_credit, 100.0 - state.health))
 		state.health += healing
 		state.recovery_credit -= healing
@@ -87,13 +93,14 @@ func _update_fear(state: State, context: Context, dt: float) -> void:
 func _update_morale(state: State, context: Context, dt: float) -> void:
 	var loss: float = 0.0
 	if state.satiety < B.HUNGER_THRESHOLD: loss += B.MORALE_HUNGER_LOSS
+	if state.hydration < B.THIRST_THRESHOLD: loss += 0.8
 	if state.energy < B.LOW_ENERGY: loss += B.MORALE_EXHAUSTION_LOSS
 	if state.fear >= 50.0: loss += B.MORALE_FEAR_LOSS
 	if state.pain >= 30.0: loss += B.MORALE_PAIN_LOSS
 	if state.body_temperature < B.COLD_THRESHOLD: loss += B.MORALE_COLD_LOSS
 	if state.has_trait("pessimistic"): loss *= B.PESSIMISTIC_LOSS_FACTOR
 	var gain: float = 0.0
-	if context.perceived_threat <= 0.0 and state.satiety >= 40.0 and state.energy >= 30.0 and state.body_temperature >= 36.0 and state.fear < 30.0 and state.pain < 30.0:
+	if context.perceived_threat <= 0.0 and state.satiety >= 40.0 and state.hydration >= 30.0 and state.energy >= 30.0 and state.body_temperature >= 36.0 and state.fear < 30.0 and state.pain < 30.0:
 		gain = B.MORALE_COMFORT_RECOVERY
 		if context.has_company(): gain += B.MORALE_COMPANY_BONUS
 	if state.has_trait("optimistic"): gain *= B.OPTIMISTIC_RECOVERY_FACTOR
@@ -120,6 +127,7 @@ func work_efficiency(state: State) -> float:
 	if not state.is_alive(): return 0.0
 	var value: float = lerpf(0.45, 1.0, state.energy / 100.0)
 	value *= lerpf(0.65, 1.0, state.satiety / 100.0)
+	value *= lerpf(0.6,1.0,state.hydration/100.0)
 	value *= 1.0 - 0.55 * state.pain / 100.0
 	value *= 1.0 - 0.35 * state.fear / 100.0
 	value *= lerpf(0.7, 1.0, state.morale / 100.0)
@@ -148,6 +156,8 @@ func critical_flags(state: State) -> Array[String]:
 		flags.append("dead")
 		return flags
 	if state.satiety <= B.CRITICAL_HUNGER: flags.append("starving")
+	if state.hydration <= B.CRITICAL_HYDRATION: flags.append("dehydrated")
+	elif state.hydration < B.THIRST_THRESHOLD: flags.append("thirsty")
 	if state.energy <= B.LOW_ENERGY: flags.append("exhausted")
 	if state.body_temperature <= B.COLD_THRESHOLD: flags.append("hypothermia")
 	if state.body_temperature <= B.SEVERE_COLD: flags.append("severe_cold")

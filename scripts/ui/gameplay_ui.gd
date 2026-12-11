@@ -7,7 +7,7 @@ const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
 const CityData = preload("res://scripts/ui/city_map_data.gd")
 const RES_SHORT := {"raw_food":"Сырьё","meal":"Еда","water":"Вода","wood":"Дрова","boards":"Доски","metal":"Металл","components":"Детали","cloth":"Ткань","medicine":"Лекарства","bandage":"Бинты","fuel":"Топливо","ammo":"Боезапас"}
-const NEEDS := [["health","Здоровье"],["satiety","Сытость"],["energy","Энергия"],["body_temperature","Температура тела"],["fear","Страх"],["morale","Мораль"],["pain","Боль"]]
+const NEEDS := [["health","Здоровье"],["satiety","Сытость"],["hydration","Гидратация"],["energy","Энергия"],["body_temperature","Температура тела"],["fear","Страх"],["morale","Мораль"],["pain","Боль"]]
 signal survivor_selected(id: String,additive: bool)
 signal camera_focus_requested(id: String)
 signal speed_requested(speed: int)
@@ -319,7 +319,7 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 	if conditions.is_empty(): v.add_child(UI.label("Нет зарегистрированных состояний",15,UI.MUTED))
 	for id in conditions:
 		var c: Dictionary = conditions[id]
-		v.add_child(UI.wrap_label("%s  /  %s" % [c.get("kind",id),"Лечение проведено" if c.get("treated",false) else "Требует внимания"]))
+		v.add_child(UI.wrap_label("%s  /  %s" % [("Болезнь от грязной воды" if c.get("kind") == "water_illness" else c.get("kind",id)),"Лечение проведено" if c.get("treated",false) else "Требует внимания"]))
 	v.add_child(UI.label("БИОГРАФИЯ",20,UI.AMBER))
 	v.add_child(UI.wrap_label(str(profile.get("childhood",""))))
 	v.add_child(UI.wrap_label(str(profile.get("adulthood",""))))
@@ -451,6 +451,8 @@ func show_personal_inventory(actor: String,info: Dictionary,message: String = ""
 		v.add_child(row)
 		row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],items[item]]))
 		if item == "meal": row.add_child(UI.button("Поесть · 5 мин",_personal_command.bind(actor,"use",item,1,""),not bool(info.get("usable",false)) or float(info.get("satiety",100.0)) >= 100.0))
+		if item in ["water","dirty_water"]:
+			row.add_child(UI.button("Пить · 3 мин" if item == "water" else "Пить грязную (болезнь!)",_personal_command.bind(actor,"use",item,1,""),not bool(info.get("usable",false)) or float(info.get("hydration",100.0)) >= 100.0))
 		if item == "medicine":
 			for condition in info.get("conditions",{}):
 				if not info["conditions"][condition].get("treated",false):

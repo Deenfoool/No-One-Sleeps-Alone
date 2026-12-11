@@ -9,7 +9,7 @@ const Location = preload("res://scripts/world/location_state.gd")
 const Infected = preload("res://scripts/zombies/infected_state.gd")
 const WeatherModel = preload("res://scripts/world/weather/weather_simulation.gd")
 const CONTEXT_FIELDS := ["ambient_temperature","clothing_insulation","light_level","inside_shelter","other_survivors_in_shelter","perceived_threat","activity"]
-const STATE_FIELDS := ["survivor_id","health","satiety","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
+const STATE_FIELDS := ["survivor_id","health","satiety","hydration","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
 const OFFER_FIELDS := ["id","kind","target_id","slot_id","subject_id","reachable","enabled","autonomous","assigned","travel_minutes","duration_minutes","risk","skill_id","skill_level","interest","activity"]
 const OBJECT_FIELDS := ["id","kind","room_id","integrity","switched_on","opened","barricaded","electric","slots"]
 const Rules = preload("res://scripts/core/campaign_rules.gd")
@@ -247,8 +247,11 @@ static func restore(s,data: Variant) -> bool:
 	for id in states:
 		var state = states[id]
 		var d = data["survivors"].get(id)
+		if d is Dictionary and not d.has("hydration"):
+			d = d.duplicate(true)
+			d["hydration"] = 85.0
 		if not _dicts(d,["conditions"]) or not _put_fields(state,d,STATE_FIELDS) or state.survivor_id != id: return false
-		for key in ["health","satiety","energy","fear","morale","pain"]:
+		for key in ["health","satiety","hydration","energy","fear","morale","pain"]:
 			if state.get(key) < 0.0 or state.get(key) > 100.0: return false
 		state.conditions.clear()
 		for key in d["conditions"]:

@@ -118,6 +118,8 @@ func _actions(o: Obj, s: State) -> Array:
 	match o.kind:
 		"storage":
 			actions.append(_def("eat","eat",8,"rest",true))
+			actions.append(_def("drink","drink",3,"rest",true))
+			actions.append(_def("drink_dirty","drink",3,"rest",false))
 		"bed":
 			actions.append(_def("sleep","sleep",480,"sleep",true))
 		"chair":
@@ -165,6 +167,8 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 		return o.kind == "medical_cabinet" and s.conditions.has(id) and not s.conditions[id].treated and shelter.stock.can_apply({"bandage":1,"medicine":1})
 	match verb:
 		"eat": return s.satiety < 100.0 and shelter.stock.amount("meal") > 0
+		"drink": return s.hydration < 100.0 and shelter.stock.amount("water") > 0
+		"drink_dirty": return s.hydration < 100.0 and shelter.stock.amount("dirty_water") > 0
 		"sleep","rest","escape": return true
 		"insulate": return o.kind == "workbench" and shelter.can_insulate(o.room_id)
 		"warm": return o.switched_on and (not o.electric or shelter.power_fraction(o.id) > 0.0) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
@@ -219,6 +223,12 @@ func _apply(o: Obj, s: State, verb: String) -> bool:
 			if not shelter.stock.take("meal",1): return false
 			if s.eat(): return true
 			shelter.stock.add("meal",1)
+			return false
+		"drink","drink_dirty":
+			var item := "water" if verb == "drink" else "dirty_water"
+			if not shelter.stock.take(item,1): return false
+			if s.drink(verb == "drink_dirty"): return true
+			shelter.stock.add(item,1)
 			return false
 		"sleep","rest","warm","escape","radio_check": return true
 		"switch_on": o.switched_on = true
