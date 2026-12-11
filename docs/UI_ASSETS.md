@@ -12,3 +12,10 @@ PortraitCatalog присваивает стабильный ID вида male/you
 
 ### 11 декабря — Cinematic UI
 Подключены Roboto Condensed и Oswald из google/fonts (OFL 1.1, полные лицензии рядом с TTF). Kenney Interface Sounds, click_002.ogg и switch_001.ogg (CC0), оригинал https://kenney.nl/assets/interface-sounds, зеркало https://github.com/GeorgeQLe/assets-sfx-ui. SVG metal_{normal,hover,active,disabled,panel,danger} — собственные процедурно составленные текстуры проекта, не скачанные PBR. Снег, туман, зерно и параллакс — собственные CanvasItem shaders, без внешних изображений. Исходные фон и логотип сохранены.
+
+
+### 11 декабря — зимний звук
+- assets/audio/ambience/wind.ogg — wind1, Luke.RUSTLTD, CC0, https://opengameart.org/content/wind1 ; OGG loop from https://github.com/BrenoBertucci/Terrarium/blob/main/assets/audio/wind.ogg (source SHA 2025cb481e33d668a044a76ee801868235d6e35c). Attribution record: https://github.com/BrenoBertucci/Terrarium/blob/main/assets/audio/CREDITS.md .
+- assets/audio/music/menu.ogg — Dark Shrine Loop, qubodup remix of yd, CC0, https://opengameart.org/content/dark-shrine-loop ; mirror https://github.com/euuuuuuan/moonshard-warden-public/blob/main/src/assets/ambient/oga-dark-shrine.ogg (SHA b204531a6832f6e4f1ba715f4fc96b8fd764fb8a).
+- assets/audio/music/home.ogg — Cathedral in the forest (ambient loop), congusbongus, CC0, https://opengameart.org/content/cathedral-in-the-forest-ambient-loop ; mirror https://github.com/euuuuuuan/moonshard-warden-public/blob/main/src/assets/ambient/oga-cathedral-forest.ogg (SHA ce5461379fb6e328eca8bb9f366ba253b9768522). Music license record: https://github.com/euuuuuuan/moonshard-warden-public/blob/main/LICENSES.md .
+CC0 legal text: https://creativecommons.org/publicdomain/zero/1.0/ . The original requested Long Winter and separate blizzard samples were not retrievable; alternative licensed recordings were copied, not acoustically auditioned. Gust layer uses same wind sample with independent pitch/offset/envelope.

@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.0", "Forward Plus")
 SessionLaunch="*res://scripts/core/session_launch.gd"
 GameClock="*res://scripts/core/game_clock.gd"
 Controls="*res://scripts/core/controls.gd"
+Soundscape="*res://scripts/audio/soundscape.gd"
 
 [display]
 window/size/viewport_width=1920

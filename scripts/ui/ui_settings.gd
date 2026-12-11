@@ -12,7 +12,6 @@ var vsync: bool = true
 var master_volume: float = 0.8
 var music_volume: float = 0.7
 var effects_volume: float = 0.8
-var ambient_volume: float = 0.8
 
 func read() -> void:
 	var c := ConfigFile.new()
@@ -25,7 +24,6 @@ func read() -> void:
 		master_volume = 0.8
 		music_volume = 0.7
 		effects_volume = 0.8
-		ambient_volume = 0.8
 		return
 	resolution_index = clampi(int(c.get_value("video","resolution",DEFAULT_RESOLUTION_INDEX)),0,RESOLUTIONS.size()-1)
 	# The old 720p default caused the reported tiny HUD. Migrate once; explicit later choices are retained.
@@ -37,7 +35,6 @@ func read() -> void:
 	master_volume = clampf(float(c.get_value("audio","master",0.8)),0.0,1.0)
 	music_volume = clampf(float(c.get_value("audio","music",0.7)),0.0,1.0)
 	effects_volume = clampf(float(c.get_value("audio","effects",0.8)),0.0,1.0)
-	ambient_volume = clampf(float(c.get_value("audio","ambient",0.8)),0.0,1.0)
 
 func save() -> Error:
 	var c := ConfigFile.new()
@@ -49,7 +46,6 @@ func save() -> Error:
 	c.set_value("audio","master",master_volume)
 	c.set_value("audio","music",music_volume)
 	c.set_value("audio","effects",effects_volume)
-	c.set_value("audio","ambient",ambient_volume)
 	return c.save(PATH)
 
 func _bus(name: String,value: float) -> void:
@@ -62,11 +58,13 @@ func _bus(name: String,value: float) -> void:
 	AudioServer.set_bus_volume_db(index,linear_to_db(maxf(value,0.0001)))
 	AudioServer.set_bus_mute(index,value <= 0.0)
 
-func apply() -> void:
+func apply_audio() -> void:
 	_bus("Master",master_volume)
 	_bus("Music",music_volume)
 	_bus("Effects",effects_volume)
-	_bus("Ambient",ambient_volume)
+
+func apply() -> void:
+	apply_audio()
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null: tree.root.content_scale_factor = ui_scale
 	if DisplayServer.get_name() == "headless": return

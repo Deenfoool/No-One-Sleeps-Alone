@@ -8,6 +8,7 @@ const Gameplay = preload("res://scenes/ui/gameplay_ui.tscn")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
 const Framing = preload("res://scripts/ui/shelter_camera.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
+const Audio = preload("res://scripts/audio/soundscape.gd")
 var failures: int = 0
 
 func _initialize() -> void:
@@ -32,6 +33,16 @@ func run() -> void:
 			check(not seen.has(id),"unique portrait in roster")
 			seen[id] = true
 	check(UI.build().has_stylebox("hover","Button"),"theme hover")
+	check(Audio.WIND.get_length() > 0.0 and Audio.MENU_MUSIC.get_length() > 0.0 and Audio.HOME_MUSIC.get_length() > 0.0,"imported soundtrack and wind")
+	check(Audio.wind_level("home",0.8) < Audio.wind_level("site",0.8),"shelter muffles wind")
+	check(Audio.wind_level("site",1.0) > Audio.wind_level("site",0.0),"weather changes wind volume")
+	var audio_settings := Settings.new()
+	audio_settings.effects_volume = 0.0
+	audio_settings.apply_audio()
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")),"effects mute")
+	check(AudioServer.get_bus_send(AudioServer.get_bus_index("Wind")) == "Effects","wind routes to effects")
+	audio_settings.effects_volume = 0.8
+	audio_settings.apply_audio()
 	check(UI.build().get_stylebox("normal","Button") is StyleBoxTexture,"nine-slice button")
 	for state in ["normal","hover","active","disabled","panel","danger"]:
 		check(UI.metal(state).texture != null,"metal asset "+state)

@@ -112,6 +112,7 @@ func _ready() -> void:
 	_rebuild()
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
+	Soundscape.set_context(zone,session.weather.weather.wind)
 	if session.ironman and not data.has("state"):
 		if not SessionLaunch.save_game(_save_payload(),"ironman"):
 			_fail(SessionLaunch.last_error)
@@ -127,6 +128,7 @@ func _fail(message: String) -> void:
 
 func _process(delta: float) -> void:
 	if not _ready_ok: return
+	Soundscape.set_context(zone,session.weather.weather.wind)
 	if session.clock.elapsed_minutes < 43200: session.clock.advance_frame(delta,43200)
 	else:
 		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()

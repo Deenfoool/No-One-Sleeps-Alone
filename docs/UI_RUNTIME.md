@@ -25,3 +25,7 @@ DEV 0.0.12: полноценные окна списка слотов, ручн�
 
 ### 11 декабря — Cinematic UI
 Единая nine-slice тема металлических кнопок и панелей, встроенные шрифты OFL с MSDF, звуки CC0 через Effects, анимированный снег/дымка/параллакс, настройка отключения движения, переходы страниц и реальная доступность продолжения. Тема используется меню и HUD. Не добавлены музыкальная дорожка, ветер и окончательный 3D-фон; визуальный контроль на устройстве ещё нужен.
+
+
+### 11 декабря — зимний звук
+Soundscape autoload: menu/home/site context, persistent real-time audio, fade between contexts, menu loop, gameplay music with periods of silence, wind intensity based on weather, indoor low-pass and attenuation, randomized gust envelope every 15–45 seconds. Only three volume controls: Master, Music, Effects; internal Wind bus sends to Effects, no independent ambient setting. Audio preview live; Apply saves, Back restores persisted values. Site reuses menu score until a separate track is available. Tests added for import, wind intensity and bus routing; real playback and CI not yet verified.

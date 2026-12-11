@@ -88,6 +88,7 @@ func _ready() -> void:
 	settings.read()
 	settings.apply()
 	_apply_visual_settings()
+	if not embedded_settings: Soundscape.set_context("menu",0.85)
 	if embedded_settings:
 		show_settings()
 	else:
@@ -251,6 +252,7 @@ func _delete_confirmed() -> void:
 
 func _settings_back() -> void:
 	settings.read()
+	settings.apply_audio()
 	if embedded_settings: settings_closed.emit()
 	else: show_main()
 
@@ -440,10 +442,9 @@ func show_settings() -> void:
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
 			content.add_child(UI.wrap_label("Качество теней, снега и тумана будет доступно после подключения 3D-сцен.",UI.MUTED))
 		"audio":
-			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value)
-			_volume(content,"Музыка",settings.music_volume,func(value): settings.music_volume=value)
-			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value)
-			_volume(content,"Окружение",settings.ambient_volume,func(value): settings.ambient_volume=value)
+			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value; settings.apply_audio())
+			_volume(content,"Громкость музыки",settings.music_volume,func(value): settings.music_volume=value; settings.apply_audio())
+			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value; settings.apply_audio())
 		"controls":
 			var scroll := ScrollContainer.new()
 			scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
