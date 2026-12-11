@@ -223,7 +223,7 @@ func _defense_warning(message: String) -> void:
 	critical_alert.emit(message)
 
 func _home_combat_event(event: Dictionary) -> void:
-	if event.get("kind") == "survivor_hit": _defense_warning("Заражённый ранил выжившего в убежище.")
+	if event.get("kind") == "survivor_hit": _log("Заражённый ранил выжившего в убежище.")
 	elif event.get("kind") == "barrier_hit":
 		var window = home.shelter.get_object(Defense.WINDOW)
 		if window != null and not window.usable(): _defense_warning("Окно разрушено!")
@@ -260,6 +260,18 @@ func _defense_offers(id: String) -> Array:
 	o.assigned = o.autonomous
 	o.duty_bonus = float(5-priority)*12.0 if o.assigned else 0.0
 	result.append(o)
+	# A fallback point inside the temporary room, not guaranteed safety.
+	var fallback = point("home","grid_3_1")
+	var current: Dictionary = group.ai.snapshot(id).get("active",{})
+	if positions.has(id) and (positions[id].distance_to(fallback) > 0.1 or current.get("action_id","") == "home:retreat"):
+		var retreat := Offer.new()
+		retreat.id = "home:retreat"
+		retreat.target_id = "grid_3_1"
+		retreat.kind = "escape"
+		retreat.activity = "run"
+		retreat.travel_minutes = 12
+		retreat.duration_minutes = 1
+		result.append(retreat)
 	for target in defense.site.site.combat.defense_targets(id,home.shelter):
 		var attack := Offer.new()
 		attack.id = "home:defend:"+target
@@ -594,6 +606,7 @@ func _result(id: String,token: String,action: String) -> void:
 		var ok := false
 		if actor_zone(id) == "home":
 			if action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01
+			elif action == "home:retreat": ok = positions[id].distance_to(point("home","grid_3_1")) < 0.01
 			elif action.begins_with("home:defend:"): ok = defense.site.site.combat.defend(id,action.trim_prefix("home:defend:"),home.shelter)
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		return
