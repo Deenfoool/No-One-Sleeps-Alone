@@ -7,6 +7,7 @@ const UI_SCALES := [0.75,0.9,1.0,1.1,1.25,1.5]
 var resolution_index: int = DEFAULT_RESOLUTION_INDEX
 var fullscreen: bool = true
 var ui_scale: float = 1.0
+var menu_motion: bool = true
 var vsync: bool = true
 var master_volume: float = 0.8
 var music_volume: float = 0.7
@@ -19,6 +20,7 @@ func read() -> void:
 		resolution_index = DEFAULT_RESOLUTION_INDEX
 		fullscreen = true
 		ui_scale = 1.0
+		menu_motion = true
 		vsync = true
 		master_volume = 0.8
 		music_volume = 0.7
@@ -29,6 +31,7 @@ func read() -> void:
 	# The old 720p default caused the reported tiny HUD. Migrate once; explicit later choices are retained.
 	if not c.has_section_key("video","ui_scale") and resolution_index == 0: resolution_index = DEFAULT_RESOLUTION_INDEX
 	ui_scale = clampf(float(c.get_value("video","ui_scale",1.0)),0.75,1.5)
+	menu_motion = bool(c.get_value("video","menu_motion",true))
 	fullscreen = bool(c.get_value("video","fullscreen",false))
 	vsync = bool(c.get_value("video","vsync",true))
 	master_volume = clampf(float(c.get_value("audio","master",0.8)),0.0,1.0)
@@ -40,6 +43,7 @@ func save() -> Error:
 	var c := ConfigFile.new()
 	c.set_value("video","resolution",resolution_index)
 	c.set_value("video","ui_scale",ui_scale)
+	c.set_value("video","menu_motion",menu_motion)
 	c.set_value("video","fullscreen",fullscreen)
 	c.set_value("video","vsync",vsync)
 	c.set_value("audio","master",master_volume)

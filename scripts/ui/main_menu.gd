@@ -15,6 +15,9 @@ var page_name: String = ""
 var page: Control
 var root_margin: MarginContainer
 var page_scroll: ScrollContainer
+var _background_fx: ShaderMaterial
+var _weather_fx: ShaderMaterial
+var _parallax := Vector2.ZERO
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
 var _capture_action: String = ""
@@ -42,6 +45,16 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var art := Art.image(self,Art.BACKGROUND,true)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_background_fx = ShaderMaterial.new()
+	_background_fx.shader = preload("res://assets/ui/themes/menu_background.gdshader")
+	art.material = _background_fx
+	var weather := ColorRect.new()
+	weather.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weather_fx = ShaderMaterial.new()
+	_weather_fx.shader = preload("res://assets/ui/themes/menu_weather.gdshader")
+	weather.material = _weather_fx
+	add_child(weather)
+	weather.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var material := ShaderMaterial.new()
@@ -74,6 +87,7 @@ func _ready() -> void:
 	add_child(_delete_dialog)
 	settings.read()
 	settings.apply()
+	_apply_visual_settings()
 	if embedded_settings:
 		show_settings()
 	else:
@@ -81,6 +95,21 @@ func _ready() -> void:
 		campaign_available = true
 		campaign_requested.connect(_launch)
 		show_main()
+
+func _apply_visual_settings() -> void:
+	var active := settings.menu_motion and not embedded_settings
+	_weather_fx.set_shader_parameter("motion",active)
+	_background_fx.set_shader_parameter("motion",active)
+	if not active:
+		_parallax = Vector2.ZERO
+		_background_fx.set_shader_parameter("shift",_parallax)
+	set_process(active)
+
+func _process(delta: float) -> void:
+	if size.x <= 0.0 or size.y <= 0.0: return
+	var target := (get_local_mouse_position()/size-Vector2(0.5,0.5)).clamp(Vector2(-0.5,-0.5),Vector2(0.5,0.5))*0.018
+	_parallax = _parallax.lerp(target,1.0-exp(-delta*2.0))
+	_background_fx.set_shader_parameter("shift",_parallax)
 
 func _page(id: String) -> VBoxContainer:
 	page_name = id
@@ -95,10 +124,15 @@ func _page(id: String) -> VBoxContainer:
 	page_scroll.scroll_vertical = 0
 	page_scroll.scroll_horizontal = 0
 	page = v
+	if settings.menu_motion:
+		v.modulate.a = 0.0
+		v.create_tween().tween_property(v,"modulate:a",1.0,0.18)
 	return v
 
 func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
-	v.add_child(UI.label(title,30))
+	var heading := UI.label(title,42)
+	heading.add_theme_font_override("font",UI.heading_font())
+	v.add_child(heading)
 	if not subtitle.is_empty(): v.add_child(UI.wrap_label(subtitle,UI.MUTED))
 	var line := ColorRect.new()
 	line.color = UI.RED
@@ -113,7 +147,11 @@ func _gap(v: VBoxContainer) -> void:
 func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false) -> Button:
 	var b := UI.button(title,cb,disabled)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(340,52)
+	b.custom_minimum_size = Vector2(440,58)
+	b.add_theme_font_override("font",UI.heading_font())
+	b.add_theme_font_size_override("font_size",27)
+	b.mouse_entered.connect(func():
+		if not b.disabled: UI.sound(UI.SWITCH,-26.0))
 	v.add_child(b)
 	return b
 
@@ -123,7 +161,8 @@ func show_main() -> void:
 	v.add_child(row)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var menu := VBoxContainer.new()
-	menu.custom_minimum_size.x = 390
+	menu.custom_minimum_size.x = 460
+	menu.add_theme_constant_override("separation",8)
 	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(menu)
 	var logo := Art.image(menu,Art.LOGO)
@@ -133,7 +172,7 @@ func show_main() -> void:
 	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
 	var first := _menu_button(menu,"НОВАЯ ИГРА",_new_game)
 	UI.accent(first)
-	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game)
+	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game,SessionLaunch.latest_slot().is_empty())
 	_menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",show_load)
 	_menu_button(menu,"НАСТРОЙКИ",func(): _settings_from="main"; show_settings())
 	_menu_button(menu,"ОБ ИГРЕ",show_about)
@@ -144,7 +183,7 @@ func show_main() -> void:
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.14   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("DEV 0.0.15   /   GODOT 4",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
@@ -396,6 +435,7 @@ func show_settings() -> void:
 			scales.select(closest)
 			scales.item_selected.connect(func(i): settings.ui_scale = Settings.UI_SCALES[i])
 			_setting_row(content,"Масштаб интерфейса",scales)
+			_toggle(content,"Анимации меню и снег",settings.menu_motion,func(value): settings.menu_motion=value)
 			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
 			content.add_child(UI.wrap_label("Качество теней, снега и тумана будет доступно после подключения 3D-сцен.",UI.MUTED))
@@ -428,6 +468,7 @@ func show_settings() -> void:
 	buttons.add_child(UI.button("НАЗАД",_settings_back))
 	var apply := UI.button("ПРИМЕНИТЬ",func():
 		settings.apply()
+		_apply_visual_settings()
 		result.text = "Настройки сохранены." if settings.save() == OK else "Не удалось записать настройки.")
 	UI.accent(apply)
 	buttons.add_child(apply)

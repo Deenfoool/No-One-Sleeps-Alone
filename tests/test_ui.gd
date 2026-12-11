@@ -32,6 +32,10 @@ func run() -> void:
 			check(not seen.has(id),"unique portrait in roster")
 			seen[id] = true
 	check(UI.build().has_stylebox("hover","Button"),"theme hover")
+	check(UI.build().get_stylebox("normal","Button") is StyleBoxTexture,"nine-slice button")
+	for state in ["normal","hover","active","disabled","panel","danger"]:
+		check(UI.metal(state).texture != null,"metal asset "+state)
+	check(UI.heading_font().base_font != null and UI.CLICK != null and UI.SWITCH != null,"bundled typography and sound")
 	check(UI.build().default_font_size >= 22 and UI.font().multichannel_signed_distance_field,"readable MSDF theme")
 	check(Settings.RESOLUTIONS[Settings.DEFAULT_RESOLUTION_INDEX] == Vector2i(1920,1080),"FHD default")
 	var camera := Camera3D.new()

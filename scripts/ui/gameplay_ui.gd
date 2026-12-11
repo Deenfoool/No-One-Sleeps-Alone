@@ -59,7 +59,7 @@ func _build_hud() -> void:
 	add_child(_hud)
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_hud.offset_top = -HUD_HEIGHT
-	_hud.add_theme_stylebox_override("panel",UI.style(Color("#191916f7"),UI.BORDER,10))
+	_hud.add_theme_stylebox_override("panel",UI.metal("panel",10))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	_hud.add_child(row)
@@ -101,7 +101,7 @@ func _build_hud() -> void:
 		var b := UI.button(pair[0],pair[1])
 		b.custom_minimum_size.y = 38
 		b.add_theme_font_size_override("font_size",20)
-		b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
+		b.add_theme_stylebox_override("normal",UI.metal("normal",4))
 		right.add_child(b)
 	var time_controls := VBoxContainer.new()
 	time_controls.custom_minimum_size.x = 190
@@ -115,7 +115,7 @@ func _build_hud() -> void:
 	for speed in [1,2,4]:
 		var b := UI.button("×%d" % speed,_speed.bind(speed))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
+		b.add_theme_stylebox_override("normal",UI.metal("normal",4))
 		time_row.add_child(b)
 		_speed_buttons[speed] = b
 	resized.connect(_resize_hud)
@@ -136,7 +136,7 @@ func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: 
 	for speed in _speed_buttons:
 		var b: Button = _speed_buttons[speed]
 		if ("×%d" % speed) in clock_text: UI.accent(b)
-		else: b.add_theme_stylebox_override("normal",UI.style(UI.PANEL,UI.BORDER,4))
+		else: b.add_theme_stylebox_override("normal",UI.metal("normal",4))
 	_selected = selected_ids.duplicate()
 	for id in RES_SHORT:
 		if not stock.has(id) and not _resource_values.has(id): continue

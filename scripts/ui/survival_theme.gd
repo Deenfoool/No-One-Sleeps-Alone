@@ -1,7 +1,13 @@
 extends RefCounted
 ## One palette and theme shared by menu, HUD and in-game windows.
 const BG := Color("#151615")
-static var _font: SystemFont
+const BODY_FONT = preload("res://assets/ui/fonts/RobotoCondensed.ttf")
+const TITLE_FONT = preload("res://assets/ui/fonts/Oswald.ttf")
+const CLICK = preload("res://assets/ui/audio/click.ogg")
+const SWITCH = preload("res://assets/ui/audio/switch.ogg")
+static var _font: FontFile
+static var _heading_font: FontVariation
+static var _styles: Dictionary = {}
 const PANEL := Color("#292925")
 const BORDER := Color("#514b41")
 const TEXT := Color("#dad9d0")
@@ -22,14 +28,50 @@ static func style(fill: Color,border: Color = BORDER,padding: int = 12) -> Style
 	s.content_margin_bottom = padding
 	return s
 
-static func font() -> SystemFont:
+static func font() -> FontFile:
 	if _font == null:
-		_font = SystemFont.new()
-		_font.font_names = PackedStringArray(["Roboto Condensed","PT Sans","Segoe UI","Arial","DejaVu Sans"])
-		_font.font_weight = 500
+		_font = BODY_FONT.duplicate() as FontFile
 		_font.multichannel_signed_distance_field = true
 		_font.msdf_size = 64
 	return _font
+
+static func heading_font() -> FontVariation:
+	if _heading_font == null:
+		var file := TITLE_FONT.duplicate() as FontFile
+		file.multichannel_signed_distance_field = true
+		file.msdf_size = 64
+		_heading_font = FontVariation.new()
+		_heading_font.base_font = file
+		_heading_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 600}
+	return _heading_font
+
+static func metal(kind: String = "normal",padding: int = 12) -> StyleBoxTexture:
+	var key := "%s:%d" % [kind,padding]
+	if not _styles.has(key):
+		var s := StyleBoxTexture.new()
+		s.texture = load("res://assets/ui/themes/metal_"+kind+".svg") as Texture2D
+		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+			s.set_texture_margin(side,8)
+			s.set_content_margin(side,padding)
+		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		_styles[key] = s
+	return _styles[key]
+
+static func sound(stream: AudioStream,volume: float = -18.0) -> void:
+	if DisplayServer.get_name() == "headless": return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null: return
+	var player := tree.root.get_node_or_null("SurvivalUISound") as AudioStreamPlayer
+	if player == null:
+		player = AudioStreamPlayer.new()
+		player.name = "SurvivalUISound"
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		if AudioServer.get_bus_index("Effects") >= 0: player.bus = "Effects"
+		tree.root.add_child(player)
+	player.stream = stream
+	player.volume_db = volume
+	player.play()
 
 static func build() -> Theme:
 	var t := Theme.new()
@@ -41,19 +83,31 @@ static func build() -> Theme:
 		t.set_color("font_hover_color",type,Color.WHITE)
 		t.set_color("font_pressed_color",type,TEXT)
 		t.set_color("font_disabled_color",type,Color("#687075"))
-		t.set_stylebox("normal",type,style(PANEL))
-		t.set_stylebox("hover",type,style(Color("#343b40"),MUTED))
-		t.set_stylebox("pressed",type,style(BG,AMBER))
-		t.set_stylebox("disabled",type,style(Color("#171b20"),Color("#282e32")))
+		t.set_stylebox("normal",type,metal("normal"))
+		t.set_stylebox("hover",type,metal("hover"))
+		t.set_stylebox("pressed",type,metal("active"))
+		t.set_stylebox("hover_pressed",type,metal("active"))
+		t.set_stylebox("disabled",type,metal("disabled"))
 		var focus := style(Color.TRANSPARENT,AMBER,0)
 		t.set_stylebox("focus",type,focus)
-	t.set_stylebox("panel","PanelContainer",style(Color("#20272cf2"),BORDER,18))
-	t.set_stylebox("normal","LineEdit",style(BG))
+	t.set_stylebox("panel","PanelContainer",metal("panel",18))
+	t.set_stylebox("panel","Panel",metal("panel",12))
+	t.set_stylebox("embedded_border","Window",metal("panel",12))
+	t.set_stylebox("tab_selected","TabContainer",metal("active",8))
+	t.set_stylebox("tab_unselected","TabContainer",metal("normal",8))
+	t.set_stylebox("panel","TabContainer",metal("panel",12))
+	t.set_stylebox("normal","LineEdit",metal("disabled",10))
 	t.set_stylebox("focus","LineEdit",style(BG,AMBER))
 	t.set_stylebox("background","ProgressBar",style(BG,BORDER,0))
 	t.set_stylebox("fill","ProgressBar",style(GREEN,GREEN,0))
-	t.set_stylebox("panel","PopupMenu",style(BG,BORDER,5))
-	t.set_stylebox("hover","PopupMenu",style(PANEL,AMBER,5))
+	t.set_stylebox("panel","PopupMenu",metal("panel",5))
+	t.set_stylebox("hover","PopupMenu",metal("hover",5))
+	t.set_stylebox("panel","ItemList",metal("panel",6))
+	t.set_stylebox("selected","ItemList",metal("active",4))
+	t.set_stylebox("selected_focus","ItemList",metal("active",4))
+	t.set_stylebox("slider","HSlider",metal("disabled",4))
+	t.set_stylebox("grabber_area","HSlider",metal("active",4))
+	t.set_stylebox("grabber_area_highlight","HSlider",metal("hover",4))
 	t.set_color("font_color","PopupMenu",TEXT)
 	t.set_constant("separation","VBoxContainer",10)
 	t.set_constant("separation","HBoxContainer",12)
@@ -73,6 +127,7 @@ static func button(value: String,callback: Callable = Callable(),disabled: bool 
 	b.text = value
 	b.custom_minimum_size.y = 48
 	b.disabled = disabled
+	b.pressed.connect(func(): sound(CLICK))
 	if callback.is_valid(): b.pressed.connect(callback)
 	return b
 
@@ -91,10 +146,8 @@ static func wrap_label(value: String,color: Color = TEXT,size: int = 16) -> Labe
 	return l
 
 static func accent(b: Button) -> void:
-	var s := style(Color("#373027"),AMBER)
-	s.set_border_width_all(2)
-	b.add_theme_stylebox_override("normal",s)
+	b.add_theme_stylebox_override("normal",metal("active"))
 
 static func danger(b: Button) -> void:
-	b.add_theme_stylebox_override("normal",style(Color("#34201f"),RED))
+	b.add_theme_stylebox_override("normal",metal("danger"))
 	b.add_theme_color_override("font_color",Color("#e0aaa1"))
