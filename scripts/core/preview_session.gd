@@ -21,13 +21,15 @@ const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Location = preload("res://scripts/world/location_state.gd")
 const City = preload("res://scripts/world/city_locations.gd")
 const SiteEncounter = preload("res://scripts/zombies/site_encounter.gd")
+const Defense = preload("res://scripts/zombies/shelter_defense.gd")
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
 	"lamp":["lamp","Лампа",Vector2(4,-2)],"bed1":["bed","Кровать 1",Vector2(-4,2)],
 	"bed2":["bed","Кровать 2",Vector2(-2,2)],"bed3":["bed","Кровать 3",Vector2(0,2)],
 	"bed4":["bed","Кровать 4",Vector2(2,2)],"chair":["chair","Кресло",Vector2(4,2)],
-	"med":["medical_cabinet","Медшкаф",Vector2(-4,0)],"radio":["radio","Радио",Vector2(4,0)]
+	"med":["medical_cabinet","Медшкаф",Vector2(-4,0)],"radio":["radio","Радио",Vector2(4,0)],
+	"defense_window":["window","Окно / пост охраны",Vector2(-5,0.8)]
 }
 const SITE_OBJECTS := {"shop_shelf":["storage","Прилавок",Vector2(-3,-2)],"shop_box":["storage","Ящик",Vector2(3,-2)]}
 const EXIT := Vector2(0,3.8)
@@ -54,6 +56,7 @@ signal critical_alert(message: String)
 var onboarding := Onboarding.new()
 var inventories: Dictionary = {}
 var construction := Building.new()
+var defense := Defense.new()
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -88,6 +91,9 @@ func setup(data: Dictionary) -> bool:
 		obj.room_id = "room"
 		obj.switched_on = id in ["heater","lamp"]
 		home.shelter.add_object(obj)
+	defense.setup(home.shelter,difficulty,seed_value+201)
+	defense.warning.connect(_defense_warning)
+	defense.site.site.combat.combat_event.connect(_home_combat_event)
 	var stock := Rules.starting_stock(difficulty)
 	for id in stock: home.shelter.stock.add(id,int(stock[id]))
 	var loc := Location.new()
@@ -138,6 +144,8 @@ func setup(data: Dictionary) -> bool:
 		home.register_actor(s,c,p["skills"],p["interests"])
 		world.register_actor(s,c)
 		world.expeditions.personal[s.survivor_id] = pack
+		defense.site.site.combat.register_survivor(s)
+		defense.site.site.combat.bind_inventory(s.survivor_id,pack)
 		home.actions.set_location(s.survivor_id,"room")
 		home.external_offer_actors[s.survivor_id] = true
 		positions[s.survivor_id] = Vector2(-1.5+i,0)
@@ -189,7 +197,8 @@ func _site_combat_event(location_id: String,event: Dictionary) -> void:
 	elif event.get("kind") == "defense":
 		_log("Заражённый убит." if event.get("fatal",false) else ("Удар по заражённому." if event.get("hit",false) else "Промах."))
 
-func visible_infected() -> Dictionary:
+func visible_infected(at_home: bool = false) -> Dictionary:
+	if at_home: return defense.visible(_home_actors())
 	var result := {}
 	var location := current_site()
 	if location.is_empty(): return result
@@ -199,6 +208,68 @@ func visible_infected() -> Dictionary:
 			var enemy = combat.infected(id)
 			if enemy != null and enemy.is_alive() and combat._contacts[actor][id].get("visible",false):
 				result[id] = {"position":enemy.position,"mode":enemy.mode,"health":enemy.health}
+	return result
+
+func _home_actors() -> Dictionary:
+	var result := {}
+	for p in profiles:
+		var id := str(p["id"])
+		if actor_zone(id) == "home" and group.get_state(id).is_alive() and positions.has(id): result[id] = positions[id]
+	return result
+
+func _defense_warning(message: String) -> void:
+	_log(message)
+	if critical.enabled: clock.set_tactical_pause(true)
+	critical_alert.emit(message)
+
+func _home_combat_event(event: Dictionary) -> void:
+	if event.get("kind") == "survivor_hit": _defense_warning("Заражённый ранил выжившего в убежище.")
+	elif event.get("kind") == "barrier_hit":
+		var window = home.shelter.get_object(Defense.WINDOW)
+		if window != null and not window.usable(): _defense_warning("Окно разрушено!")
+	elif event.get("kind") == "defense": _log("Оборона убежища: "+("попадание" if event.get("hit",false) else "промах"))
+
+func _defense_tick(minute: int) -> void:
+	var actors := _home_actors()
+	var activities := {}
+	var watching := false
+	var combat := defense.site.site.combat
+	for p in profiles:
+		var id := str(p["id"])
+		var away := not actors.has(id)
+		if combat._away.has(id) != away: combat.set_away(id,away)
+		if away: continue
+		activities[id] = group.ai.activity(id)
+		var active: Dictionary = group.ai.snapshot(id)["active"]
+		if active.get("action_id","") == "home:watch" and active.get("phase","") == "work": watching = true
+	defense.step(minute,actors,activities,watching)
+	for id in actors: group._contexts[id].perceived_threat = combat.threat_for(id)
+
+func _defense_offers(id: String) -> Array:
+	var result := []
+	var o := Offer.new()
+	o.id = "home:watch"
+	o.target_id = Defense.WINDOW
+	o.slot_id = "home:watch"
+	o.kind = "work"
+	o.activity = "idle"
+	o.duration_minutes = 30
+	o.travel_minutes = 12
+	var priority: int = home.actions.duties.priority(id,"guard")
+	o.autonomous = priority > 0 and clock.period() in ["Ночь","Сумерки"]
+	o.assigned = o.autonomous
+	o.duty_bonus = float(5-priority)*12.0 if o.assigned else 0.0
+	result.append(o)
+	for target in defense.site.site.combat.defense_targets(id,home.shelter):
+		var attack := Offer.new()
+		attack.id = "home:defend:"+target
+		attack.target_id = target
+		attack.kind = "defend"
+		attack.autonomous = group.ai.combat_mode(id) == "defend"
+		attack.assigned = attack.autonomous
+		attack.duration_minutes = 1
+		attack.activity = "heavy_work"
+		result.append(attack)
 	return result
 
 func active_trip() -> Dictionary:
@@ -437,6 +508,7 @@ func _refresh(id: String) -> void:
 		offers.append_array(_routes(zone))
 		offers.append_array(_personal_offers(id))
 		offers.append_array(_build_offers(id))
+		offers.append_array(_defense_offers(id))
 		group.ai.set_offers(id,offers)
 	elif zone == "site":
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
@@ -461,6 +533,9 @@ func _refresh(id: String) -> void:
 		group.ai.set_offers(id,offers)
 
 func _travel(id: String,token: String,target: String) -> void:
+	if actor_zone(id) == "home" and target.begins_with("home_infected_"):
+		group.ai.report_arrival(id,token,defense.site.site.combat.can_defend(id,target,home.shelter))
+		return
 	if actor_zone(id) == "site" and target.begins_with("infected_"):
 		var loc = world.expeditions.location(world.expeditions.trip(world.expeditions.trip_of(id))["location"])
 		group.ai.report_arrival(id,token,loc.site.combat.can_defend(id,target,loc.site.environment))
@@ -514,6 +589,14 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("home:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var ok := false
+		if actor_zone(id) == "home":
+			if action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01
+			elif action.begins_with("home:defend:"): ok = defense.site.site.combat.defend(id,action.trim_prefix("home:defend:"),home.shelter)
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		return
 	if action.begins_with("build:work:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var slot := str(group.ai.snapshot(id)["active"].get("target_id",""))
@@ -608,6 +691,7 @@ func _tick(_minute: int) -> void:
 	if not site.is_empty():
 		_site_perception(site)
 		for actor in _site_actors(site): world._update_away_context(actor)
+	_defense_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()
 

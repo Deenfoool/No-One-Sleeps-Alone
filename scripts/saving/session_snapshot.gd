@@ -241,7 +241,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
+		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"defense":s.defense.snapshot(),"home_combat":_combat(s.defense.site.site.combat),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if data is Dictionary and data.has("city_version") and (typeof(data["city_version"]) != TYPE_INT or data["city_version"] != 1): return false
@@ -388,6 +388,19 @@ static func restore(s,data: Variant) -> bool:
 		for actor in trip["owners"]:
 			if not trips._owner_fits(actor,trip["owners"][actor]): return false
 	if not s.construction.restore(data.get("construction",{}),s.home.shelter): return false
+	if s.home.shelter.get_object("defense_window") == null:
+		var opening := Obj.new()
+		opening.id = "defense_window"
+		opening.kind = "window"
+		opening.room_id = "room"
+		if not s.home.shelter.add_object(opening): return false
+	var home_combat = s.defense.site.site.combat
+	if data.has("defense") or data.has("home_combat"):
+		if not data.has("defense") or not data.has("home_combat") or not _load_combat(home_combat,data["home_combat"],states,minute) or not s.defense.restore(data["defense"]): return false
+	else:
+		home_combat.current_minute = minute
+	for actor in states:
+		if not home_combat.bind_inventory(actor,s.inventories[actor]): return false
 	if not s.onboarding.restore(data.get("onboarding",{"enabled":false,"done":{}})): return false
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]

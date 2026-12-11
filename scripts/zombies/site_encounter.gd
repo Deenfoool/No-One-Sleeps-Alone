@@ -42,7 +42,7 @@ static func sees(enemy: Infected,target: Vector2,light: float) -> bool:
 static func audible(noise: float,distance: float,wind: float) -> float:
 	return clampf(noise,0.0,1.0)*(1.0-0.25*clampf(wind,0.0,1.0))/(1.0+0.4*maxf(0.0,distance))
 
-static func observe(loc: Location,positions: Dictionary,activities: Dictionary) -> void:
+static func observe(loc: Location,positions: Dictionary,activities: Dictionary,excluded: Array = []) -> void:
 	var combat := loc.site.combat
 	var room := loc.site.environment.room("room")
 	var light := float(room.get("light",0.0))
@@ -56,7 +56,7 @@ static func observe(loc: Location,positions: Dictionary,activities: Dictionary) 
 	for id in ids:
 		var enemy := combat.infected(id)
 		var observations: Array = []
-		if enemy.is_alive():
+		if enemy.is_alive() and id not in excluded:
 			for actor in actors:
 				var p: Vector2 = positions[actor]
 				var distance := enemy.position.distance_to(p)
@@ -77,17 +77,37 @@ static func observe(loc: Location,positions: Dictionary,activities: Dictionary) 
 				if actor_sees or actor_hears:
 					contacts[actor][id] = {"distance":distance,"visible":actor_sees,"contact":actor_sees and distance <= CONTACT,"heard":actor_hears,"blocked":false}
 		combat.set_observations(id,observations)
+	# A visible pursuer emits a local alert; neighbors learn only its position.
+	# Use a frozen source list so alerts cannot cascade through a whole map in one tick.
+	var sources: Array = []
+	for id in ids:
+		if id in excluded: continue
+		for observation in combat._observations.get(id,[]):
+			if observation.get("visible",false) and not str(observation.get("target_id","")).is_empty():
+				sources.append(id)
+				break
+	for id in ids:
+		if id in excluded or not combat.infected(id).is_alive() or not combat._observations.get(id,[]).is_empty(): continue
+		var enemy := combat.infected(id)
+		var cues: Array = []
+		for source in sources:
+			if id == source: continue
+			var p := combat.infected(source).position
+			var distance := enemy.position.distance_to(p)
+			var heard := audible(0.55,distance,wind)
+			if heard >= 0.15: cues.append({"point_id":point_id(p),"distance":distance,"visible":false,"audible":heard})
+		combat.set_observations(id,cues)
 	for actor in combat._survivors:
 		combat.set_contacts(actor,contacts.get(actor,{}))
 
-static func move(loc: Location,minute: int,occupied: bool) -> void:
+static func move(loc: Location,minute: int,occupied: bool,excluded: Array = []) -> void:
 	if not occupied: return
 	var combat := loc.site.combat
 	var ids: Array = combat._infected.keys()
 	ids.sort()
 	for i in range(ids.size()):
 		var enemy := combat.infected(ids[i])
-		if not enemy.is_alive(): continue
+		if not enemy.is_alive() or ids[i] in excluded: continue
 		var goal = decode_point(enemy.last_known_point)
 		if enemy.mode == "wander":
 			# Slow, deterministic local wandering. No new RNG calls during simulation.

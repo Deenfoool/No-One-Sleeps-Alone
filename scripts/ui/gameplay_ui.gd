@@ -338,7 +338,7 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("РЕШЕНИЕ AI",20,UI.AMBER))
 	v.add_child(UI.wrap_label(str(extra.get("decision","—"))))
 	v.add_child(UI.label("ОБЯЗАННОСТИ",20,UI.AMBER))
-	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов","water":"Водоснабжение"}
+	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов","water":"Водоснабжение","guard":"Ночная охрана"}
 	for job in labels:
 		var row := HBoxContainer.new()
 		v.add_child(row)
@@ -396,6 +396,9 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 	var v := _open_window("infrastructure","СОСТОЯНИЕ УБЕЖИЩА")
+	var security: Dictionary = info.get("defense",{})
+	if not security.is_empty():
+		v.add_child(UI.wrap_label("Шум снаружи: %.0f%% · замечено снаружи: %d · внутри: %d" % [100.0*security["noise"],security["nearby"],security["inside"]],UI.AMBER))
 	var power: Dictionary = info["power"]
 	v.add_child(UI.label("Электросеть: %d / %d Вт · покрытие %.0f%%" % [power.get("supply",0),power.get("demand",0),100.0*float(power.get("fraction",0.0))],20,UI.AMBER))
 	v.add_child(UI.label("Дрова: %d · Топливо: %d" % [info["wood"],info["fuel"]]))

@@ -1,8 +1,8 @@
 extends RefCounted
 ## Priorities: 0 off, 1 highest, 4 lowest. Only real available offers are promoted.
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
-const JOBS := ["cooking","heating","repair","craft","water"]
-const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0,"water":0}
+const JOBS := ["cooking","heating","repair","craft","water","guard"]
+const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0,"water":0,"guard":0}
 var priorities: Dictionary = {}
 var meal_target: int = 8
 var wood_reserve: int = 3

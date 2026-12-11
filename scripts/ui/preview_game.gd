@@ -30,7 +30,7 @@ var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
 var _displayed_site: String = ""
-const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","watch":"Дежурить у окна","open":"Открыть","close":"Закрыть","barricade":"Укрепить досками","unbarricade":"Снять баррикаду","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
 	var data: Dictionary = SessionLaunch.pending.duplicate(true)
@@ -244,7 +244,7 @@ func _rebuild() -> void:
 		pawns[p["id"]] = node
 
 func _sync_infected_markers() -> void:
-	var visible: Dictionary = session.visible_infected() if zone == "site" else {}
+	var visible: Dictionary = session.visible_infected(zone == "home")
 	for id in infected_markers.keys():
 		if not visible.has(id):
 			infected_markers[id].queue_free()
@@ -296,7 +296,8 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
 	if action.begins_with("build:work:"): return "Строит"
-	if action.begins_with("site:defend:"): return "Защищается"
+	if action == "home:watch": return "Дежурит"
+	if action.begins_with("site:defend:") or action.begins_with("home:defend:"): return "Защищается"
 	if active.get("kind") == "escape": return "Отступает"
 	if action == "personal:eat": return "Ест личные припасы"
 	if action.begins_with("personal:drink:"): return "Пьёт воду"
@@ -384,7 +385,9 @@ func _switch_zone() -> void:
 func _infrastructure_menu() -> void:
 	var names := {}
 	for id in session.home_objects(): names[id] = session.home_objects()[id][1]
-	hud.show_infrastructure(session.home.shelter.infrastructure_info(),names)
+	var info: Dictionary = session.home.shelter.infrastructure_info()
+	info["defense"] = session.defense.info()
+	hud.show_infrastructure(info,names)
 
 func _builder() -> String:
 	for id in selected:
@@ -460,7 +463,8 @@ func _context(target: String,at: Vector2) -> void:
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
 		if offer.id.begins_with("npc:"): verb = offer.id
-		if offer.id.begins_with("site:defend:"): verb = "defend"
+		if offer.id.begins_with("site:defend:") or offer.id.begins_with("home:defend:"): verb = "defend"
+		if offer.id == "home:watch": verb = "watch"
 		if offer.id.begins_with("build:work:"): verb = "build_work"
 		if verb.is_empty(): continue
 		var label: String = "Продолжить строительство" if verb == "build_work" else ("Защищаться" if verb == "defend" else str(LABELS.get(verb,verb)))
