@@ -473,7 +473,8 @@ func _show_conversation_outcome(actor: String,speaker: String,message: String,su
 	else: status.text = message
 
 func _conversation_ready(actor: String,kind: String,contact: String) -> void:
-	if not _ready_ok or modal_pause or _confirm.visible or is_instance_valid(settings_menu) or is_instance_valid(hud._overlay):
+	if not _ready_ok: return
+	if modal_pause or _confirm.visible or is_instance_valid(settings_menu) or is_instance_valid(hud._overlay) or session.actor_zone(actor) != zone:
 		status.text = "Собеседник готов. Выберите разговор ещё раз."
 		return
 	var graph: Dictionary = session.conversation_data(actor,kind,contact)

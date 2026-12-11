@@ -11,6 +11,11 @@ func _initialize() -> void:
 	var graph := Content.build(data,offers)
 	check(str(graph["pages"]["root"]["lines"]).contains("нахуй"),"stress and temperament")
 	check(not str(graph["pages"]["root"]["choices"]).contains("grief"),"no unknown grief")
+	data["moral"] = {"kind":"aid_stranger_scarce","trust":-2.25}
+	graph = Content.build(data,offers)
+	check(str(graph["pages"]["root"]["choices"]).contains("moral"),"witnessed moral choice")
+	check(str(graph["pages"]["moral"]["lines"]).contains("лекарство"),"scarcity disagreement")
+	check(Content.moral_lines({"kind":"aid_stranger_scarce","trust":3.0}) != Content.moral_lines(data["moral"]),"opposite reactions")
 	data["grief_name"] = "Иван"
 	data["offense"] = true
 	graph = Content.build(data,offers)
