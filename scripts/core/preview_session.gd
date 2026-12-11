@@ -22,6 +22,7 @@ const Location = preload("res://scripts/world/location_state.gd")
 const City = preload("res://scripts/world/city_locations.gd")
 const SiteEncounter = preload("res://scripts/zombies/site_encounter.gd")
 const Defense = preload("res://scripts/zombies/shelter_defense.gd")
+const Interactions = preload("res://scripts/characters/relationships/group_interactions.gd")
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
@@ -57,6 +58,7 @@ var onboarding := Onboarding.new()
 var inventories: Dictionary = {}
 var construction := Building.new()
 var defense := Defense.new()
+var interactions := Interactions.new()
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -355,7 +357,10 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 	if ok:
 		group._contexts[id].clothing_insulation = pack.insulation()
 		_refresh(id)
-		if verb == "transfer": _refresh(target)
+		if verb == "transfer":
+			if item in ["meal","water"] and group.get_state(target).is_alive():
+				if interactions.record(group.social,"shared_food",id,target): _log("Выжившие поделились припасами.")
+			_refresh(target)
 	return ok
 
 func _personal_action(item: String,target: String) -> String:
@@ -508,6 +513,78 @@ func _routes(zone: String) -> Array:
 		result.append(o)
 	return result
 
+func _social_near(a: String,b: String) -> bool:
+	if a == b or not inventory_access(a) or not inventory_access(b) or actor_zone(a) != actor_zone(b): return false
+	if actor_zone(a) == "site" and world.expeditions.trip_of(a) != world.expeditions.trip_of(b): return false
+	return positions.has(a) and positions.has(b) and positions[a].distance_to(positions[b]) <= 1.5
+
+func _comfort_available(a: String,b: String) -> bool:
+	if not _social_near(a,b) or not interactions.ready("comfort",a,b,clock.elapsed_minutes): return false
+	var target = group.get_state(b)
+	return (target.morale < 65.0 or target.fear > 45.0) and group._contexts[a].perceived_threat < 0.25 and group._contexts[b].perceived_threat < 0.25
+
+func _social_offers(id: String) -> Array:
+	var result := []
+	for p in profiles:
+		var target := str(p["id"])
+		if not _comfort_available(id,target): continue
+		var o := Offer.new()
+		o.id = "social:comfort:"+target
+		o.target_id = "personal:self"
+		o.subject_id = target
+		o.slot_id = "social:recipient:"+target
+		o.kind = "comfort"
+		o.activity = "rest"
+		o.duration_minutes = 10
+		o.autonomous = group.get_state(id).has_trait("empathetic") or group.get_state(id).has_trait("caring")
+		result.append(o)
+	return result
+
+func comfort_command(id: String,target: String) -> bool:
+	if not _comfort_available(id,target): return false
+	_refresh(id)
+	return apply_command({"kind":"order","actor":id,"action":"social:comfort:"+target,"append":false})
+
+func _social_tick(minute: int) -> void:
+	if minute % 30 != 0: return
+	var ids: Array = []
+	for p in profiles:
+		if group.get_state(p["id"]).is_alive(): ids.append(p["id"])
+	ids.sort()
+	for i in range(ids.size()):
+		var a: String = ids[i]
+		for j in range(i+1,ids.size()):
+			var b: String = ids[j]
+			if not _social_near(a,b): continue
+			var x = group.get_state(a)
+			var y = group.get_state(b)
+			if group._contexts[a].perceived_threat >= 0.25 or group._contexts[b].perceived_threat >= 0.25: continue
+			var aa: Dictionary = group.ai.snapshot(a)["active"]
+			var bb: Dictionary = group.ai.snapshot(b)["active"]
+			if aa.get("kind") == "work" and bb.get("kind") == "work" and aa.get("phase") == "work" and bb.get("phase") == "work":
+				interactions.record(group.social,"shared_work",a,b)
+			# Conflict requires stress and an already poor relationship; never roll daily fights.
+			for pair in [[a,b],[b,a]]:
+				var actor = group.get_state(pair[0])
+				var target = group.get_state(pair[1])
+				if actor.morale < 30.0 and actor.energy < 40.0 and target.is_alive() and float(group.social.relationship(pair[0],pair[1])["affinity"]) < -10.0:
+					if interactions.record(group.social,"insult",pair[0],pair[1]): _log("Между выжившими произошла ссора.")
+			var pair_ids: Array[String] = [a,b]
+			interactions.share_news(group.social,pair_ids)
+
+func _observe_death(id: String) -> void:
+	if interactions.deaths.has(id): return
+	var witnesses: Array[String] = []
+	var zone := actor_zone(id)
+	for p in profiles:
+		var other := str(p["id"])
+		if other == id or not group.get_state(other).is_alive(): continue
+		if actor_zone(other) != zone: continue
+		if zone != "home" and world.expeditions.trip_of(other) != world.expeditions.trip_of(id): continue
+		if zone == "road" or (positions.has(id) and positions.has(other) and positions[id].distance_to(positions[other]) <= 4.0):
+			witnesses.append(other)
+	interactions.death(group.social,id,witnesses)
+
 func _refresh(id: String) -> void:
 	var s = group.get_state(id)
 	if s == null or not s.is_alive(): return
@@ -519,6 +596,7 @@ func _refresh(id: String) -> void:
 		var offers: Array = home.actions.offers_for(id)
 		offers.append_array(_routes(zone))
 		offers.append_array(_personal_offers(id))
+		offers.append_array(_social_offers(id))
 		offers.append_array(_build_offers(id))
 		offers.append_array(_defense_offers(id))
 		group.ai.set_offers(id,offers)
@@ -528,6 +606,7 @@ func _refresh(id: String) -> void:
 		world.site_actions.refresh(id)
 		var offers: Array = group.ai.available_offers(id)
 		offers.append_array(_personal_offers(id))
+		offers.append_array(_social_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
 		if contact.get("status","") == "contact" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
@@ -563,6 +642,7 @@ func _travel(id: String,token: String,target: String) -> void:
 
 func _on_survivor_updated(id: String) -> void:
 	var s = group.get_state(id)
+	if not s.is_alive(): _observe_death(id)
 	for flag in critical.observe(id,critical_flags(id)):
 		var name := id
 		for p in profiles:
@@ -601,6 +681,15 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("social:comfort:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var target := action.trim_prefix("social:comfort:")
+		var ok := _comfort_available(id,target) and interactions.record(group.social,"comfort",id,target)
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		if ok:
+			group.get_state(target).fear = maxf(0.0,group.get_state(target).fear-8.0)
+			_log("Один из выживших поддержал товарища.")
+		return
 	if action.begins_with("home:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var ok := false
@@ -705,6 +794,7 @@ func _tick(_minute: int) -> void:
 		_site_perception(site)
 		for actor in _site_actors(site): world._update_away_context(actor)
 	_defense_tick(_minute)
+	_social_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()
 

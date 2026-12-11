@@ -82,6 +82,11 @@ func _ready() -> void:
 	hud.pause_requested.connect(_toggle_tactical_pause)
 	hud.tutorial_skipped.connect(func(): session.onboarding.skip(); _update_hud())
 	hud.personal_inventory_requested.connect(_personal_inventory)
+	hud.comfort_requested.connect(func(actor,target):
+		if session.comfort_command(actor,target): status.text = "Приказ поддержки принят."
+		else: status.text = "Поддержка сейчас недоступна."
+		hud.close_window()
+		_update_hud())
 	hud.personal_inventory_command.connect(_personal_command)
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
@@ -296,6 +301,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
 	if action.begins_with("build:work:"): return "Строит"
+	if action.begins_with("social:comfort:"): return "Поддерживает товарища"
 	if action == "home:watch": return "Дежурит"
 	if action.begins_with("site:defend:") or action.begins_with("home:defend:"): return "Защищается"
 	if active.get("kind") == "escape": return "Отступает"
@@ -345,7 +351,7 @@ func _dossier(id: String) -> void:
 			for other in session.profiles:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
-				relations.append({"name":other["first_name"],"label":r.get("label","—")})
+				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"])})
 			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"personal":true})
 			return
 

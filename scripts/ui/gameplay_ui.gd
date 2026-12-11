@@ -34,6 +34,7 @@ signal reserve_changed(meals: int,wood: int,fuel: int)
 signal water_target_changed(value: int)
 signal critical_pause_changed(enabled: bool)
 signal tutorial_skipped
+signal comfort_requested(actor: String,target: String)
 signal personal_inventory_requested(actor: String)
 signal personal_inventory_command(actor: String,verb: String,item: String,quantity: int,target: String)
 
@@ -328,8 +329,12 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 	v.add_child(UI.wrap_label(str(profile.get("childhood",""))))
 	v.add_child(UI.wrap_label(str(profile.get("adulthood",""))))
 	v.add_child(UI.label("ОТНОШЕНИЯ",20,UI.AMBER))
+	var labels := {"neutral":"Нейтрально","trusts":"Доверяет","friend":"Дружба","close":"Близкий человек","dislikes":"Неприязнь","hostile":"Враждебность"}
 	for r in relations:
-		v.add_child(UI.wrap_label("%s  /  %s" % [r.get("name",""),r.get("label","")]))
+		v.add_child(UI.wrap_label("%s / %s" % [r.get("name",""),labels.get(r.get("label","neutral"),"Нейтрально")]))
+		v.add_child(UI.wrap_label("Доверие %+.0f · Симпатия %+.0f · Привязанность %.0f" % [r.get("trust",0),r.get("affinity",0),r.get("attachment",0)],UI.MUTED))
+		if r.get("can_comfort",false):
+			v.add_child(UI.button("Поддержать · 10 мин",func(): comfort_requested.emit(str(profile["id"]),str(r["id"]))))
 	if extra.has("personal"):
 		v.add_child(UI.button("ЛИЧНЫЕ ВЕЩИ",func(): personal_inventory_requested.emit(str(profile.get("id","")))))
 	if not extra.is_empty(): add_dossier_policy(v,str(profile.get("id","")),extra)
