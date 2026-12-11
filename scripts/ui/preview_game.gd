@@ -28,6 +28,7 @@ var _pending_transition: Callable
 var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
+var _displayed_site: String = ""
 const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
@@ -174,6 +175,10 @@ func _process(delta: float) -> void:
 		if Input.is_action_pressed("camera_up"): direction.y += 1
 		if Input.is_action_pressed("camera_down"): direction.y -= 1
 		Framing.pan(camera,Vector2(direction.x,direction.y),delta)
+	if zone == "site" and session.current_site().is_empty():
+		zone = "home"
+		_rebuild()
+	elif zone == "site" and _displayed_site != session.current_site(): _rebuild()
 	if zone == "home" and _construction_revision != session.construction.revision: _rebuild()
 	for p in session.profiles:
 		var id: String = p["id"]
@@ -211,6 +216,7 @@ func _tag(parent: Node3D,value: String,pos: Vector3) -> void:
 	l.position = pos
 
 func _rebuild() -> void:
+	_displayed_site = session.current_site() if zone == "site" else ""
 	_construction_revision = session.construction.revision
 	for child in scenery.get_children():
 		scenery.remove_child(child)
@@ -220,7 +226,7 @@ func _rebuild() -> void:
 	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
 	_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
 	_box(scenery,Vector3(5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
-	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
+	var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 	for id in objects:
 		var p: Vector2 = objects[id][2]
 		_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#9a8561") if objects[id][0] == "construction" else Color("#6b5340"))
@@ -249,14 +255,17 @@ func _update_hud() -> void:
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
 		var task: String = _task_label(id,a)
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
 	hud.set_tutorial(session.onboarding.info())
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
 	switch_button.disabled = not has_site and zone == "home"
-	return_button.visible = zone == "site" and not modal_pause
-	return_button.disabled = not has_site
+	var trip: Dictionary = session.active_trip()
+	var can_recall: bool = not session.pending_departure.is_empty() or trip.get("phase","") in ["outbound","awaiting_entry"]
+	return_button.visible = not modal_pause and (has_site or can_recall)
+	return_button.text = "ОТОЗВАТЬ ГРУППУ" if can_recall else "ВОЗВРАТ ГРУППЫ"
+	return_button.disabled = not has_site and not can_recall
 
 func _task_label(id: String,active: Dictionary) -> String:
 	if not session.group.get_state(id).is_alive(): return "Погиб"
@@ -342,6 +351,7 @@ func _personal_command(id: String,verb: String,item: String,quantity: int,target
 	_update_hud()
 
 func _switch_zone() -> void:
+	if zone == "home" and session.current_site().is_empty(): return
 	zone = "site" if zone == "home" else "home"
 	Framing.reset(camera)
 	_rebuild()
@@ -374,7 +384,11 @@ func _map() -> void:
 	for p in session.profiles:
 		var id: String = p["id"]
 		actors.append({"id":id,"name":p["first_name"],"available":session.actor_zone(id) == "home" and session.group.get_state(id).is_alive()})
-	hud.show_map(session.world.expeditions.known_locations(),actors)
+	var active: Dictionary = session.active_trip()
+	if active.is_empty() and not session.pending_departure.is_empty():
+		active = {"phase":"preparing","location":session.pending_departure["location"]}
+	if not active.is_empty(): active["title"] = session.world.expeditions.location(active["location"]).title
+	hud.show_map(session.map_locations(),actors,active)
 	session.onboarding.mark("map")
 
 func _depart(location: String,members: Array[String]) -> void:
@@ -384,6 +398,11 @@ func _depart(location: String,members: Array[String]) -> void:
 	else: status.text = "Вылазка сейчас недоступна."
 
 func _return_group() -> void:
+	var active: Dictionary = session.active_trip()
+	if not session.pending_departure.is_empty() or active.get("phase","") in ["outbound","awaiting_entry"]:
+		if session.apply_command({"kind":"recall","trip":active.get("id","")}): status.text = "Группа отозвана."
+		_update_hud()
+		return
 	for p in session.profiles:
 		var id: String = p["id"]
 		if session.actor_zone(id) == "site":
@@ -409,7 +428,7 @@ func _context(target: String,at: Vector2) -> void:
 			id = actor
 			break
 	if id.is_empty(): return
-	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
+	var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 	var actions: Array = []
 	for offer in session.group.ai.available_offers(id):
 		var expected: String = target
@@ -572,7 +591,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_RIGHT: _dossier(nearest)
 			return
 		if event.button_index != MOUSE_BUTTON_RIGHT: return
-		var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
+		var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 		for target in objects:
 			var p: Vector2 = objects[target][2]
 			if camera.unproject_position(Vector3(p.x,0.55,p.y)).distance_to(at) < 45:

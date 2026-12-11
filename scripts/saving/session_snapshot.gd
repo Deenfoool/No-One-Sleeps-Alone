@@ -228,7 +228,7 @@ static func capture(s) -> Dictionary:
 	var trips := _get_fields(s.world.expeditions,TRIP_FIELDS)
 	var locations: Dictionary = {}
 	for id in s.world.expeditions.location_ids(): locations[id] = _location(s.world.expeditions.location(id))
-	return {"clock":{"minute":s.clock.elapsed_minutes,"speed":s.clock.speed,"paused":s.clock.tactical_paused,"fraction":s.clock._fraction,"rate":s.clock.minutes_per_real_second},
+	return {"city_version":1,"clock":{"minute":s.clock.elapsed_minutes,"speed":s.clock.speed,"paused":s.clock.tactical_paused,"fraction":s.clock._fraction,"rate":s.clock.minutes_per_real_second},
 		"survivors":states,"contexts":contexts,"home":_shelter(s.home.shelter),"home_locations":s.home.actions._locations.duplicate(),
 		"home_access":s.home.actions._access.duplicate(true),"home_away":s.home.away_actors.duplicate(),"social":s.group.social.snapshot(),
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
@@ -298,6 +298,7 @@ static func restore(s,data: Variant) -> bool:
 		var t = trips._trips[id]
 		if not _dicts(t,["cargo"]) or t.get("id") != id or not trips._locations.has(t.get("location")) or not _strings(t.get("members")): return false
 		if t.get("phase") not in ["outbound","awaiting_entry","on_site","returning","awaiting_return","returned","missing","lost"] or typeof(t.get("remaining")) != TYPE_INT or t["remaining"] < 0: return false
+		if t.has("leg_minutes") and (typeof(t["leg_minutes"]) != TYPE_INT or t["leg_minutes"] <= 0 or t["remaining"] > t["leg_minutes"]): return false
 		var cargo_validator := Stock.new()
 		if not cargo_validator._valid_quantities(t["cargo"]): return false
 		if t.has("owners"):

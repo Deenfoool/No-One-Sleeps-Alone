@@ -505,7 +505,7 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 		cell.add_child(UI.label(str(stock.get(id,0)),25))
 	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
 
-func show_map(locations: Array,actors: Array) -> void:
+func show_map(locations: Array,actors: Array,active: Dictionary = {}) -> void:
 	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",16)
@@ -535,13 +535,17 @@ func show_map(locations: Array,actors: Array) -> void:
 		if bool(loc.get("discovered",false)):
 			known[str(loc.get("id",""))] = loc
 	var state := {"runtime_id":""}
+	if not active.is_empty():
+		var phase := str(active.get("phase",""))
+		side.add_child(UI.wrap_label("Текущая вылазка: "+str(active.get("title",""))+" · "+str({"outbound":"В пути","returning":"Возвращение","on_site":"На месте","awaiting_entry":"Прибытие","missing":"Нет связи","awaiting_return":"У убежища","preparing":"Сбор группы"}.get(phase,phase)),UI.AMBER))
+		if phase in ["outbound","returning"]: side.add_child(UI.label("Осталось %d мин" % int(active.get("remaining",0))))
 	side.add_child(UI.label("ГРУППА",20,UI.AMBER))
 	var feedback := UI.wrap_label("Выберите хотя бы одного участника.",UI.MUTED,18)
 	var depart := UI.button("Отправить группу",func(): _request_expedition(str(state["runtime_id"]),members),true)
 	var refresh := func():
 		var runtime_id: String = str(state["runtime_id"])
 		var runtime: Dictionary = known.get(runtime_id,{})
-		depart.disabled = members.is_empty() or members.size() > 4 or runtime.is_empty() or not bool(runtime.get("reachable",false))
+		depart.disabled = members.is_empty() or members.size() > 4 or runtime.is_empty() or not bool(runtime.get("reachable",false)) or bool(runtime.get("busy",false))
 		feedback.text = "Участников: %d / 4" % members.size() if not members.is_empty() else "Выберите хотя бы одного участника."
 	for a in actors:
 		var id: String = str(a.get("id",""))
@@ -576,7 +580,16 @@ func show_map(locations: Array,actors: Array) -> void:
 				lines.append("Опасность по карте: "+str(CityData.DANGER_LABELS.get(loc["danger"],"Неизвестно")))
 				if runtime.is_empty(): lines.append("Сцена локации ещё не подключена.")
 				elif not bool(runtime.get("reachable",false)): lines.append("Маршрут недоступен.")
-				else: lines.append("Путь: %d мин. в одну сторону" % int(runtime.get("travel_minutes",0)))
+				else:
+					lines.append("Путь (оценка): %d мин. в одну сторону" % int(runtime.get("estimate_minutes",runtime.get("travel_minutes",0))))
+					lines.append("Обыскано: %d / %d контейнеров" % [runtime.get("searched",0),runtime.get("containers",0)])
+					var known_stock: Dictionary = runtime.get("known_stock",{})
+					if not known_stock.is_empty():
+						var loot: Array[String] = []
+						for item in known_stock: loot.append("%s × %d" % [Catalog.ITEMS.get(item,item),known_stock[item]])
+						lines.append("Разведанные остатки: "+", ".join(loot))
+					elif int(runtime.get("searched",0)) > 0: lines.append("В обысканных контейнерах пусто.")
+					if runtime.get("busy",false): lines.append("Дождитесь возвращения текущей группы.")
 			if not str(loc.get("description","")).is_empty(): lines.append(str(loc["description"]))
 			detail.text = "\n".join(lines)
 		refresh.call()

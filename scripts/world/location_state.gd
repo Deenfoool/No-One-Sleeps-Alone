@@ -22,7 +22,14 @@ func add_container(id: String,room: String,point: String,contents: Dictionary) -
 	return site.add_container(id,room,point,contents,supplies)
 
 func public_info() -> Dictionary:
-	return {"id":id,"title":title,"category":category,"discovered":discovered,"explored":explored,
+	var searched := 0
+	var known := {}
+	for container in site.container_ids():
+		var info := site.container_info(container)
+		if not info["searched"]: continue
+		searched += 1
+		for item in info["contents"]: known[item] = int(known.get(item,0))+int(info["contents"][item])
+	return {"searched":searched,"containers":site.container_ids().size(),"known_stock":known,"id":id,"title":title,"category":category,"discovered":discovered,"explored":explored,
 		"reachable":reachable,"travel_minutes":travel_minutes,"risk":risk if explored else null}
 
 func snapshot() -> Dictionary:

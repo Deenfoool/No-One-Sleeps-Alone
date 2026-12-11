@@ -19,6 +19,7 @@ const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Obj = preload("res://scripts/interaction/world_object.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Location = preload("res://scripts/world/location_state.gd")
+const City = preload("res://scripts/world/city_locations.gd")
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
@@ -103,6 +104,7 @@ func setup(data: Dictionary) -> bool:
 	loc.add_container("shop_shelf","room","shop_shelf",shelf_stock)
 	loc.add_container("shop_box","room","shop_box",box_stock)
 	world.expeditions.add_location(loc)
+	_add_city_locations()
 	group.ai.travel_requested.connect(_travel)
 	group.ai.action_finished.connect(_finished)
 	group.ai.result_requested.connect(_result)
@@ -141,6 +143,42 @@ func setup(data: Dictionary) -> bool:
 	initialized = true
 	_log("Группа добралась до убежища. Необходимо проверить припасы и подготовиться к холодам.")
 	return true
+
+func _add_city_locations() -> void:
+	var ids: Array = City.CONTENT.keys()
+	ids.sort()
+	for i in range(ids.size()):
+		var id := str(ids[i])
+		if world.expeditions.location(id) != null: continue
+		var loc := City.create(id,difficulty,seed_value+100+i)
+		if loc != null: world.expeditions.add_location(loc)
+
+func active_trip() -> Dictionary:
+	for id in world.expeditions._trips:
+		var t: Dictionary = world.expeditions._trips[id]
+		if t["phase"] not in ["returned","lost"]: return t.duplicate(true)
+	return {}
+
+func current_site() -> String:
+	for id in world.expeditions._trips:
+		var t: Dictionary = world.expeditions._trips[id]
+		if t["phase"] == "on_site" and not world.expeditions.living_members(id).is_empty(): return str(t["location"])
+	return ""
+
+func site_objects(location_id: String = "") -> Dictionary:
+	var objects := SITE_OBJECTS.duplicate(true)
+	var labels := City.names(current_site() if location_id.is_empty() else location_id)
+	objects["shop_shelf"][1] = labels[0]
+	objects["shop_box"][1] = labels[1]
+	return objects
+
+func map_locations() -> Array[Dictionary]:
+	var result := world.expeditions.known_locations()
+	var busy := not active_trip().is_empty() or not pending_departure.is_empty()
+	for info in result:
+		info["estimate_minutes"] = world.route_minutes(str(info["id"]))
+		info["busy"] = busy
+	return result
 
 func inventory_access(id: String) -> bool:
 	var state = group.get_state(id)
@@ -359,7 +397,7 @@ func _refresh(id: String) -> void:
 		var offers: Array = group.ai.available_offers(id)
 		offers.append_array(_personal_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
-		if contact.get("status","") == "contact":
+		if contact.get("status","") == "contact" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
 			for verb in ["trade","decline"]:
 				var o := Offer.new()
@@ -448,7 +486,7 @@ func _result(id: String,token: String,action: String) -> void:
 	if action.begins_with("npc:"):
 		if not group.ai.can_report_result(id,token): return
 		var ok: bool = false
-		if actor_zone(id) == "site" and world.site_actions.position(id).get("point","") == "shop_box":
+		if actor_zone(id) == "site" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME and world.site_actions.position(id).get("point","") == "shop_box":
 			if action == "npc:trade": ok = encounters.trade("shop_contact",world.expeditions.trip_of(id),id,world.expeditions)
 			elif action == "npc:decline": ok = encounters.decline("shop_contact")
 		group.ai.report_result(id,token,ok,"site_requirements_changed")
@@ -501,7 +539,7 @@ func _tick(_minute: int) -> void:
 		if phase == "awaiting_entry":
 			if world.confirm_site_entry(id,"room","exit"):
 				# Preview fixture: some seeded shops have a resident with finite supplies.
-				if posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
+				if trips[id]["location"] == City.SHOP_RUNTIME and posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
 					_log("В магазине замечен незнакомец. У ящика предлагает лекарство за две порции еды.")
 				for actor in world.expeditions.living_members(id): positions[actor] = EXIT
 		elif phase == "awaiting_return":
@@ -562,7 +600,9 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 			if id in pending_departure.get("members",[]): _clear_departure()
 			pending_exits.erase(world.expeditions.trip_of(id))
 		"depart":
-			if not pending_departure.is_empty() or cmd["location"] != "preview_shop" or world.expeditions._location_locks.has(cmd["location"]): return false
+			if not pending_departure.is_empty() or not active_trip().is_empty() or world.expeditions._location_locks.has(cmd["location"]): return false
+			var loc := world.expeditions.location(str(cmd["location"]))
+			if loc == null or not loc.discovered or not loc.reachable: return false
 			var members: Array[String] = []
 			members.assign(cmd["members"])
 			if members.is_empty() or members.size() > 4 or _any_dead(members): return false
@@ -574,6 +614,11 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 				if actor_zone(id) != "home" or not group.ai.enabled(id): return false
 			for id in members: group.ai.submit_order(id,"preview:move:exit")
 			pending_departure = {"location":cmd["location"],"members":members}
+		"recall":
+			if not pending_departure.is_empty():
+				for actor in pending_departure["members"]: group.ai.cancel_orders(actor)
+				_clear_departure()
+			elif not world.expeditions.recall(str(cmd.get("trip",""))): return false
 		"exit":
 			var trip: String = cmd["trip"]
 			var members: Array[String] = world.expeditions.living_members(trip)
@@ -592,7 +637,10 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 func restore(data: Dictionary) -> bool:
 	if not setup(data): return false
 	if data.get("version") == 2:
-		if data.has("state"): return Snapshot.restore(self,data["state"])
+		if data.has("state"):
+			if not Snapshot.restore(self,data["state"]): return false
+			if not data["state"].has("city_version"): _add_city_locations()
+			return true
 		return data.get("minute") == 0
 	if data.get("version") != 1: return false
 	_legacy_recording = true

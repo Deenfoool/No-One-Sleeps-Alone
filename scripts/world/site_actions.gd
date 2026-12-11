@@ -87,7 +87,7 @@ func refresh(actor: String) -> bool:
 			o.travel_minutes = known[id]["travel"]
 			o.risk = known[id]["risk"]
 			o.activity = "light_work"
-			o.duration_minutes = 5 if verb == "search" else 1
+			o.duration_minutes = loc.search_minutes if verb == "search" and loc.id != "preview_shop" else (5 if verb == "search" else 1)
 			o.enabled = verb == "search" or verb.begins_with("leave:") or (verb.begins_with("take:") and trips.can_collect(trip["id"],actor,verb.trim_prefix("take:"),1))
 			result.append(o)
 	for target in loc.site.combat.defense_targets(actor,loc.site.environment):

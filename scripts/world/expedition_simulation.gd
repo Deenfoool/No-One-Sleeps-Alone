@@ -60,7 +60,7 @@ func phase_of(id: String) -> String:
 	var id_trip: String = trip_of(id)
 	return "" if id_trip.is_empty() else str(_trips[id_trip]["phase"])
 
-func start(location_id: String,members: Array[String],requested_loot: Array[String] = []) -> String:
+func start(location_id: String,members: Array[String],requested_loot: Array[String] = [],duration: int = -1) -> String:
 	if not _locations.has(location_id) or _location_locks.has(location_id) or members.is_empty() or members.size() > MAX_GROUP: return ""
 	var loc: Location = _locations[location_id]
 	if not loc.discovered or not loc.reachable: return ""
@@ -73,8 +73,9 @@ func start(location_id: String,members: Array[String],requested_loot: Array[Stri
 	var id_trip: String = "trip_%d" % _serial
 	var sorted: Array[String] = members.duplicate()
 	sorted.sort()
+	var travel := duration if duration > 0 else loc.travel_minutes
 	_trips[id_trip] = {"id":id_trip,"location":location_id,"members":sorted,"phase":"outbound",
-		"remaining":loc.travel_minutes,"cargo":{},"requested":requested_loot.duplicate(),"started":current_minute,"missing_since":-1}
+		"remaining":travel,"leg_minutes":travel,"cargo":{},"requested":requested_loot.duplicate(),"started":current_minute,"missing_since":-1}
 	var tracked := true
 	for actor in sorted:
 		if not personal.has(actor): tracked = false
@@ -113,7 +114,7 @@ func step(minute: int) -> bool:
 		if t["phase"] == "outbound":
 			if not loc.reachable:
 				t["phase"] = "returning"
-				t["remaining"] = loc.travel_minutes
+				t["remaining"] = int(t.get("leg_minutes",loc.travel_minutes))
 				_record(id,"route_blocked")
 			else:
 				t["phase"] = "awaiting_entry"
@@ -251,21 +252,23 @@ func recall(id: String) -> bool:
 	if not _trips.has(id): return false
 	var t: Dictionary = _trips[id]
 	var loc: Location = _locations[t["location"]]
+	var duration := int(t.get("leg_minutes",loc.travel_minutes))
 	match t["phase"]:
-		"outbound": t["remaining"] = maxi(1,loc.travel_minutes-int(t["remaining"]))
-		"awaiting_entry": t["remaining"] = loc.travel_minutes
+		"outbound": t["remaining"] = maxi(1,duration-int(t["remaining"]))
+		"awaiting_entry": t["remaining"] = duration
 		_: return false
 	t["phase"] = "returning"
 	_record(id,"recalled")
 	return true
 
-func leave_site(id: String) -> bool:
+func leave_site(id: String,duration: int = -1) -> bool:
 	# Scene confirms all living members at the exit; no teleportation out of danger.
 	if not _trips.has(id) or _trips[id]["phase"] != "on_site" or living_members(id).is_empty(): return false
 	var t: Dictionary = _trips[id]
 	var loc: Location = _locations[t["location"]]
 	t["phase"] = "returning"
-	t["remaining"] = loc.travel_minutes
+	t["remaining"] = duration if duration > 0 else loc.travel_minutes
+	t["leg_minutes"] = t["remaining"]
 	_record(id,"left_site")
 	return true
 
@@ -282,6 +285,7 @@ func recover_missing(id: String) -> bool:
 	var t: Dictionary = _trips[id]
 	t["phase"] = "returning"
 	t["remaining"] = _locations[t["location"]].travel_minutes
+	t["leg_minutes"] = t["remaining"]
 	_record(id,"contact_restored")
 	return true
 

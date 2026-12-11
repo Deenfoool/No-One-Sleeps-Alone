@@ -8,6 +8,7 @@ const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Expeditions = preload("res://scripts/world/expedition_simulation.gd")
 const Director = preload("res://scripts/events/event_director.gd")
 const SiteActions = preload("res://scripts/world/site_actions.gd")
+const City = preload("res://scripts/world/city_locations.gd")
 var expeditions: Expeditions
 var director: Director
 var site_actions: SiteActions
@@ -61,11 +62,16 @@ func set_local_noise(value: float) -> void:
 func set_eligible_infected(ids: Array[String]) -> void:
 	_eligible = ids.duplicate()
 
+func route_minutes(location_id: String) -> int:
+	var loc := expeditions.location(location_id)
+	if loc == null: return 0
+	return City.travel_estimate(loc.travel_minutes,_home.shelter.wind,_home.shelter.visibility_factor)
+
 func depart(location_id: String,members: Array[String],requested: Array[String] = []) -> String:
 	# Scene must confirm that every member is at the house exit before calling.
 	for id in members:
 		if not _contexts.has(id) or _group.get_state(id) == null or _home.actions.location(id).is_empty(): return ""
-	var trip_id: String = expeditions.start(location_id,members,requested)
+	var trip_id: String = expeditions.start(location_id,members,requested,route_minutes(location_id))
 	if trip_id.is_empty(): return ""
 	for id in members:
 		var status: Dictionary = _group.ai.snapshot(id)
@@ -99,7 +105,7 @@ func confirm_site_exit(trip_id: String,exit_point: String) -> bool:
 	if t.is_empty() or t["phase"] != "on_site" or exit_point.is_empty(): return false
 	for id in expeditions.living_members(trip_id):
 		if site_actions.position(id).get("point","") != exit_point: return false
-	if not expeditions.leave_site(trip_id): return false
+	if not expeditions.leave_site(trip_id,route_minutes(str(t["location"]))): return false
 	for id in t["members"]:
 		_detach_site_actor(id,t["location"])
 		_group.ai.cancel_orders(id)

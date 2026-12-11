@@ -3,6 +3,7 @@ extends Control
 const Data = preload("res://scripts/ui/city_map_data.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
+const City = preload("res://scripts/world/city_locations.gd")
 signal location_selected(id: String)
 const COLORS := {"unknown":Color("#aeb6bf"),"low":Color("#97c5a1"),"medium":Color("#e4bd76"),"high":Color("#d98279")}
 var selected_id: String = ""
@@ -92,6 +93,11 @@ func _draw() -> void:
 		draw_colored_polygon(points,fill)
 		points.append(points[0])
 		draw_polyline(points,Color(color,0.95 if active else 0.50),2.6 if active else 1.1,true)
+	if not selected_id.is_empty() and selected_id != City.HOME:
+		# Straight estimate, not an authored street path.
+		var start := rect.position+City.center(City.HOME)*rect.size
+		var finish := rect.position+City.center(selected_id)*rect.size
+		draw_dashed_line(start,finish,Color("#d6e0e3c9"),2.0,7.0,true)
 	var label_id := hovered_id if not hovered_id.is_empty() else selected_id
 	var loc := Data.find(label_id)
 	if loc.is_empty(): return
