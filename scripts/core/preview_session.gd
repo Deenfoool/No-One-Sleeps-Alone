@@ -4,6 +4,7 @@ const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Onboarding = preload("res://scripts/core/onboarding.gd")
 const Personal = preload("res://scripts/inventory/personal_inventory.gd")
+const Building = preload("res://scripts/construction/construction_state.gd")
 const InventoryCatalog = preload("res://scripts/inventory/item_catalog.gd")
 const InventoryStock = preload("res://scripts/inventory/stockpile.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
@@ -49,6 +50,7 @@ var campaign_id: String = ""
 signal critical_alert(message: String)
 var onboarding := Onboarding.new()
 var inventories: Dictionary = {}
+var construction := Building.new()
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -253,9 +255,52 @@ func actor_zone(id: String) -> String:
 	if not phase.is_empty(): return "road"
 	return "home"
 
+func home_objects() -> Dictionary:
+	var result := HOME_OBJECTS.duplicate(true)
+	for slot in construction.sites:
+		var site: Dictionary = construction.sites[slot]
+		var def := Building.Catalog.entry(site["blueprint"])
+		result[slot] = [def["kind"] if site["complete"] else "construction",str(def["title"])+( "" if site["complete"] else " · стройка"),Building.ANCHORS[slot]]
+	return result
+
+func build_command(actor: String,verb: String,slot: String,blueprint: String = "") -> bool:
+	if not inventory_access(actor) or actor_zone(actor) != "home": return false
+	var ok := false
+	match verb:
+		"place": ok = construction.place(slot,blueprint,home.shelter)
+		"cancel": ok = construction.cancel(slot,home.shelter)
+		"work":
+			_refresh(actor)
+			return apply_command({"kind":"order","actor":actor,"action":"build:work:"+slot,"append":false})
+	if ok:
+		for p in profiles: _refresh(p["id"])
+	return ok
+
+func _build_offers(id: String) -> Array:
+	var result := []
+	var skill := 0.0
+	for p in profiles:
+		if p["id"] == id: skill = float(p["skills"].get("construction",0))
+	for slot in construction.sites:
+		var left := construction.remaining(slot)
+		if left <= 0: continue
+		var o := Offer.new()
+		o.id = "build:work:"+slot
+		o.kind = "work"
+		o.target_id = slot
+		o.slot_id = "construction:"+slot
+		o.autonomous = false
+		o.skill_id = "construction"
+		o.skill_level = skill
+		o.activity = "heavy_work"
+		o.travel_minutes = 12
+		o.duration_minutes = maxi(1,ceili(float(mini(left,Building.CHUNK))*(1.0-0.25*clampf(skill,0.0,20.0)/20.0)))
+		result.append(o)
+	return result
+
 func point(zone: String,target: String) -> Variant:
 	if target == "exit": return EXIT
-	var objects: Dictionary = SITE_OBJECTS if zone == "site" else HOME_OBJECTS
+	var objects: Dictionary = SITE_OBJECTS if zone == "site" else home_objects()
 	if objects.has(target):
 		# Interaction point on the accessible side, not inside furniture.
 		var v: Vector2 = objects[target][2]
@@ -291,11 +336,12 @@ func _refresh(id: String) -> void:
 	var zone: String = actor_zone(id)
 	if zone == "home":
 		var known: Dictionary = {}
-		for key in HOME_OBJECTS: known[key] = {"travel":12}
+		for key in home_objects(): known[key] = {"travel":12}
 		home.actions.set_access(id,known)
 		var offers: Array = home.actions.offers_for(id)
 		offers.append_array(_routes(zone))
 		offers.append_array(_personal_offers(id))
+		offers.append_array(_build_offers(id))
 		group.ai.set_offers(id,offers)
 	elif zone == "site":
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
@@ -367,6 +413,18 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("build:work:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var slot := action.trim_prefix("build:work:")
+		var target = point("home",slot)
+		var ok: bool = actor_zone(id) == "home" and target != null and positions[id].distance_to(target) < 0.01 and construction.work(slot,home.shelter)
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		if ok:
+			for p in profiles: _refresh(p["id"])
+			if construction.remaining(slot) > 0 and group.ai.snapshot(id)["queue"].is_empty():
+				group.ai.submit_order(id,action,true)
+			elif construction.remaining(slot) == 0: _log("Строительство завершено: "+str(home_objects()[slot][1]))
+		return
 	if action.begins_with("personal:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var ok := false

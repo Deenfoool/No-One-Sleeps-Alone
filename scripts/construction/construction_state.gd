@@ -1,0 +1,77 @@
+extends RefCounted
+## Construction state machine: available anchor -> reserved materials -> work -> functional fixture.
+const Catalog = preload("res://scripts/construction/build_catalog.gd")
+const Obj = preload("res://scripts/interaction/world_object.gd")
+const Shelter = preload("res://scripts/core/shelter_state.gd")
+# Temporary scene adapter anchors. Final house supplies its own authored sockets.
+const ANCHORS := {"build_a":Vector2(-4,-3.6),"build_b":Vector2(-2,-3.6),"build_c":Vector2(2,-3.6),"build_d":Vector2(4,-3.6)}
+const CHUNK := 10
+var sites: Dictionary = {}
+var revision: int = 0
+
+func place(slot: String,blueprint: String,world: Shelter) -> bool:
+	var def := Catalog.entry(blueprint)
+	if world == null or not ANCHORS.has(slot) or sites.has(slot) or world.get_object(slot) != null or def.is_empty() or world.room("room").is_empty(): return false
+	if not world.stock.transact(def["cost"]): return false
+	sites[slot] = {"blueprint":blueprint,"progress":0,"reserved":def["cost"].duplicate(),"complete":false}
+	revision += 1
+	return true
+
+func cancel(slot: String,world: Shelter) -> bool:
+	if not sites.has(slot) or sites[slot]["complete"] or world == null: return false
+	if not world.stock.transact({},sites[slot]["reserved"]): return false
+	sites.erase(slot)
+	revision += 1
+	return true
+
+func remaining(slot: String) -> int:
+	if not sites.has(slot) or sites[slot]["complete"]: return 0
+	return int(Catalog.entry(sites[slot]["blueprint"])["work"])-int(sites[slot]["progress"])
+
+func work(slot: String,world: Shelter) -> bool:
+	var left := remaining(slot)
+	if left <= 0 or world == null or world.get_object(slot) != null: return false
+	var site: Dictionary = sites[slot]
+	var def := Catalog.entry(site["blueprint"])
+	var next := int(site["progress"])+mini(left,CHUNK)
+	if next == int(def["work"]):
+		var obj := Obj.new()
+		obj.id = slot
+		obj.kind = def["kind"]
+		obj.room_id = "room"
+		obj.electric = def["electric"]
+		if not world.add_object(obj): return false
+		site["complete"] = true
+		site["reserved"] = {}
+	site["progress"] = next
+	revision += 1
+	return true
+
+func view() -> Array:
+	var result := []
+	for slot in ANCHORS:
+		var site: Dictionary = sites.get(slot,{})
+		var def := Catalog.entry(str(site.get("blueprint","")))
+		result.append({"slot":slot,"site":site.duplicate(true),"title":def.get("title","Свободное место"),"total":def.get("work",0)})
+	return result
+
+func snapshot() -> Dictionary:
+	return sites.duplicate(true)
+
+func restore(data: Variant,world: Shelter) -> bool:
+	if not data is Dictionary: return false
+	for slot in data:
+		if not ANCHORS.has(slot) or not data[slot] is Dictionary: return false
+		var site: Dictionary = data[slot]
+		var def := Catalog.entry(str(site.get("blueprint","")))
+		if def.is_empty() or typeof(site.get("progress")) != TYPE_INT or not site.get("complete") is bool or not site.get("reserved") is Dictionary: return false
+		if site["progress"] < 0 or site["progress"] > def["work"] or site["progress"] % CHUNK != 0: return false
+		var obj := world.get_object(slot)
+		if site["complete"]:
+			if site["progress"] != def["work"] or not site["reserved"].is_empty() or obj == null or obj.kind != def["kind"] or obj.room_id != "room" or obj.electric != def["electric"]: return false
+		elif site["progress"] >= def["work"] or site["reserved"] != def["cost"] or obj != null: return false
+	for slot in ANCHORS:
+		if world.get_object(slot) != null and not data.has(slot): return false
+	sites = data.duplicate(true)
+	revision += 1
+	return true

@@ -233,7 +233,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
+		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
@@ -367,6 +367,7 @@ static func restore(s,data: Variant) -> bool:
 		if not trip.has("owners"): continue
 		for actor in trip["owners"]:
 			if not trips._owner_fits(actor,trip["owners"][actor]): return false
+	if not s.construction.restore(data.get("construction",{}),s.home.shelter): return false
 	if not s.onboarding.restore(data.get("onboarding",{"enabled":false,"done":{}})): return false
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]

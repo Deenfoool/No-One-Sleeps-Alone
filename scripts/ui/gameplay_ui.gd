@@ -14,6 +14,8 @@ signal speed_requested(speed: int)
 signal pause_requested
 signal system_menu_requested
 signal map_requested
+signal construction_requested
+signal construction_command(verb: String,slot: String,blueprint: String)
 signal journal_requested
 signal action_requested(actor_id: String,action_id: String,append: bool)
 signal expedition_requested(location_id: String,members: Array[String])
@@ -133,7 +135,7 @@ func _build_hud() -> void:
 	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
 	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_tasks)
-	for pair in [["Карта",func(): map_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
+	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
 		var b := UI.button(pair[0],pair[1])
 		b.custom_minimum_size.y = 38
 		b.add_theme_font_size_override("font_size",20)
@@ -377,6 +379,36 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
 	for item in extra.get("memories",[]):
 		v.add_child(UI.wrap_label("Воспоминание: "+str(item.get("kind",""))))
+
+func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "") -> void:
+	var v := _open_window("construction","СТРОИТЕЛЬСТВО")
+	v.add_child(UI.wrap_label("Исполнитель: "+actor+". Материалы резервируются при размещении. Незаконченные этапы можно продолжить или отменить.",UI.MUTED))
+	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
+	for entry in sites:
+		var slot := str(entry["slot"])
+		var site: Dictionary = entry["site"]
+		var panel := UI.panel(v)
+		panel.add_child(UI.label("Место "+slot.trim_prefix("build_").to_upper()+" · "+str(entry["title"]),20,UI.AMBER))
+		if site.is_empty():
+			var choice := OptionButton.new()
+			var ids: Array = entries.keys()
+			for id in ids:
+				var def: Dictionary = entries[id]
+				var cost: Array[String] = []
+				for item in def["cost"]: cost.append("%s %d/%d" % [Catalog.ITEMS[item],stock.get(item,0),def["cost"][item]])
+				choice.add_item(str(def["title"])+" · "+", ".join(cost))
+			panel.add_child(choice)
+			panel.add_child(UI.button("Разместить чертёж",func(): construction_command.emit("place",slot,str(ids[choice.selected])),actor.is_empty()))
+		else:
+			var bar := ProgressBar.new()
+			bar.max_value = float(entry["total"])
+			bar.value = float(site["progress"])
+			panel.add_child(bar)
+			panel.add_child(UI.label("Готово" if site["complete"] else "%d / %d ед. работы" % [site["progress"],entry["total"]]))
+			if not site["complete"]:
+				panel.add_child(UI.button("Назначить выбранного героя",func(): construction_command.emit("work",slot,""),actor.is_empty()))
+				panel.add_child(UI.button("Отменить и вернуть материалы",func(): construction_command.emit("cancel",slot,""),actor.is_empty()))
+	v.add_child(UI.button("Обновить",func(): construction_requested.emit()))
 
 func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:
 	var v := _open_window("personal_inventory","ЛИЧНЫЕ ВЕЩИ / "+str(info.get("name","")))

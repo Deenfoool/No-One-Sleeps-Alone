@@ -26,6 +26,7 @@ var _confirm: ConfirmationDialog
 var _pending_transition: Callable
 var _last_autosave_minute: int = 0
 var _hud_key: Array = []
+var _construction_revision: int = -1
 const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
@@ -81,6 +82,8 @@ func _ready() -> void:
 	hud.personal_inventory_command.connect(_personal_command)
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
+	hud.construction_requested.connect(_construction_menu)
+	hud.construction_command.connect(_construction_command)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
 	hud.action_requested.connect(_order)
 	hud.expedition_requested.connect(_depart)
@@ -168,6 +171,7 @@ func _process(delta: float) -> void:
 		if Input.is_action_pressed("camera_up"): direction.y += 1
 		if Input.is_action_pressed("camera_down"): direction.y -= 1
 		Framing.pan(camera,Vector2(direction.x,direction.y),delta)
+	if zone == "home" and _construction_revision != session.construction.revision: _rebuild()
 	for p in session.profiles:
 		var id: String = p["id"]
 		var node: Node3D = pawns[id]
@@ -204,6 +208,7 @@ func _tag(parent: Node3D,value: String,pos: Vector3) -> void:
 	l.position = pos
 
 func _rebuild() -> void:
+	_construction_revision = session.construction.revision
 	for child in scenery.get_children():
 		scenery.remove_child(child)
 		child.queue_free()
@@ -212,10 +217,10 @@ func _rebuild() -> void:
 	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
 	_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
 	_box(scenery,Vector3(5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
-	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
 	for id in objects:
 		var p: Vector2 = objects[id][2]
-		_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#6b5340"))
+		_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#9a8561") if objects[id][0] == "construction" else Color("#6b5340"))
 		_tag(scenery,objects[id][1],Vector3(p.x,1.25,p.y))
 	_box(scenery,Vector3(0,0.02,Session.EXIT.y),Vector3(1.5,0.04,0.8),Color("#849377"))
 	_tag(scenery,"ВЫХОД",Vector3(0,0.9,Session.EXIT.y))
@@ -256,6 +261,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.is_empty(): return "Ожидание"
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
+	if action.begins_with("build:work:"): return "Строит"
 	if action == "personal:eat": return "Ест личные припасы"
 	if action.begins_with("personal:treat:"): return "Обрабатывает травму"
 	var verb := action.get_slice("|",2 if action.begins_with("site:") else 1)
@@ -337,6 +343,23 @@ func _switch_zone() -> void:
 	_rebuild()
 	_update_hud()
 
+func _builder() -> String:
+	for id in selected:
+		if session.inventory_access(id) and session.actor_zone(id) == "home": return id
+	return ""
+
+func _construction_menu(message: String = "") -> void:
+	var actor := _builder()
+	var name := ""
+	for p in session.profiles:
+		if p["id"] == actor: name = str(p["first_name"])
+	hud.show_construction(session.construction.view(),Session.Building.Catalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message)
+
+func _construction_command(verb: String,slot: String,blueprint: String) -> void:
+	var ok: bool = session.build_command(_builder(),verb,slot,blueprint)
+	_construction_menu("Приказ принят." if ok else "Недоступно: проверьте материалы, место и выбранного героя.")
+	_update_hud()
+
 func _map() -> void:
 	var actors: Array = []
 	for p in session.profiles:
@@ -377,7 +400,7 @@ func _context(target: String,at: Vector2) -> void:
 			id = actor
 			break
 	if id.is_empty(): return
-	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+	var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
 	var actions: Array = []
 	for offer in session.group.ai.available_offers(id):
 		var expected: String = target
@@ -385,8 +408,9 @@ func _context(target: String,at: Vector2) -> void:
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
 		if offer.id.begins_with("npc:"): verb = offer.id
+		if offer.id.begins_with("build:work:"): verb = "build_work"
 		if verb.is_empty(): continue
-		var label: String = str(LABELS.get(verb,verb))
+		var label: String = "Продолжить строительство" if verb == "build_work" else str(LABELS.get(verb,verb))
 		if verb.begins_with("take:"): label = "Взять "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
 		if verb.begins_with("leave:"): label = "Оставить "+str(Items.ITEMS.get(verb.trim_prefix("leave:"),verb))
 		if verb.begins_with("treat:"): label = "Лечить травму"
@@ -534,7 +558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_RIGHT: _dossier(nearest)
 			return
 		if event.button_index != MOUSE_BUTTON_RIGHT: return
-		var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else Session.HOME_OBJECTS
+		var objects: Dictionary = Session.SITE_OBJECTS if zone == "site" else session.home_objects()
 		for target in objects:
 			var p: Vector2 = objects[target][2]
 			if camera.unproject_position(Vector3(p.x,0.55,p.y)).distance_to(at) < 45:
