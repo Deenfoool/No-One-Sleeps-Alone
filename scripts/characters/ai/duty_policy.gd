@@ -1,12 +1,13 @@
 extends RefCounted
 ## Priorities: 0 off, 1 highest, 4 lowest. Only real available offers are promoted.
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
-const JOBS := ["cooking","heating","repair","craft"]
-const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0}
+const JOBS := ["cooking","heating","repair","craft","water"]
+const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0,"water":0}
 var priorities: Dictionary = {}
 var meal_target: int = 8
 var wood_reserve: int = 3
 var fuel_reserve: int = 2
+var water_target: int = 6
 
 func set_priority(actor: String,job: String,value: int) -> bool:
 	if actor.is_empty() or job not in JOBS or value < 0 or value > 4: return false
@@ -24,6 +25,11 @@ func set_targets(meals: int,wood: int,fuel: int = 2) -> bool:
 	fuel_reserve = fuel
 	return true
 
+func set_water_target(value: int) -> bool:
+	if value < 0 or value > 100: return false
+	water_target = value
+	return true
+
 func apply(actor: String,offer,world) -> void:
 	var verb: String = offer.id.get_slice("|",1)
 	var job: String = ""
@@ -33,6 +39,11 @@ func apply(actor: String,offer,world) -> void:
 	if verb == "recipe:cook_meals":
 		job = "cooking"
 		wanted = world.stock.amount("meal") < meal_target
+	elif verb in ["recipe:melt_snow","recipe:boil_water"]:
+		job = "water"
+		# Preserve the configured heating reserve; manual orders can spend it.
+		wanted = world.stock.amount("water") < water_target and world.stock.amount("wood") > wood_reserve
+		if verb == "recipe:melt_snow": wanted = wanted and world.stock.amount("dirty_water") < 3 and world.stock.amount("wood") >= wood_reserve+2
 	elif verb == "recipe:split_firewood":
 		job = "heating"
 		wanted = world.stock.amount("wood") < wood_reserve and world.stock.can_apply(Recipes.entry("split_firewood")["cost"])
@@ -55,11 +66,12 @@ func apply(actor: String,offer,world) -> void:
 		offer.duty_bonus = float(5-p)*12.0
 
 func snapshot() -> Dictionary:
-	return {"priorities":priorities.duplicate(true),"meal_target":meal_target,"wood_reserve":wood_reserve,"fuel_reserve":fuel_reserve}
+	return {"priorities":priorities.duplicate(true),"meal_target":meal_target,"wood_reserve":wood_reserve,"fuel_reserve":fuel_reserve,"water_target":water_target}
 
 func restore(data: Dictionary) -> bool:
 	if typeof(data.get("meal_target")) != TYPE_INT or typeof(data.get("wood_reserve")) != TYPE_INT or not data.get("priorities") is Dictionary: return false
 	if not set_targets(data["meal_target"],data["wood_reserve"],int(data.get("fuel_reserve",2))): return false
+	if typeof(data.get("water_target",6)) != TYPE_INT or not set_water_target(data.get("water_target",6)): return false
 	priorities.clear()
 	for actor in data["priorities"]:
 		if not actor is String or not data["priorities"][actor] is Dictionary: return false

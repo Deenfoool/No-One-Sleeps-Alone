@@ -4,6 +4,10 @@ const Needs = preload("res://scripts/characters/needs/needs_simulation.gd")
 const Context = preload("res://scripts/characters/needs/needs_context.gd")
 const Stock = preload("res://scripts/inventory/stockpile.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
+const Duties = preload("res://scripts/characters/ai/duty_policy.gd")
+const Shelter = preload("res://scripts/core/shelter_state.gd")
+const Obj = preload("res://scripts/interaction/world_object.gd")
+const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Session = preload("res://scripts/core/preview_session.gd")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
 var failures := 0
@@ -40,6 +44,27 @@ func run() -> void:
 		var recipe := Recipes.entry(id)
 		check(stock.transact(recipe["cost"],recipe["output"]),"water recipe "+id)
 	check(stock.snapshot() == {"water":3},"finite material conversion")
+	var policy := Duties.new()
+	policy.set_priority("a","water",1)
+	var w := Shelter.new()
+	w.add_room("room")
+	var stove := Obj.new()
+	stove.id = "stove"
+	stove.kind = "stove"
+	stove.room_id = "room"
+	w.add_object(stove)
+	var offer := Offer.new()
+	offer.id = "stove|recipe:melt_snow|0"
+	offer.target_id = "stove"
+	offer.autonomous = false
+	w.stock.add("wood",4)
+	policy.apply("a",offer,w)
+	check(not offer.autonomous,"snow cannot consume heating reserve")
+	w.stock.add("wood",1)
+	policy.apply("a",offer,w)
+	check(offer.autonomous and offer.assigned,"water duty assigned")
+	var restored_policy := Duties.new()
+	check(restored_policy.restore(policy.snapshot()) and restored_policy.snapshot() == policy.snapshot(),"water policy roundtrip")
 	var r := Roster.new(42)
 	var session := Session.new()
 	root.add_child(session)

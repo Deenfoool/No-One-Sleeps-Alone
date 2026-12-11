@@ -99,6 +99,7 @@ func _ready() -> void:
 	hud.slot_back_requested.connect(_pause)
 	hud.duty_changed.connect(func(actor,job,value): session.home.actions.duties.set_priority(actor,job,value); session._refresh(actor))
 	hud.reserve_changed.connect(func(meals,wood,fuel): session.home.actions.duties.set_targets(meals,wood,fuel))
+	hud.water_target_changed.connect(func(value): session.home.actions.duties.set_water_target(value))
 	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
 	hud.critical_pause_changed.connect(func(value): session.critical.enabled = value)
 	session.critical_alert.connect(func(message): status.text = message)
@@ -311,7 +312,7 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"name":other["first_name"],"label":r.get("label","—")})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"personal":true})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"personal":true})
 			return
 
 func _personal_inventory(id: String,message: String = "") -> void:

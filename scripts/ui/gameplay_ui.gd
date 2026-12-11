@@ -31,6 +31,7 @@ signal slot_back_requested
 signal duty_changed(actor: String,job: String,priority: int)
 signal combat_mode_changed(actor: String,mode: String)
 signal reserve_changed(meals: int,wood: int,fuel: int)
+signal water_target_changed(value: int)
 signal critical_pause_changed(enabled: bool)
 signal tutorial_skipped
 signal personal_inventory_requested(actor: String)
@@ -334,7 +335,7 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("РЕШЕНИЕ AI",20,UI.AMBER))
 	v.add_child(UI.wrap_label(str(extra.get("decision","—"))))
 	v.add_child(UI.label("ОБЯЗАННОСТИ",20,UI.AMBER))
-	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов"}
+	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов","water":"Водоснабжение"}
 	for job in labels:
 		var row := HBoxContainer.new()
 		v.add_child(row)
@@ -364,6 +365,15 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
 	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
 	fuel.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
+	var water := SpinBox.new()
+	water.min_value = 0
+	water.max_value = 100
+	water.value = int(extra.get("water_target",6))
+	var water_row := HBoxContainer.new()
+	v.add_child(water_row)
+	water_row.add_child(UI.label("Цель чистой воды"))
+	water_row.add_child(water)
+	water.value_changed.connect(func(value): water_target_changed.emit(int(value)))
 	var pause := CheckButton.new()
 	pause.text = "Автопауза при критических событиях"
 	pause.button_pressed = bool(extra.get("critical_enabled",false))

@@ -512,8 +512,8 @@ func _tick(_minute: int) -> void:
 	_check_reserves()
 
 func _check_reserves() -> void:
-	var targets := {"meal":home.actions.duties.meal_target,"wood":home.actions.duties.wood_reserve,"fuel":home.actions.duties.fuel_reserve}
-	var labels := {"meal":"Готовая еда","wood":"Дрова","fuel":"Горючее"}
+	var targets := {"meal":home.actions.duties.meal_target,"wood":home.actions.duties.wood_reserve,"fuel":home.actions.duties.fuel_reserve,"water":home.actions.duties.water_target}
+	var labels := {"meal":"Готовая еда","wood":"Дрова","fuel":"Горючее","water":"Чистая вода"}
 	for item in targets:
 		var low: bool = home.shelter.stock.amount(item) < int(targets[item])
 		if low and not bool(reserve_alerts.get(item,false)):
