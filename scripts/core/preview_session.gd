@@ -715,7 +715,7 @@ func _result(id: String,token: String,action: String) -> void:
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var faction := action.get_slice(":",1)
 		var verb := action.get_slice(":",2)
-		var ok := _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box" and factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
+		var ok: bool = _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box" and factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		return
 	if action.begins_with("social:comfort:"):

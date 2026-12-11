@@ -413,7 +413,7 @@ func show_factions(contacts: Array) -> void:
 		v.add_child(UI.wrap_label("Место встречи: "+str(entry.get("location_name",""))))
 		var contract := str(entry["contract"])
 		v.add_child(UI.wrap_label(str({"offered":"Просьба доступна","active":"Обязательство принято","completed":"Обязательство выполнено","failed":"Обязательство нарушено"}[contract])+": "+str(entry["request"])))
-		if contract == "active": v.add_child(UI.label("Осталось %d ч %d мин" % [int(entry["remaining"])/60,int(entry["remaining"])%60]))
+		if contract == "active": v.add_child(UI.label("Осталось %d ч %d мин" % [floori(float(entry["remaining"])/60.0),int(entry["remaining"])%60]))
 		if entry["pact"]: v.add_child(UI.wrap_label("Заключён договор о ненападении."))
 	v.add_child(UI.button("Обновить",func(): factions_requested.emit()))
 

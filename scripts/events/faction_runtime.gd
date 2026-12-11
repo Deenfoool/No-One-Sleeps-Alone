@@ -114,7 +114,7 @@ func public_info(minute: int) -> Array:
 		var r: Dictionary = records[id]
 		if not r["known"]: continue
 		var def := Catalog.entry(id)
-		var opinion := "Враждебность" if r["trust"] <= Catalog.HOSTILE_TRUST else ("Союз" if r["pact"] else ("Доверие" if r["trust"] >= Catalog.TRADE_TRUST else "Нейтрально"))
+		var opinion := "Враждебность" if r["trust"] <= Catalog.HOSTILE_TRUST else ("Договор о ненападении" if r["pact"] else ("Доверие" if r["trust"] >= Catalog.TRADE_TRUST else "Нейтрально"))
 		result.append({"name":def["name"],"location":def["location"],"trust":r["trust"],"opinion":opinion,"contract":r["contract"],"request":def["request_text"],"remaining":maxi(0,int(r["due"])-minute),"pact":r["pact"]})
 	return result
 
@@ -137,6 +137,8 @@ func restore(data: Variant,minute: int) -> bool:
 			if not _stock(r["stock"]).can_apply({},r["escrow"]): return false
 		elif not r["escrow"].is_empty(): return false
 		if r["pact"] and r["trust"] < 0: return false
+		if r["contract"] == "offered" and r["due"] != 0: return false
+		if r["contract"] != "offered" and r["due"] < int(def["hours"])*60: return false
 		if not r["known"] and (r["gifted"] or r["pact"] or r["contract"] != "offered" or r["trust"] != 0): return false
 	records = data.duplicate(true)
 	return true
