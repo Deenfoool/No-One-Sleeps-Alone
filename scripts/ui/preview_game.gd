@@ -316,7 +316,9 @@ func _personal_inventory(id: String,message: String = "") -> void:
 	var trip_id: String = session.world.expeditions.trip_of(id)
 	if not trip_id.is_empty():
 		info["cargo"] = session.world.expeditions.trip(trip_id).get("cargo",{})
-		info["owned_cargo"] = session.world.expeditions.owned_cargo(trip_id,id)
+		if session.world.expeditions.trip(trip_id).has("owners"):
+			info["owned_cargo"] = session.world.expeditions.owned_cargo(trip_id,id)
+			info["weight"] = int(info["weight"])+session.world.expeditions.reserved_weight(id)
 		info["cargo_weight"] = session.world.expeditions.cargo_weight(trip_id)
 		info["cargo_capacity"] = session.world.expeditions.cargo_capacity_grams(trip_id)
 	hud.show_personal_inventory(id,info,message)

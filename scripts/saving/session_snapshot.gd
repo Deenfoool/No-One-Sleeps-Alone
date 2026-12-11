@@ -362,6 +362,11 @@ static func restore(s,data: Variant) -> bool:
 		for id in states:
 			if not packs.has(id) or not s.inventories[id].restore(packs[id]): return false
 			if not is_equal_approx(s.group._contexts[id].clothing_insulation,s.inventories[id].insulation()): return false
+	for trip_id in trips._trips:
+		var trip: Dictionary = trips._trips[trip_id]
+		if not trip.has("owners"): continue
+		for actor in trip["owners"]:
+			if not trips._owner_fits(actor,trip["owners"][actor]): return false
 	if not s.onboarding.restore(data.get("onboarding",{"enabled":false,"done":{}})): return false
 	s.clock.elapsed_minutes = minute
 	s.clock.speed = time["speed"]

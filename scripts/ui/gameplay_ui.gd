@@ -420,8 +420,9 @@ func show_personal_inventory(actor: String,info: Dictionary,message: String = ""
 		v.add_child(UI.label("ОБЩИЙ ГРУЗ ВЫЛАЗКИ",20,UI.AMBER))
 		v.add_child(UI.label("%.2f / %.2f кг" % [float(info["cargo_weight"])/1000.0,float(info["cargo_capacity"])/1000.0]))
 		for item in info["cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["cargo"][item]]))
-		v.add_child(UI.label("НЕСЁТ ЭТОТ ПЕРСОНАЖ",18,UI.AMBER))
-		for item in info.get("owned_cargo",{}): v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["owned_cargo"][item]]))
+		if info.has("owned_cargo"):
+			v.add_child(UI.label("НЕСЁТ ЭТОТ ПЕРСОНАЖ",18,UI.AMBER))
+			for item in info["owned_cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["owned_cargo"][item]]))
 	v.add_child(UI.button("НАЗАД К ДОСЬЕ",func(): personal_inventory_requested.emit(actor+":back")))
 
 func _personal_command(actor: String,verb: String,item: String,quantity: int,target: String) -> void:

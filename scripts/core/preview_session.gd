@@ -4,6 +4,8 @@ const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Onboarding = preload("res://scripts/core/onboarding.gd")
 const Personal = preload("res://scripts/inventory/personal_inventory.gd")
+const InventoryCatalog = preload("res://scripts/inventory/item_catalog.gd")
+const InventoryStock = preload("res://scripts/inventory/stockpile.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
@@ -170,7 +172,7 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 			for peer in inventory_peers(id):
 				if peer["id"] == target:
 					var other: Personal = inventories[target]
-					if quantity > 0 and quantity <= Personal.Stock.MAX_AMOUNT and int(Personal.Catalog.WEIGHTS.get(item,0))*quantity <= other.free_weight()-world.expeditions.reserved_weight(target):
+					if quantity > 0 and quantity <= InventoryStock.MAX_AMOUNT and int(InventoryCatalog.WEIGHTS.get(item,0))*quantity <= other.free_weight()-world.expeditions.reserved_weight(target):
 						ok = pack.transfer(other,item,quantity)
 		"use":
 			if quantity == 1: ok = _use_personal(id,item,target)
@@ -200,7 +202,7 @@ func _use_personal(id: String,item: String,target: String) -> bool:
 			return false
 	else: return false
 	pack.revision += 1
-	_log("Личные припасы: "+str(Personal.Catalog.ITEMS[item])+" / использовано")
+	_log("Личные припасы: "+str(InventoryCatalog.ITEMS[item])+" / использовано")
 	return true
 
 func actor_zone(id: String) -> String:

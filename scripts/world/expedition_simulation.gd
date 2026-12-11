@@ -184,7 +184,7 @@ func _units(items: Dictionary) -> int:
 	for count in items.values(): total += int(count)
 	return total
 
-func _owner_fits(id: String,actor: String,items: Dictionary) -> bool:
+func _owner_fits(actor: String,items: Dictionary) -> bool:
 	var pack = personal.get(actor)
 	return pack != null and _units(items) <= CAPACITY_PER_LIVING_MEMBER and Catalog.weight(items) <= pack.free_weight()
 
@@ -194,7 +194,7 @@ func can_collect(id: String,actor: String,item: String,quantity: int) -> bool:
 	if t.has("owners"):
 		var next := owned_cargo(id,actor)
 		next[item] = int(next.get(item,0))+quantity
-		return _owner_fits(id,actor,next)
+		return _owner_fits(actor,next)
 	return cargo_size(id)+quantity <= living_members(id).size()*CAPACITY_PER_LIVING_MEMBER and cargo_weight(id)+int(Catalog.WEIGHTS[item])*quantity <= cargo_capacity_grams(id)
 
 func collect(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
@@ -231,7 +231,7 @@ func trade_cargo(id: String,actor: String,cost: Dictionary,output: Dictionary) -
 	if not validator.transact({},owned) or not validator.transact(cost,output): return false
 	var next := validator.snapshot()
 	if t.has("owners"):
-		if not _owner_fits(id,actor,next): return false
+		if not _owner_fits(actor,next): return false
 		t["owners"][actor] = next
 	else:
 		if _units(next) > living_members(id).size()*CAPACITY_PER_LIVING_MEMBER or Catalog.weight(next) > cargo_capacity_grams(id): return false
