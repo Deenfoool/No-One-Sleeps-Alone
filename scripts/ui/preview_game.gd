@@ -91,6 +91,7 @@ func _ready() -> void:
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
 	hud.construction_requested.connect(_construction_menu)
+	hud.factions_requested.connect(_factions_menu)
 	hud.infrastructure_requested.connect(_infrastructure_menu)
 	hud.construction_command.connect(_construction_command)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
@@ -313,7 +314,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if verb.begins_with("take:"): return "Собирает припасы"
 	if verb.begins_with("leave:"): return "Оставляет припасы"
 	if verb.begins_with("treat:"): return "Лечение"
-	if action.begins_with("npc:"): return "Разговор"
+	if action.begins_with("npc:") or action.begins_with("faction:"): return "Переговоры"
 	return str(LABELS.get(verb,"Выполняет действие"))
 
 func _toggle_tactical_pause() -> void:
@@ -389,6 +390,13 @@ func _switch_zone() -> void:
 	Framing.reset(camera)
 	_rebuild()
 	_update_hud()
+
+func _factions_menu() -> void:
+	var entries: Array = session.factions.public_info(session.clock.elapsed_minutes)
+	for entry in entries:
+		var loc = session.world.expeditions.location(entry["location"])
+		entry["location_name"] = loc.title if loc != null else "Неизвестно"
+	hud.show_factions(entries)
 
 func _infrastructure_menu() -> void:
 	var names := {}
@@ -470,7 +478,7 @@ func _context(target: String,at: Vector2) -> void:
 		if offer.target_id != expected: continue
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
-		if offer.id.begins_with("npc:"): verb = offer.id
+		if offer.id.begins_with("npc:") or offer.id.begins_with("faction:"): verb = offer.id
 		if offer.id.begins_with("site:defend:") or offer.id.begins_with("home:defend:"): verb = "defend"
 		if offer.id == "home:watch": verb = "watch"
 		if offer.id.begins_with("build:work:"): verb = "build_work"
@@ -481,6 +489,17 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.begins_with("treat:"): label = "Лечить травму"
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
+		if verb.begins_with("faction:"):
+			var faction := verb.get_slice(":",1)
+			var operation := verb.get_slice(":",2)
+			var def := Session.FactionCatalog.entry(faction)
+			label = str(def["name"])+": "+str({"gift":"Подарок","trade":"Обмен","accept":"Принять просьбу","deliver":"Передать заказ","cancel":"Отказаться от обязательства","pact":"Договор о ненападении"}[operation])
+			var costs: Dictionary = def["gift"] if operation == "gift" else (def["trade_cost"] if operation == "trade" else (def["request"] if operation in ["accept","deliver"] else {}))
+			var rewards: Dictionary = def["trade_reward"] if operation == "trade" else (def["reward"] if operation in ["accept","deliver"] else {})
+			var terms: Array[String] = []
+			for item in costs: terms.append("%s × %d" % [Items.ITEMS[item],costs[item]])
+			for item in rewards: terms.append("получить %s × %d" % [Items.ITEMS[item],rewards[item]])
+			if not terms.is_empty(): label += "\n"+", ".join(terms)
 		var reason := "Недостаточно ресурсов или объект недоступен" if not offer.enabled or not offer.reachable else ""
 		if verb == "insulate":
 			reason = "2 доски + 2 ткани. Утепление +10 п.п., максимум 95%."

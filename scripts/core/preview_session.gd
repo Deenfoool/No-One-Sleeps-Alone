@@ -65,7 +65,10 @@ var critical := Critical.new()
 var life_log: Dictionary = {}
 var reserve_alerts: Dictionary = {}
 const Encounters = preload("res://scripts/events/npc_encounters.gd")
+const Factions = preload("res://scripts/events/faction_runtime.gd")
+const FactionCatalog = preload("res://scripts/events/faction_catalog.gd")
 var encounters := Encounters.new()
+var factions := Factions.new()
 
 func setup(data: Dictionary) -> bool:
 	if initialized or not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
@@ -95,6 +98,7 @@ func setup(data: Dictionary) -> bool:
 		home.shelter.add_object(obj)
 	defense.setup(home.shelter,difficulty,seed_value+201)
 	defense.warning.connect(_defense_warning)
+	factions.news.connect(_log)
 	defense.site.site.combat.combat_event.connect(_home_combat_event)
 	var stock := Rules.starting_stock(difficulty)
 	for id in stock: home.shelter.stock.add(id,int(stock[id]))
@@ -588,6 +592,28 @@ func _observe_death(id: String) -> void:
 			witnesses.append(other)
 	interactions.death(group.social,id,witnesses)
 
+func _faction_at(id: String,faction: String) -> bool:
+	if not inventory_access(id) or actor_zone(id) != "site": return false
+	var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
+	return trip.get("location","") == FactionCatalog.entry(faction).get("location","") and group._contexts[id].perceived_threat < 0.25
+
+func _faction_offers(id: String) -> Array:
+	var result := []
+	for faction in factions.records:
+		if not _faction_at(id,faction) or not factions.records[faction]["known"]: continue
+		for verb in ["gift","trade","accept","deliver","cancel","pact"]:
+			var o := Offer.new()
+			o.id = "faction:"+faction+":"+verb
+			o.target_id = "shop_box"
+			o.slot_id = "faction:"+faction
+			o.kind = "interact"
+			o.autonomous = false
+			o.duration_minutes = 5
+			o.travel_minutes = 12
+			o.enabled = factions.available(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
+			result.append(o)
+	return result
+
 func _refresh(id: String) -> void:
 	var s = group.get_state(id)
 	if s == null or not s.is_alive(): return
@@ -610,6 +636,7 @@ func _refresh(id: String) -> void:
 		var offers: Array = group.ai.available_offers(id)
 		offers.append_array(_personal_offers(id))
 		offers.append_array(_social_offers(id))
+		offers.append_array(_faction_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
 		if contact.get("status","") == "contact" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
@@ -684,6 +711,13 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("faction:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var faction := action.get_slice(":",1)
+		var verb := action.get_slice(":",2)
+		var ok := _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box" and factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		return
 	if action.begins_with("social:comfort:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var target := action.trim_prefix("social:comfort:")
@@ -780,6 +814,7 @@ func _tick(_minute: int) -> void:
 		var phase: String = trips[id]["phase"]
 		if phase == "awaiting_entry":
 			if world.confirm_site_entry(id,"room","exit"):
+				factions.discover(str(trips[id]["location"]))
 				# Preview fixture: some seeded shops have a resident with finite supplies.
 				if trips[id]["location"] == City.SHOP_RUNTIME and posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
 					_log("В магазине замечен незнакомец. У ящика предлагает лекарство за две порции еды.")
@@ -797,6 +832,7 @@ func _tick(_minute: int) -> void:
 		_site_perception(site)
 		for actor in _site_actors(site): world._update_away_context(actor)
 	_defense_tick(_minute)
+	factions.step(_minute)
 	_social_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()

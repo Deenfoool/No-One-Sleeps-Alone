@@ -241,7 +241,7 @@ static func capture(s) -> Dictionary:
 		"ai":_ai(s.group.ai),"weather":weather,"director":director,"trips":trips,"locations":locations,
 		"world_away":s.world._away.duplicate(true),"world_noise":s.world._noise,"eligible":s.world._eligible.duplicate(),
 		"site_positions":s.world.site_actions._positions.duplicate(true),"site_known":s.world.site_actions._known.duplicate(true),
-		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"interactions":s.interactions.snapshot(),"defense":s.defense.snapshot(),"home_combat":_combat(s.defense.site.site.combat),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
+		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"factions":s.factions.snapshot(),"interactions":s.interactions.snapshot(),"defense":s.defense.snapshot(),"home_combat":_combat(s.defense.site.site.combat),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
 	if data is Dictionary and data.has("city_version") and (typeof(data["city_version"]) != TYPE_INT or data["city_version"] != 1): return false
@@ -401,6 +401,7 @@ static func restore(s,data: Variant) -> bool:
 		home_combat.current_minute = minute
 	for actor in states:
 		if not home_combat.bind_inventory(actor,s.inventories[actor]): return false
+	if data.has("factions") and not s.factions.restore(data["factions"],minute): return false
 	if not s.interactions.restore(data.get("interactions",{"last":{},"deaths":{},"serial":0}),minute,states.keys()): return false
 	if not s.onboarding.restore(data.get("onboarding",{"enabled":false,"done":{}})): return false
 	s.clock.elapsed_minutes = minute

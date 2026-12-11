@@ -17,6 +17,7 @@ signal map_requested
 signal infrastructure_requested
 signal construction_requested
 signal construction_command(verb: String,slot: String,blueprint: String)
+signal factions_requested
 signal journal_requested
 signal action_requested(actor_id: String,action_id: String,append: bool)
 signal expedition_requested(location_id: String,members: Array[String])
@@ -138,7 +139,7 @@ func _build_hud() -> void:
 	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
 	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_tasks)
-	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
+	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Контакты",func(): factions_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
 		var b := UI.button(pair[0],pair[1])
 		b.custom_minimum_size.y = 38
 		b.add_theme_font_size_override("font_size",20)
@@ -402,6 +403,19 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 		var subject := str(names.get(item.get("subject_id",""),""))
 		var label := str(memory_titles.get(item.get("kind",""),"Воспоминание"))
 		v.add_child(UI.wrap_label("День %d · %s%s" % [floori(float(item["learned_minute"])/1440.0)+1,label,(" · "+subject) if not subject.is_empty() else ""]))
+
+func show_factions(contacts: Array) -> void:
+	var v := _open_window("factions","КОНТАКТЫ И ДОГОВОРЁННОСТИ")
+	if contacts.is_empty(): v.add_child(UI.wrap_label("Пока нет известных групп. Исследуйте город.",UI.MUTED))
+	for entry in contacts:
+		v.add_child(UI.label(str(entry["name"]),22,UI.AMBER))
+		v.add_child(UI.wrap_label("%s · Репутация %+d" % [entry["opinion"],entry["trust"]]))
+		v.add_child(UI.wrap_label("Место встречи: "+str(entry.get("location_name",""))))
+		var contract := str(entry["contract"])
+		v.add_child(UI.wrap_label(str({"offered":"Просьба доступна","active":"Обязательство принято","completed":"Обязательство выполнено","failed":"Обязательство нарушено"}[contract])+": "+str(entry["request"])))
+		if contract == "active": v.add_child(UI.label("Осталось %d ч %d мин" % [int(entry["remaining"])/60,int(entry["remaining"])%60]))
+		if entry["pact"]: v.add_child(UI.wrap_label("Заключён договор о ненападении."))
+	v.add_child(UI.button("Обновить",func(): factions_requested.emit()))
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 	var v := _open_window("infrastructure","СОСТОЯНИЕ УБЕЖИЩА")
