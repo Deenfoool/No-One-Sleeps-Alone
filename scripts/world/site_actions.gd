@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared AI controller, separate site offers, real scene arrival required.
 const Trips = preload("res://scripts/world/expedition_simulation.gd")
+const City = preload("res://scripts/world/city_locations.gd")
 const AI = preload("res://scripts/characters/ai/action_controller.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 var trips: Trips
@@ -87,7 +88,7 @@ func refresh(actor: String) -> bool:
 			o.travel_minutes = known[id]["travel"]
 			o.risk = known[id]["risk"]
 			o.activity = "light_work"
-			o.duration_minutes = loc.search_minutes if verb == "search" and loc.id != "preview_shop" else (5 if verb == "search" else 1)
+			o.duration_minutes = loc.search_minutes if verb == "search" and City.CONTENT.has(loc.id) else (5 if verb == "search" else 1)
 			o.enabled = verb == "search" or verb.begins_with("leave:") or (verb.begins_with("take:") and trips.can_collect(trip["id"],actor,verb.trim_prefix("take:"),1))
 			result.append(o)
 	for target in loc.site.combat.defense_targets(actor,loc.site.environment):

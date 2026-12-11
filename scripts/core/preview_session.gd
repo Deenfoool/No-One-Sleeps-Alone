@@ -640,7 +640,9 @@ func restore(data: Dictionary) -> bool:
 		if data.has("state"):
 			if not Snapshot.restore(self,data["state"]): return false
 			if not data["state"].has("city_version"): _add_city_locations()
-			return true
+			for id in City.CONTENT:
+				if world.expeditions.location(id) == null: return false
+			return world.expeditions.location(City.SHOP_RUNTIME) != null
 		return data.get("minute") == 0
 	if data.get("version") != 1: return false
 	_legacy_recording = true

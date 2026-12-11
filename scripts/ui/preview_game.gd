@@ -262,6 +262,9 @@ func _update_hud() -> void:
 		if session.actor_zone(p["id"]) == "site": has_site = true
 	switch_button.disabled = not has_site and zone == "home"
 	var trip: Dictionary = session.active_trip()
+	if trip.get("phase","") in ["outbound","returning"]:
+		var loc = session.world.expeditions.location(str(trip["location"]))
+		status.text = "%s · %s · %d мин" % [loc.title,"В пути" if trip["phase"] == "outbound" else "Возвращение",trip["remaining"]]
 	var can_recall: bool = not session.pending_departure.is_empty() or trip.get("phase","") in ["outbound","awaiting_entry"]
 	return_button.visible = not modal_pause and (has_site or can_recall)
 	return_button.text = "ОТОЗВАТЬ ГРУППУ" if can_recall else "ВОЗВРАТ ГРУППЫ"

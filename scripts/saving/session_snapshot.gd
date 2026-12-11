@@ -237,6 +237,7 @@ static func capture(s) -> Dictionary:
 		"session":_get_fields(s,SESSION_FIELDS),"onboarding":s.onboarding.snapshot(),"personal_inventory":_personal(s),"construction":s.construction.snapshot(),"policy":{"duties":s.home.actions.duties.snapshot(),"combat_modes":s.group.ai.combat_modes.duplicate(),"critical_enabled":s.critical.enabled,"critical_previous":s.critical.previous.duplicate(true),"life_log":s.life_log.duplicate(true),"encounters":s.encounters.contacts.duplicate(true),"reserve_alerts":s.reserve_alerts.duplicate(true)}}
 
 static func restore(s,data: Variant) -> bool:
+	if data is Dictionary and data.has("city_version") and (typeof(data["city_version"]) != TYPE_INT or data["city_version"] != 1): return false
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
 	var time: Dictionary = data["clock"]
 	if typeof(time.get("minute")) != TYPE_INT or time["minute"] < 0 or time["minute"] > Rules.DURATION_MINUTES or time.get("speed") not in [1,2,4] or not time.get("paused") is bool: return false
