@@ -14,6 +14,7 @@ var hud
 var camera := Camera3D.new()
 var scenery := Node3D.new()
 var pawns: Dictionary = {}
+var infected_markers: Dictionary = {}
 var selected: Array[String] = []
 var zone: String = "home"
 var status: Label
@@ -186,6 +187,7 @@ func _process(delta: float) -> void:
 		node.visible = session.actor_zone(id) == zone and session.group.get_state(id).is_alive()
 		var pos: Vector2 = session.positions[id]
 		node.position = Vector3(pos.x,0.6,pos.y)
+	_sync_infected_markers()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else SessionLaunch.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes
@@ -222,6 +224,7 @@ func _rebuild() -> void:
 		scenery.remove_child(child)
 		child.queue_free()
 	pawns.clear()
+	infected_markers.clear()
 	_box(scenery,Vector3(0,-0.1,0),Vector3(11,0.2,9),Color("#77756d"))
 	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
 	_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
@@ -239,6 +242,22 @@ func _rebuild() -> void:
 		_box(node,Vector3.ZERO,Vector3(0.42,1.2,0.42),Color("#97a9b5"))
 		_tag(node,p["first_name"],Vector3(0,0.95,0))
 		pawns[p["id"]] = node
+
+func _sync_infected_markers() -> void:
+	var visible: Dictionary = session.visible_infected() if zone == "site" else {}
+	for id in infected_markers.keys():
+		if not visible.has(id):
+			infected_markers[id].queue_free()
+			infected_markers.erase(id)
+	for id in visible:
+		if not infected_markers.has(id):
+			var marker := Node3D.new()
+			scenery.add_child(marker)
+			_box(marker,Vector3.ZERO,Vector3(0.42,1.2,0.42),Color("#8d504d"))
+			_tag(marker,"ЗАРАЖЁННЫЙ",Vector3(0,0.95,0))
+			infected_markers[id] = marker
+		var pos: Vector2 = visible[id]["position"]
+		infected_markers[id].position = Vector3(pos.x,0.6,pos.y)
 
 func _hud_state_key() -> Array:
 	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision]
@@ -277,6 +296,8 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
 	if action.begins_with("build:work:"): return "Строит"
+	if action.begins_with("site:defend:"): return "Защищается"
+	if active.get("kind") == "escape": return "Отступает"
 	if action == "personal:eat": return "Ест личные припасы"
 	if action.begins_with("personal:drink:"): return "Пьёт воду"
 	if action.begins_with("personal:treat:"): return "Обрабатывает травму"
@@ -439,9 +460,10 @@ func _context(target: String,at: Vector2) -> void:
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
 		if offer.id.begins_with("npc:"): verb = offer.id
+		if offer.id.begins_with("site:defend:"): verb = "defend"
 		if offer.id.begins_with("build:work:"): verb = "build_work"
 		if verb.is_empty(): continue
-		var label: String = "Продолжить строительство" if verb == "build_work" else str(LABELS.get(verb,verb))
+		var label: String = "Продолжить строительство" if verb == "build_work" else ("Защищаться" if verb == "defend" else str(LABELS.get(verb,verb)))
 		if verb.begins_with("take:"): label = "Взять "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
 		if verb.begins_with("leave:"): label = "Оставить "+str(Items.ITEMS.get(verb.trim_prefix("leave:"),verb))
 		if verb.begins_with("treat:"): label = "Лечить травму"
@@ -468,7 +490,8 @@ func _context(target: String,at: Vector2) -> void:
 	if target == "shelf" and zone == "home":
 		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})
-	hud.show_context(id,objects[target][1],actions,at)
+	if actions.is_empty() and not objects.has(target): return
+	hud.show_context(id,objects[target][1] if objects.has(target) else "Заражённый",actions,at)
 
 func _pause() -> void:
 	if not modal_pause:
@@ -594,6 +617,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_RIGHT: _dossier(nearest)
 			return
 		if event.button_index != MOUSE_BUTTON_RIGHT: return
+		for target in infected_markers:
+			var marker: Node3D = infected_markers[target]
+			if camera.unproject_position(marker.global_position).distance_to(at) < 32:
+				_context(target,at)
+				return
 		var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 		for target in objects:
 			var p: Vector2 = objects[target][2]

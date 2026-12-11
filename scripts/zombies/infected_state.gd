@@ -3,6 +3,8 @@ extends RefCounted
 var id: String = ""
 var health: float = 100.0
 var temperature: float = 37.0
+var position: Vector2 = Vector2.ZERO
+var facing: Vector2 = Vector2.RIGHT
 var mode: String = "wander"
 var target_id: String = ""
 var last_known_point: String = ""
@@ -27,4 +29,4 @@ func mobility() -> float:
 
 func snapshot() -> Dictionary:
 	return {"id":id,"health":health,"temperature":temperature,"mode":mode,"target_id":target_id,
-		"last_known_point":last_known_point,"memory_until":memory_until,"next_attack_minute":next_attack_minute}
+		"last_known_point":last_known_point,"memory_until":memory_until,"next_attack_minute":next_attack_minute,"position":position,"facing":facing}

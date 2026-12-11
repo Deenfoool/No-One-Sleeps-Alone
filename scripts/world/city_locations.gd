@@ -3,6 +3,7 @@ extends RefCounted
 const MapData = preload("res://scripts/ui/city_map_data.gd")
 const Location = preload("res://scripts/world/location_state.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
+const Encounter = preload("res://scripts/zombies/site_encounter.gd")
 const VERSION := 1
 const HOME := "79c88138-3021-45bd-8bf1-7fc26af3c260"
 const SHOP := "9e1e2480-a65c-434f-afa8-ed72b63ee4a7"
@@ -65,4 +66,5 @@ static func create(id: String,difficulty: String,seed_value: int) -> Location:
 	for i in range(2):
 		var contents := Rules.site_stock(difficulty,groups[i][1])
 		if not loc.supplies.transact({},contents) or not loc.add_container(container_ids[i],"room",container_ids[i],contents): return null
+	Encounter.populate(loc,difficulty,seed_value)
 	return loc

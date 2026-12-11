@@ -21,6 +21,9 @@ var _eligible: Array[String] = []
 var _noise: float = 0.0
 signal expedition_event(event: Dictionary)
 signal director_event(event: Dictionary)
+signal site_perception_requested(location_id: String)
+signal site_motion_requested(location_id: String,minute: int)
+signal site_combat_event(location_id: String,event: Dictionary)
 
 func bind_group(group: Group,home: Home,combat: Combat = null,seed_value: int = 0) -> bool:
 	if group == null or home == null or home.actions == null or is_instance_valid(_group): return false
@@ -84,12 +87,17 @@ func depart(location_id: String,members: Array[String],requested: Array[String] 
 		_update_away_context(id)
 	return trip_id
 
+func _relay_site_event(event: Dictionary,location_id: String) -> void:
+	site_combat_event.emit(location_id,event)
+
 func confirm_site_entry(trip_id: String,entry_room: String,entry_point: String) -> bool:
 	var t: Dictionary = expeditions.trip(trip_id)
 	if t.is_empty() or t["phase"] != "awaiting_entry" or entry_point.is_empty(): return false
 	var loc = expeditions.location(t["location"])
 	if not entry_room.is_empty() and loc.site.environment.room(entry_room).is_empty(): return false
 	if not expeditions.confirm_entry(trip_id): return false
+	var relay := _relay_site_event.bind(loc.id)
+	if not loc.site.combat.combat_event.is_connected(relay): loc.site.combat.combat_event.connect(relay)
 	for id in expeditions.living_members(trip_id):
 		var s: State = _group.get_state(id)
 		var pack = expeditions.personal.get(id)
@@ -194,7 +202,11 @@ func _on_tick(minute: int) -> void:
 		loc.site.environment.wind = _home.shelter.wind
 		loc.site.environment.visibility_factor = _home.shelter.visibility_factor
 		loc.site.environment.step_minute()
+		var relay := _relay_site_event.bind(location_id)
+		if not loc.site.combat.combat_event.is_connected(relay): loc.site.combat.combat_event.connect(relay)
+		site_perception_requested.emit(location_id)
 		loc.site.combat.step(minute,loc.site.environment)
+		site_motion_requested.emit(location_id,minute)
 	for id in _away.keys():
 		var s: State = _group.get_state(id)
 		if s == null or not s.is_alive() or expeditions.phase_of(id) == "":

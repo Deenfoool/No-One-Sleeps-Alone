@@ -118,7 +118,14 @@ static func _load_combat(c,data: Variant,states: Dictionary,minute: int) -> bool
 		c._survivors[id] = states[id]
 	for id in data["infected"]:
 		var z := Infected.new()
-		if not _put_fields(z,data["infected"][id],ZOMBIE_FIELDS) or z.id != id or z.health < 0 or z.health > 100 or not c.register_infected(z): return false
+		if not _put_fields(z,data["infected"][id],ZOMBIE_FIELDS) or z.id != id or z.health < 0 or z.health > 100: return false
+		var entry: Dictionary = data["infected"][id]
+		var position = entry.get("position",Vector2.ZERO)
+		var facing = entry.get("facing",Vector2.RIGHT)
+		if not position is Vector2 or not position.is_finite() or not facing is Vector2 or not facing.is_finite() or not is_equal_approx(facing.length(),1.0): return false
+		z.position = position
+		z.facing = facing
+		if not c.register_infected(z): return false
 	c._rng.state = data["rng_state"]
 	return true
 

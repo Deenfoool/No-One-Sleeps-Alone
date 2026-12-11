@@ -20,6 +20,7 @@ const Obj = preload("res://scripts/interaction/world_object.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Location = preload("res://scripts/world/location_state.gd")
 const City = preload("res://scripts/world/city_locations.gd")
+const SiteEncounter = preload("res://scripts/zombies/site_encounter.gd")
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
@@ -76,6 +77,9 @@ func setup(data: Dictionary) -> bool:
 	home.bind_group(group)
 	weather.bind_group(group,home,seed_value,true,float(Rules.preset(difficulty)["cold"]))
 	world.bind_group(group,home,null,seed_value)
+	world.site_perception_requested.connect(_site_perception)
+	world.site_motion_requested.connect(_site_motion)
+	world.site_combat_event.connect(_site_combat_event)
 	home.shelter.add_room("room",12.0,0.8,0.5)
 	for id in HOME_OBJECTS:
 		var obj := Obj.new()
@@ -103,6 +107,7 @@ func setup(data: Dictionary) -> bool:
 		for item in contents: loc.supplies.add(item,int(contents[item]))
 	loc.add_container("shop_shelf","room","shop_shelf",shelf_stock)
 	loc.add_container("shop_box","room","shop_box",box_stock)
+	SiteEncounter.populate(loc,difficulty,seed_value+2,true)
 	world.expeditions.add_location(loc)
 	_add_city_locations()
 	group.ai.travel_requested.connect(_travel)
@@ -152,6 +157,46 @@ func _add_city_locations() -> void:
 		if world.expeditions.location(id) != null: continue
 		var loc := City.create(id,difficulty,seed_value+100+i)
 		if loc != null: world.expeditions.add_location(loc)
+
+func _site_actors(location_id: String) -> Dictionary:
+	var result := {}
+	for id in profiles:
+		var actor := str(id["id"])
+		if actor_zone(actor) == "site" and group.get_state(actor).is_alive() and world.expeditions.trip(world.expeditions.trip_of(actor)).get("location","") == location_id and positions.has(actor):
+			result[actor] = positions[actor]
+	return result
+
+func _site_perception(location_id: String) -> void:
+	var loc := world.expeditions.location(location_id)
+	var actors := _site_actors(location_id)
+	var activities := {}
+	for actor in actors: activities[actor] = group.ai.activity(actor)
+	SiteEncounter.observe(loc,actors,activities)
+
+func _site_motion(location_id: String,minute: int) -> void:
+	var loc := world.expeditions.location(location_id)
+	var actors := _site_actors(location_id)
+	SiteEncounter.move(loc,minute,not actors.is_empty())
+	# Refresh contacts after movement; the next combat action uses current positions.
+	_site_perception(location_id)
+
+func _site_combat_event(location_id: String,event: Dictionary) -> void:
+	if event.get("kind") == "survivor_hit":
+		_log("%s: заражённый ранил выжившего (%d урона)." % [world.expeditions.location(location_id).title,roundi(event["damage"])])
+	elif event.get("kind") == "defense":
+		_log("Заражённый убит." if event.get("fatal",false) else ("Удар по заражённому." if event.get("hit",false) else "Промах."))
+
+func visible_infected() -> Dictionary:
+	var result := {}
+	var location := current_site()
+	if location.is_empty(): return result
+	var combat = world.expeditions.location(location).site.combat
+	for actor in _site_actors(location):
+		for id in combat._contacts.get(actor,{}):
+			var enemy = combat.infected(id)
+			if enemy != null and enemy.is_alive() and combat._contacts[actor][id].get("visible",false):
+				result[id] = {"position":enemy.position,"mode":enemy.mode,"health":enemy.health}
+	return result
 
 func active_trip() -> Dictionary:
 	for id in world.expeditions._trips:
@@ -370,8 +415,8 @@ func _routes(zone: String) -> Array:
 		var o := Offer.new()
 		o.id = prefix+target
 		o.target_id = target
-		o.kind = "move"
-		o.autonomous = false
+		o.kind = "escape" if zone == "site" and target == "exit" else "move"
+		o.autonomous = o.kind == "escape"
 		o.duration_minutes = 1
 		o.travel_minutes = 12
 		result.append(o)
@@ -413,6 +458,10 @@ func _refresh(id: String) -> void:
 		group.ai.set_offers(id,offers)
 
 func _travel(id: String,token: String,target: String) -> void:
+	if actor_zone(id) == "site" and target.begins_with("infected_"):
+		var loc = world.expeditions.location(world.expeditions.trip(world.expeditions.trip_of(id))["location"])
+		group.ai.report_arrival(id,token,loc.site.combat.can_defend(id,target,loc.site.environment))
+		return
 	if target == "personal:self":
 		group.ai.report_arrival(id,token,inventory_access(id))
 		return
@@ -455,6 +504,8 @@ func _record_life(id: String,message: String) -> void:
 
 func _finished(id: String,token: String,action: String,reason: String) -> void:
 	onboarding.observe_action(action,reason,actor_zone(id) == "home")
+	if reason == "completed" and action == "site:route:exit" and actor_zone(id) == "site":
+		pending_exits[world.expeditions.trip_of(id)] = true
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _record_life(id,action+" / "+Explain.reason(reason))
 	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
@@ -505,7 +556,7 @@ func _tick(_minute: int) -> void:
 			destinations.erase(id)
 			continue
 		var p: Vector2 = positions[id]
-		p = p.move_toward(d["point"],0.85)
+		p = p.move_toward(d["point"],1.05 if group.ai.activity(id) == "run" else 0.85)
 		positions[id] = p
 		if actor_zone(id) == "site":
 			world.site_actions.set_position(id,"room",d["target"] if p.distance_to(d["point"]) < 0.01 else "walking")
@@ -542,6 +593,9 @@ func _tick(_minute: int) -> void:
 				if trips[id]["location"] == City.SHOP_RUNTIME and posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
 					_log("В магазине замечен незнакомец. У ящика предлагает лекарство за две порции еды.")
 				for actor in world.expeditions.living_members(id): positions[actor] = EXIT
+				_site_perception(str(trips[id]["location"]))
+				for actor in world.expeditions.living_members(id):
+					world._update_away_context(actor)
 		elif phase == "awaiting_return":
 			var members: Array[String] = world.expeditions.living_members(id)
 			if world.confirm_return(id,"room"):
