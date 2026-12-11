@@ -1,5 +1,6 @@
 extends RefCounted
 ## Persistent agents and world-driven opportunities. No population spawned by the director.
+const Story = preload("res://scripts/events/refugee_story.gd")
 const Generator = preload("res://scripts/characters/survivor_generator.gd")
 const Portraits = preload("res://scripts/characters/portrait_catalog.gd")
 const Stock = preload("res://scripts/inventory/stockpile.gd")
@@ -17,6 +18,7 @@ var visitor: Dictionary = {}
 var visit_serial: int = 0
 var last_visit: Dictionary = {}
 signal news(message: String)
+signal promise_resolved(person: String,actor: String,kept: bool,minute: int)
 
 func setup(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -29,7 +31,7 @@ func setup(seed_value: int) -> void:
 		profile.id = id
 		profile.appearance["portrait_id"] = Portraits.choose(profile.sex,profile.age,id)
 		var location: String = places.pop_at(rng.randi_range(0,places.size()-1))
-		people[id] = {"profile":profile.to_dict(),"location":location,"known":false,"phase":"waiting","health":rng.randi_range(40,58),"due":rng.randi_range(8,15)*1440,"trip":"","helper":""}
+		people[id] = {"profile":profile.to_dict(),"location":location,"known":false,"phase":"waiting","health":rng.randi_range(40,58),"due":rng.randi_range(8,15)*1440,"trip":"","helper":"","story":Story.fresh()}
 	for id in FactionCatalog.ENTRIES:
 		settlements[id] = {"stability":75,"last_aid":-1440,"last_support":-1440,"job":{}}
 
@@ -49,19 +51,24 @@ func pending_recruits() -> int:
 func available(id: String,verb: String,pack,roster_size: int) -> bool:
 	if not people.has(id) or pack == null: return false
 	var p: Dictionary = people[id]
-	if not p["known"] or p["phase"] not in ["waiting","helped"] or current_minute >= int(p["due"]): return false
+	if not p["known"] or p["phase"] not in ["waiting","helped","settled"] or (p["phase"] != "settled" and current_minute >= int(p["due"])): return false
 	match verb:
 		"aid": return p["phase"] == "waiting" and pack.stock.can_apply(AID_COST)
-		"invite": return p["phase"] == "helped" and roster_size+pending_recruits() < MAX_ROSTER
-		"refuse": return true
+		"promise": return Story.can_promise(p,current_minute)
+		"invite": return p["phase"] in ["helped","settled"] and int(p["story"]["trust"]) >= 0 and roster_size+pending_recruits() < MAX_ROSTER
+		"refuse": return p["phase"] in ["waiting","helped"]
 	return false
 
 func decide(id: String,verb: String,actor: String,trip: String,pack,roster_size: int) -> bool:
 	if actor.is_empty() or trip.is_empty() or not available(id,verb,pack,roster_size): return false
 	var p: Dictionary = people[id]
 	match verb:
+		"promise":
+			if not Story.pledge(p,actor,current_minute): return false
 		"aid":
 			if not pack.stock.transact(AID_COST): return false
+			_resolve_promise(id,true)
+			p["story"]["trust"] = clampi(int(p["story"]["trust"])+20,-100,100)
 			pack.revision += 1
 			p["phase"] = "helped"
 			p["health"] = mini(100,int(p["health"])+20)
@@ -70,8 +77,43 @@ func decide(id: String,verb: String,actor: String,trip: String,pack,roster_size:
 		"invite":
 			p["phase"] = "escorting"
 			p["trip"] = trip
-		"refuse": p["phase"] = "departed"
-	news.emit(str(p["profile"]["first_name"])+": "+str({"aid":"рана обработана","invite":"согласие идти с группой","refuse":"выживший ушёл искать другое убежище"}[verb]))
+		"refuse":
+			_resolve_promise(id,false)
+			p["phase"] = "departed"
+	news.emit(str(p["profile"]["first_name"])+": "+str({"promise":"группа пообещала вернуться с медикаментом и бинтом","aid":"рана обработана","invite":"согласие идти с группой","refuse":"выживший ушёл искать другое убежище"}[verb]))
+	return true
+
+func _resolve_promise(id: String,kept: bool) -> void:
+	var p: Dictionary = people[id]
+	if not Story.resolve(p,kept,current_minute): return
+	news.emit(str(p["profile"]["first_name"])+(": обещание выполнено." if kept else ": обещание не выполнено."))
+	promise_resolved.emit(id,str(p["story"]["actor"]),kept,current_minute)
+
+func can_relocate(id: String,faction: String,factions: Factions,trips) -> bool:
+	if not people.has(id) or not factions.records.has(faction): return false
+	var p: Dictionary = people[id]
+	var r: Dictionary = factions.records[faction]
+	return p["phase"] == "helped" and p["known"] and p["story"]["destination"].is_empty() and current_minute < int(p["due"]) and current_minute+Story.TRAVEL_MINUTES <= Story.END and r["known"] and int(r["trust"]) >= 10 and int(settlements[faction]["stability"]) >= 35 and _safe_site(trips,FactionCatalog.ENTRIES[faction]["location"])
+
+func relocate(id: String,faction: String,factions: Factions,trips) -> bool:
+	if not can_relocate(id,faction,factions,trips): return false
+	var p: Dictionary = people[id]
+	p["phase"] = "relocating"
+	p["story"]["destination"] = faction
+	p["story"]["arrival"] = current_minute+Story.TRAVEL_MINUTES
+	news.emit(str(p["profile"]["first_name"])+" отправился в другое убежище.")
+	return true
+
+func can_reunite(id: String) -> bool:
+	return people.has(id) and people[id]["phase"] == "settled" and not people[id]["story"]["reunion"]
+
+func reunite(id: String,factions: Factions) -> bool:
+	if not can_reunite(id): return false
+	var p: Dictionary = people[id]
+	p["story"]["reunion"] = true
+	var faction := str(p["story"]["destination"])
+	factions.trust_change(factions.records[faction],5)
+	news.emit(str(p["profile"]["first_name"])+" узнал спасителей. Рассказал о вашей помощи своим новым товарищам.")
 	return true
 
 func returning(trip_id: String) -> Array[String]:
@@ -145,7 +187,19 @@ func step(minute: int,factions: Factions,trips) -> void:
 	current_minute = minute
 	for id in people:
 		var p: Dictionary = people[id]
-		if p["phase"] in ["waiting","helped"] and minute >= int(p["due"]):
+		if p["story"]["promise"] == "active" and minute > int(p["story"]["due"]): _resolve_promise(id,false)
+		if p["phase"] == "relocating" and minute >= int(p["story"]["arrival"]):
+			var faction := str(p["story"]["destination"])
+			var destination: String = FactionCatalog.ENTRIES[faction]["location"]
+			if _safe_site(trips,destination) and int(settlements[faction]["stability"]) >= 35:
+				p["location"] = destination
+				p["phase"] = "settled"
+				news.emit(str(p["profile"]["first_name"])+" добрался до "+str(FactionCatalog.ENTRIES[faction]["name"])+".")
+			else:
+				p["phase"] = "departed"
+				news.emit("Не удалось подтвердить прибытие "+str(p["profile"]["first_name"])+".")
+		elif p["phase"] in ["waiting","helped"] and minute >= int(p["due"]):
+			_resolve_promise(id,false)
 			p["phase"] = "departed"
 			if p["known"]: news.emit(str(p["profile"]["first_name"])+" больше не ждёт в прежнем укрытии.")
 		elif p["phase"] == "escorting":
@@ -275,7 +329,7 @@ func public_people() -> Array:
 	for id in people:
 		var p: Dictionary = people[id]
 		if not p["known"]: continue
-		result.append({"id":id,"name":p["profile"]["first_name"],"profession":p["profile"]["profession_name"],"location":p["location"],"phase":p["phase"],"health":p["health"],"remaining":maxi(0,int(p["due"])-current_minute)})
+		result.append({"id":id,"name":p["profile"]["first_name"],"profession":p["profile"]["profession_name"],"location":p["location"],"phase":p["phase"],"health":p["health"],"remaining":maxi(0,int(p["due"])-current_minute),"story":p["story"].duplicate(true)})
 	return result
 
 func snapshot() -> Dictionary:
@@ -295,8 +349,19 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 	for id in people:
 		if not incoming.get(id) is Dictionary: return false
 		var p: Dictionary = incoming[id]
-		if p.get("profile") != people[id]["profile"] or p.get("location") != people[id]["location"]: return false
-		if not p.get("known") is bool or p.get("phase") not in ["waiting","helped","escorting","joined","departed","lost"]: return false
+		p = p.duplicate(true)
+		p["story"] = p.get("story",Story.fresh())
+		if not Story.valid(p["story"],minute,roster.keys(),FactionCatalog.ENTRIES): return false
+		if p.get("profile") != people[id]["profile"]: return false
+		var destination := str(p["story"]["destination"])
+		var origin: String = people[id]["location"]
+		var moved: bool = not destination.is_empty() and p.get("location") == FactionCatalog.ENTRIES[destination]["location"]
+		if p.get("location") != origin and not moved: return false
+		if p.get("phase") == "settled" and (not moved or int(p["story"]["arrival"]) > minute): return false
+		if p.get("phase") == "relocating" and (destination.is_empty() or p["location"] != origin or int(p["story"]["arrival"]) <= minute): return false
+		if p["story"]["promise"] == "active" and p.get("phase") != "waiting": return false
+		incoming[id] = p
+		if not p.get("known") is bool or p.get("phase") not in ["waiting","helped","relocating","settled","escorting","joined","departed","lost"]: return false
 		if typeof(p.get("health")) != TYPE_INT or p["health"] < 1 or p["health"] > 100 or typeof(p.get("due")) != TYPE_INT or p["due"] < 0 or p["due"] > 43200: return false
 		if not p.get("trip") is String or not p.get("helper") is String: return false
 		if p["phase"] == "joined":
@@ -307,7 +372,7 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 		if p["phase"] == "escorting":
 			var t: Dictionary = trips.trip(p["trip"])
 			if t.is_empty() or t["location"] != p["location"] or t["phase"] in ["lost","returned"]: return false
-		if p["phase"] in ["helped","escorting","joined"] and (not p["known"] or not roster.has(p["helper"])): return false
+		if p["phase"] in ["helped","relocating","settled","escorting","joined"] and (not p["known"] or not roster.has(p["helper"])): return false
 	for id in settlements:
 		var e = data["settlements"].get(id)
 		if not e is Dictionary or typeof(e.get("stability")) != TYPE_INT or e["stability"] < 0 or e["stability"] > 100: return false

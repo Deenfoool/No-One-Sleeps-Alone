@@ -93,6 +93,8 @@ func notify(id: String, kind: String, actor: String, target: String,
 		if kind == "shared_work" and observer == actor:
 			subject = target
 			scale = 1.0
+		elif kind in ["external_promise_kept","external_promise_broken"]:
+			scale = 1.0 if observer == actor or state.has_trait("empathetic") or state.has_trait("selfless") else 0.5
 		elif kind.begins_with("aid_stranger") or kind.begins_with("refuse_stranger"):
 			# Same choice, different witnesses. Scarcity creates a genuine disagreement.
 			var altruistic := state.has_trait("empathetic") or state.has_trait("caring") or state.has_trait("selfless")

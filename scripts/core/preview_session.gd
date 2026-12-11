@@ -105,6 +105,7 @@ func setup(data: Dictionary) -> bool:
 	factions.news.connect(_log)
 	external.setup(seed_value)
 	external.news.connect(_log)
+	external.promise_resolved.connect(_on_promise_resolved)
 	defense.site.site.combat.combat_event.connect(_home_combat_event)
 	var stock := Rules.starting_stock(difficulty)
 	for id in stock: home.shelter.stock.add(id,int(stock[id]))
@@ -195,11 +196,21 @@ func _refugee_at(id: String,person: String) -> bool:
 	var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
 	return trip.get("location","") == external.people[person]["location"] and group._contexts[id].perceived_threat < 0.25
 
+func _on_promise_resolved(person: String,actor: String,kept: bool,minute: int) -> void:
+	var witnesses: Array[String] = [actor]
+	for p in profiles:
+		var other := str(p["id"])
+		if other != actor and _social_near(actor,other): witnesses.append(other)
+	group.social.notify("pledge:"+person,"external_promise_kept" if kept else "external_promise_broken",actor,person,witnesses,minute)
+
 func _refugee_offers(id: String) -> Array:
 	var result := []
 	for person in external.people:
-		if not _refugee_at(id,person) or not external.people[person]["known"] or external.people[person]["phase"] not in ["waiting","helped"]: continue
-		for verb in ["aid","invite","refuse"]:
+		if not _refugee_at(id,person) or not external.people[person]["known"] or external.people[person]["phase"] not in ["waiting","helped","settled"]: continue
+		var verbs := ["aid","promise","invite","refuse","reunion","settle_north","settle_mechanics"]
+		for verb in verbs:
+			if verb.begins_with("settle_") and not external.can_relocate(person,verb.trim_prefix("settle_"),factions,world.expeditions): continue
+			if verb == "reunion" and not external.can_reunite(person): continue
 			var o := Offer.new()
 			o.id = "refugee:"+person+":"+verb
 			o.target_id = "shop_box"
@@ -208,7 +219,8 @@ func _refugee_offers(id: String) -> Array:
 			o.autonomous = false
 			o.duration_minutes = 15 if verb == "aid" else 5
 			o.travel_minutes = 12
-			o.enabled = external.available(person,verb,inventories[id],profiles.size())
+			o.enabled = true if verb.begins_with("settle_") or verb == "reunion" else external.available(person,verb,inventories[id],profiles.size())
+			if verb == "promise" and not o.enabled: continue
 			result.append(o)
 	return result
 
@@ -811,7 +823,11 @@ func _result(id: String,token: String,action: String) -> void:
 		var person := action.get_slice(":",1)
 		var verb := action.get_slice(":",2)
 		var already_helped: bool = external.people.get(person,{}).get("phase","") == "helped"
-		var ok: bool = _refugee_at(id,person) and world.site_actions.position(id).get("point","") == "shop_box" and external.decide(person,verb,id,world.expeditions.trip_of(id),inventories[id],profiles.size())
+		var ok := false
+		if _refugee_at(id,person) and world.site_actions.position(id).get("point","") == "shop_box":
+			if verb.begins_with("settle_"): ok = external.relocate(person,verb.trim_prefix("settle_"),factions,world.expeditions)
+			elif verb == "reunion": ok = external.reunite(person,factions)
+			else: ok = external.decide(person,verb,id,world.expeditions.trip_of(id),inventories[id],profiles.size())
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		if ok and (verb == "aid" or (verb == "refuse" and not already_helped)): _moral_choice(id,person,verb)
 		return

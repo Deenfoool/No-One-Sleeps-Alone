@@ -504,7 +504,7 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.begins_with("refugee:"):
 			var person: Dictionary = session.external.people[verb.get_slice(":",1)]
 			var operation := verb.get_slice(":",2)
-			label = str(person["profile"]["first_name"])+": "+str({"aid":"Обработать рану (1 медикамент + 1 бинт)","invite":"Предложить убежище","refuse":"Отказать и попрощаться"}[operation])
+			label = str(person["profile"]["first_name"])+": "+str({"aid":"Обработать рану (1 медикамент + 1 бинт)","invite":"Предложить убежище","refuse":"Отказать и попрощаться","promise":"Пообещать вернуться с лекарством и бинтом (до 24 ч)","reunion":"Поговорить о прошлой встрече","settle_north":"Направить к Северным","settle_mechanics":"Направить к Механикам"}[operation])
 		if verb.begins_with("faction:"):
 			var faction := verb.get_slice(":",1)
 			var operation := verb.get_slice(":",2)

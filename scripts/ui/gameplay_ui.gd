@@ -397,7 +397,7 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
 	for item in extra.get("life_log",[]):
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
-	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
+	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","external_promise_kept":"Выполненное обещание незнакомцу","external_promise_broken":"Нарушенное обещание незнакомцу","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
 	var names: Dictionary = extra.get("names",{})
 	for item in extra.get("memories",[]):
 		var subject := str(names.get(item.get("subject_id",""),""))
@@ -421,8 +421,12 @@ func show_factions(contacts: Array,people: Array = [],visit: Dictionary = {}) ->
 		if entry["pact"]: v.add_child(UI.wrap_label("Заключён договор о ненападении."))
 	for p in people:
 		v.add_child(UI.label(str(p["name"])+" · "+str(p["profession"]),20,UI.AMBER))
-		v.add_child(UI.wrap_label(str(p.get("location_name",""))+" · "+str({"waiting":"Нуждается в помощи","helped":"Получил помощь","escorting":"Следует с группой","joined":"В нашей группе","departed":"Ушёл","lost":"Пропал"}[p["phase"]])))
+		v.add_child(UI.wrap_label(str(p.get("location_name",""))+" · "+str({"waiting":"Нуждается в помощи","helped":"Получил помощь","relocating":"Идёт к другому убежищу","settled":"Устроился в другом убежище","escorting":"Следует с группой","joined":"В нашей группе","departed":"Ушёл","lost":"Пропал"}[p["phase"]])))
 		if p["phase"] in ["waiting","helped"]: v.add_child(UI.wrap_label("Здоровье: %d%% · До ухода: %d ч" % [p["health"],ceili(float(p["remaining"])/60.0)]))
+		var story: Dictionary = p.get("story",{})
+		var promise := str(story.get("promise","none"))
+		if promise != "none": v.add_child(UI.wrap_label(str({"active":"Обещано вернуться с медикаментом и бинтом","kept":"Обещание выполнено","broken":"Обещание нарушено"}[promise])))
+		if promise == "active": v.add_child(UI.wrap_label("Крайний срок: день %d, %02d:%02d" % [floori(float(story["due"])/1440.0)+1,floori(float(story["due"]%1440)/60.0),story["due"]%60],UI.AMBER))
 	v.add_child(UI.button("Обновить",func(): factions_requested.emit()))
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
