@@ -66,13 +66,13 @@ static func ballot(proposal: String,id: String,members: Dictionary,food: int,wat
 			score += 3.0
 			reason = "У каждого должен быть свой паёк. Так хотя бы понятно, что никого не обошли."
 		else:
-			score += 7.0 if altruistic else 0.0
+			score += 10.0 if altruistic else 0.0
 			reason = "В первую очередь надо накормить тех, кто уже еле стоит на ногах."
 		if not mine and hungry and not altruistic: reason = "То есть я опять останусь без еды? Мне тоже надо как-то дотянуть до завтра."
 		if remains < members.size() and cautious and not hungry:
 			score -= 7.0
 			reason = "Если сейчас всё раздадим, на завтра почти ничего не останется. Нужен запас."
-		elif not mine and hungry and altruistic and proposal == "need":
+		elif not mine and hungry and altruistic and proposal == "need" and score > 0.0:
 			reason = "Я потерплю, если кому-то действительно хуже. Только не забудьте потом и про меня."
 	else:
 		var scarce := food < members.size()*2 or water < members.size()*2
@@ -106,6 +106,10 @@ func can_force(actor: String,proposal: String) -> bool:
 
 func record(result: Dictionary,actor: String,force: bool,minute: int) -> Dictionary:
 	if not ready(minute) or result.is_empty(): return {}
+	var present := false
+	for vote in result["votes"]:
+		if vote["id"] == actor: present = true
+	if not present: return {}
 	var proposal := str(result["proposal"])
 	if force and not can_force(actor,proposal): return {}
 	var applied: bool = result["passed"] or force
@@ -128,7 +132,7 @@ func restore(data: Variant,minute: int,ids: Array) -> bool:
 	if data["leader"] != "" and data["leader"] not in ids: return false
 	if typeof(data.get("last_minute")) != TYPE_INT or data["last_minute"] < -INTERVAL or data["last_minute"] > minute or typeof(data.get("serial")) != TYPE_INT or data["serial"] < 0: return false
 	if data["history"].size() > 40 or data["history"].size() != mini(data["serial"],40): return false
-	var previous := data["serial"]-data["history"].size()
+	var previous: int = int(data["serial"])-data["history"].size()
 	var last := -INTERVAL
 	for entry in data["history"]:
 		if not entry is Dictionary or entry.get("serial") != previous+1 or typeof(entry.get("minute")) != TYPE_INT or entry["minute"]-last < INTERVAL or entry["minute"] > minute or entry.get("actor") not in ids: return false

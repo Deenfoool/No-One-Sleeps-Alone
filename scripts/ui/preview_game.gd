@@ -93,6 +93,7 @@ func _ready() -> void:
 	hud.construction_requested.connect(_construction_menu)
 	hud.factions_requested.connect(_factions_menu)
 	hud.council_requested.connect(_council_menu)
+	hud.council_gather_requested.connect(_gather_council)
 	session.council_resolved.connect(_council_result)
 	hud.infrastructure_requested.connect(_infrastructure_menu)
 	hud.construction_command.connect(_construction_command)
@@ -306,6 +307,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.is_empty(): return "Ожидание"
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
+	if action == "home:council:gather": return "Ждёт собрания"
 	if action.begins_with("home:council:"): return "Проводит собрание"
 	if action.begins_with("build:work:"): return "Строит"
 	if action.begins_with("social:comfort:"): return "Поддерживает товарища"
@@ -398,6 +400,10 @@ func _switch_zone() -> void:
 	Framing.reset(camera)
 	_rebuild()
 	_update_hud()
+
+func _gather_council() -> void:
+	if zone == "home" and session.gather_council(): status.text = "Группа собирается. Возобновите время и дождитесь всех."
+	else: status.text = "Собрание сейчас недоступно."
 
 func _council_menu() -> void:
 	var actor: String = selected[0] if selected.size() == 1 else ""

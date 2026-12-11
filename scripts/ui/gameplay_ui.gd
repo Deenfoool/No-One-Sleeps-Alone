@@ -19,6 +19,7 @@ signal construction_requested
 signal construction_command(verb: String,slot: String,blueprint: String)
 signal factions_requested
 signal council_requested
+signal council_gather_requested
 signal journal_requested
 signal action_requested(actor_id: String,action_id: String,append: bool)
 signal expedition_requested(location_id: String,members: Array[String])
@@ -418,6 +419,7 @@ func show_council(info: Dictionary,choice: String = "") -> void:
 	v.add_child(UI.wrap_label("Ответственный: "+leader+" · Приём новичков: "+("разрешён" if info["open"] else "приостановлен"),UI.AMBER,20))
 	v.add_child(UI.wrap_label("Общий запас: еда %d · вода %d. Каждый живой участник имеет один голос. При равенстве решение не принимается." % [info["food"],info["water"]]))
 	if not info["ready"]:
+		if info.get("gatherable",false): v.add_child(UI.button("Собрать группу в центре убежища",_request_council_gather))
 		v.add_child(UI.wrap_label("До следующего собрания: %d мин." % info["cooldown"] if int(info["cooldown"]) > 0 else "Выберите героя дома. Все живые товарищи должны находиться рядом, бодрствовать и быть в безопасности.",UI.AMBER))
 	elif choice.is_empty():
 		v.add_child(UI.wrap_label("Выберите вопрос для обсуждения. Голоса ниже — предварительная оценка; окончательное решение после 10 игровых минут.",UI.MUTED))
@@ -442,7 +444,14 @@ func show_council(info: Dictionary,choice: String = "") -> void:
 	if not info["history"].is_empty():
 		var entry: Dictionary = info["history"].back()
 		v.add_child(UI.wrap_label("Последнее решение: "+_council_title(entry["proposal"],names)+" · "+("принято вопреки голосам" if entry["forced"] else ("принято" if entry["passed"] else "отклонено"))+" (%d/%d)." % [entry["yes"],entry["total"]]))
+		for vote in entry["votes"]:
+			v.add_child(UI.wrap_label(str(names.get(vote["id"],vote["id"]))+" · "+("ЗА" if vote["yes"] else "ПРОТИВ")+": "+str(vote["reason"]),UI.TEXT,18))
+		if entry["forced"]: v.add_child(UI.wrap_label("Несогласные запомнят, что их мнение проигнорировали.",UI.AMBER))
 	v.add_child(UI.button("Закрыть",close_window))
+
+func _request_council_gather() -> void:
+	close_window()
+	council_gather_requested.emit()
 
 func show_factions(contacts: Array,people: Array = [],visit: Dictionary = {}) -> void:
 	var v := _open_window("factions","КОНТАКТЫ И ДОГОВОРЁННОСТИ")

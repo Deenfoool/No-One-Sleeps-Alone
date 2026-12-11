@@ -646,6 +646,11 @@ func _group_dialogue_options(a: String,b: String) -> Dictionary:
 		result[verb] = {"id":"social:"+verb+":"+b,"enabled":enabled,"minutes":10}
 	return result
 
+func _known_council_override(observer: String,actor: String) -> bool:
+	for event in group.social.memories(observer):
+		if event["kind"] == "council_override" and event["actor_id"] == actor and clock.elapsed_minutes-int(event["learned_minute"]) <= 3*1440: return true
+	return false
+
 func _known_moral_choice(observer: String,actor: String) -> Dictionary:
 	var latest := {}
 	for event in group.social.memories(observer):
@@ -669,7 +674,7 @@ func _group_dialogue_data(a: String,b: String) -> Dictionary:
 		if clock.elapsed_minutes-int(event["learned_minute"]) > 7*1440: continue
 		grief_name = str(deceased["first_name"])
 		learned = int(event["learned_minute"])
-	return GroupDialogue.build({"profile":p,"state":group.get_state(b).snapshot(),"opinion":group.social.relationship(b,a),"offense":interactions.apology_due(group.social,a,b),"moral":_known_moral_choice(b,a),"grief_name":grief_name,"night":clock.period() == "Ночь","newcomer":b.begins_with("refugee_"),"scarce":actor_zone(a) == "home" and (home.shelter.stock.amount("meal") < _home_actors().size() or home.shelter.stock.amount("water") < _home_actors().size())},options)
+	return GroupDialogue.build({"profile":p,"state":group.get_state(b).snapshot(),"opinion":group.social.relationship(b,a),"offense":interactions.apology_due(group.social,a,b),"moral":_known_moral_choice(b,a),"override":_known_council_override(b,a),"grief_name":grief_name,"night":clock.period() == "Ночь","newcomer":b.begins_with("refugee_"),"scarce":actor_zone(a) == "home" and (home.shelter.stock.amount("meal") < _home_actors().size() or home.shelter.stock.amount("water") < _home_actors().size())},options)
 
 func _social_offers(id: String) -> Array:
 	var result := []
@@ -870,8 +875,36 @@ func conversation_data(actor: String,kind: String,contact: String) -> Dictionary
 		_: return {}
 	return Dialogue.build(kind,data,all[key])
 
+func _council_gatherable() -> bool:
+	if not pending_departure.is_empty() or not active_trip().is_empty(): return false
+	if int(defense.info()["inside"]) > 0 or int(defense.info()["nearby"]) > 0: return false
+	var count := 0
+	for p in profiles:
+		var id := str(p["id"])
+		if not group.get_state(id).is_alive(): continue
+		if actor_zone(id) != "home" or not group.ai.enabled(id) or group._contexts[id].perceived_threat >= 0.25: return false
+		count += 1
+	return count >= 2
+
+func gather_council() -> bool:
+	if not _council_gatherable() or not council.ready(clock.elapsed_minutes): return false
+	var members: Array[String] = []
+	for p in profiles:
+		var id := str(p["id"])
+		if not group.get_state(id).is_alive(): continue
+		_refresh(id)
+		var found := false
+		for o in group.ai.available_offers(id):
+			if o.id == "home:council:gather" and o.enabled and o.reachable: found = true
+		if not found: return false
+		members.append(id)
+	for id in members:
+		if not group.ai.submit_order(id,"home:council:gather",false): return false
+	_log("Группа собирается в центре убежища. Подождите, пока все подойдут.")
+	return true
+
 func _council_members(actor: String) -> Dictionary:
-	if not inventory_access(actor) or actor_zone(actor) != "home" or not pending_departure.is_empty() or not active_trip().is_empty(): return {}
+	if not inventory_access(actor) or actor_zone(actor) != "home" or not _council_gatherable(): return {}
 	if int(defense.info()["inside"]) > 0 or int(defense.info()["nearby"]) > 0: return {}
 	var result := {}
 	var residents := _home_actors()
@@ -894,18 +927,29 @@ func council_info(actor: String) -> Dictionary:
 	var stock: int = home.shelter.stock.amount("meal")
 	var water: int = home.shelter.stock.amount("water")
 	var options := []
-	for proposal in council.proposals(members) if not members.is_empty() else []:
+	var proposals: Array = [] if members.is_empty() else council.proposals(members)
+	for proposal in proposals:
 		var result := council.evaluate(proposal,members,stock,water)
 		if result.is_empty(): continue
 		result["force_allowed"] = council.can_force(actor,proposal) and not result["passed"]
 		options.append(result)
 	var names := {}
 	for p in profiles: names[p["id"]] = p["first_name"]
-	return {"actor":actor,"leader":council.leader,"open":council.admissions_open,"ready":council.ready(clock.elapsed_minutes) and not members.is_empty(),"cooldown":maxi(0,Council.INTERVAL-clock.elapsed_minutes+council.last_minute),"members":members,"names":names,"food":stock,"water":water,"options":options,"history":council.history.duplicate(true)}
+	return {"actor":actor,"gatherable":_council_gatherable() and council.ready(clock.elapsed_minutes),"leader":council.leader,"open":council.admissions_open,"ready":council.ready(clock.elapsed_minutes) and not members.is_empty(),"cooldown":maxi(0,Council.INTERVAL-clock.elapsed_minutes+council.last_minute),"members":members,"names":names,"food":stock,"water":water,"options":options,"history":council.history.duplicate(true)}
 
 func _council_offers(actor: String) -> Array:
 	var result := []
-	if not council.ready(clock.elapsed_minutes): return result
+	if not council.ready(clock.elapsed_minutes) or not _council_gatherable(): return result
+	var gather := Offer.new()
+	gather.id = "home:council:gather"
+	gather.target_id = "grid_0_0"
+	gather.slot_id = "home:council:waiting:"+actor
+	gather.kind = "interact"
+	gather.activity = "rest"
+	gather.duration_minutes = 30
+	gather.travel_minutes = 12
+	gather.autonomous = false
+	result.append(gather)
 	var members := _council_members(actor)
 	if members.is_empty(): return result
 	var food: int = home.shelter.stock.amount("meal")
@@ -954,6 +998,8 @@ func _resolve_council(actor: String,action: String) -> Dictionary:
 			var witnesses: Array[String] = [vote["id"]]
 			group.social.notify("council:%d:%s" % [entry["serial"],vote["id"]],"council_override",actor,vote["id"],witnesses,clock.elapsed_minutes)
 	_log("Совет группы: "+proposal+" / "+("решение принято вопреки голосам" if entry["forced"] else ("принято" if entry["passed"] else "отклонено"))+" (%d/%d)." % [entry["yes"],entry["total"]])
+	for vote in entry["votes"]:
+		_log(str(_profile(vote["id"]).get("first_name","Товарищ"))+" ("+("за" if vote["yes"] else "против")+"): «"+str(vote["reason"])+"»")
 	return entry
 
 func _refresh(id: String) -> void:
@@ -1090,6 +1136,9 @@ func _conversation_outcome(actor: String,kind: String,contact: String,verb: Stri
 func _result(id: String,token: String,action: String) -> void:
 	if action.begins_with("home:council:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		if action == "home:council:gather":
+			group.ai.report_result(id,token,actor_zone(id) == "home","world_requirements_changed")
+			return
 		var entry := _resolve_council(id,action)
 		group.ai.report_result(id,token,not entry.is_empty(),"world_requirements_changed")
 		if not entry.is_empty(): council_resolved.emit(entry)

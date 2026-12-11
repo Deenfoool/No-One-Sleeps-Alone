@@ -15,7 +15,7 @@ func _initialize() -> void:
 	var elect := c.evaluate("elect:a",members,3,3)
 	check(elect["passed"],"candidate qualities")
 	check(not c.can_force("a","elect:a"),"no unilateral election")
-	check(not c.record(elect,"a",true,0).size(),"force election denied")
+	check(c.record(elect,"a",true,0).is_empty(),"force election denied")
 	check(not c.record(elect,"b",false,0).is_empty() and c.leader == "a","elected")
 	check(not c.ready(179) and c.ready(180),"meeting cooldown")
 	var close := c.evaluate("closed",members,0,0)
@@ -26,6 +26,14 @@ func _initialize() -> void:
 	var corrupt := c.snapshot()
 	corrupt["history"][1]["yes"] = 99
 	check(not d.restore(corrupt,180,members.keys()),"reject false counts")
+	var reopen := c.evaluate("open",members,0,0)
+	check(not reopen["passed"],"minority rejected")
+	var rejected := c.record(reopen,"b",false,360)
+	check(not rejected["passed"] and rejected["allocation"].is_empty() and not c.admissions_open,"rejection changes no policy")
+	check(c.record(reopen,"b",true,540).is_empty(),"ordinary member cannot override")
+	var forced := c.record(reopen,"a",true,540)
+	check(forced["forced"] and c.admissions_open,"elected leader can override")
+	check(d.restore(c.snapshot(),540,members.keys()),"forced history roundtrip")
 	print("Council tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
 

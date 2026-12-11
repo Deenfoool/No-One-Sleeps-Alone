@@ -34,7 +34,10 @@ static func build(data: Dictionary,offers: Dictionary) -> Dictionary:
 	if newcomer: root.append(D.link("Как тебе среди наших?","newcomer"))
 	if night: root.append(D.link("О чём думаешь по ночам?","night"))
 	if not moral.is_empty(): root.append(D.link("Ты хотел поговорить о нашем решении?","moral"))
+	if data.get("override",false): root.append(D.link("Ты недоволен решением совета?","override"))
 	pages["root"] = D.node("",greeting,root)
+	if data.get("override",false):
+		pages["override"] = D.node("Давай поговорим о последнем решении.",["Зачем тогда вообще было спрашивать, если ты всё равно решил по-своему? Мне не нужно, чтобы со мной всегда соглашались. Но если мой голос ничего не значит, скажи об этом прямо.","Я не собираюсь бросать остальных из-за одного спора. Только доверять тебе после такого сложнее."],[D.back()])
 	if not moral.is_empty():
 		pages["moral"] = D.node("Что думаешь о нашем решении насчёт незнакомца?",moral_lines(moral),[D.back()])
 	var feeling: Array = []
