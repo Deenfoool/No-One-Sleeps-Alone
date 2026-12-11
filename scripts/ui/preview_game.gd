@@ -34,8 +34,10 @@ func _ready() -> void:
 		return
 	add_child(session)
 	if not session.restore(data):
-		_fail("Сохранение несовместимо с текущим полигоном.")
+		_fail("Не удалось восстановить кампанию из сохранения.")
 		return
+	if data.get("version") == 2 and not data.has("state") and not session.clock.tactical_paused:
+		session.clock.toggle_tactical_pause()
 	add_child(scenery)
 	add_child(camera)
 	Framing.reset(camera)
@@ -62,11 +64,11 @@ func _ready() -> void:
 	top.theme = UI.build()
 	top.position = Vector2(16,12)
 	layer.add_child(top)
-	switch_button = UI.button("ПОЛИГОН: ДОМ / МАГАЗИН",_switch_zone)
+	switch_button = UI.button("ПЕРЕЙТИ К ГРУППЕ",_switch_zone)
 	top.add_child(switch_button)
 	return_button = UI.button("ВОЗВРАТ ГРУППЫ",_return_group)
 	top.add_child(return_button)
-	status = UI.label("ТЕХНИЧЕСКАЯ СЦЕНА",15,UI.AMBER)
+	status = UI.label("УБЕЖИЩЕ",15,UI.AMBER)
 	top.add_child(status)
 	hud.survivor_selected.connect(_select)
 	hud.camera_focus_requested.connect(_focus)
@@ -132,7 +134,7 @@ func _process(delta: float) -> void:
 	if session.clock.elapsed_minutes < 43200: session.clock.advance_frame(delta,43200)
 	else:
 		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
-		status.text = "Достигнут предел технической сессии."
+		status.text = "Наступил срок эвакуации. Завершение кампании ещё недоступно."
 	if not is_instance_valid(settings_menu) and not modal_pause and not _confirm.visible:
 		var direction := Vector3.ZERO
 		if Input.is_action_pressed("camera_left"): direction.x -= 1
@@ -213,7 +215,7 @@ func _update_hud() -> void:
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
 		var task: String = "В пути" if session.actor_zone(id) == "road" else str(a.get("kind","Ожидание"))
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":"Холод" if s.body_temperature < 35.5 else ""})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,30-session.clock.day()+1,"Тестовая сессия · "+("Дом" if zone == "home" else "Магазин"),selected)
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,30-session.clock.day()+1,"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true

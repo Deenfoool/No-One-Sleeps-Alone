@@ -1,5 +1,5 @@
 extends Control
-## Functional shell; no fictitious campaign, saves or house models.
+## Player-facing campaign setup. Persistent house identifiers are retained for save compatibility.
 const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
@@ -27,7 +27,7 @@ var _quit_dialog: ConfirmationDialog
 var _delete_dialog: ConfirmationDialog
 var _delete_id: String = ""
 signal campaign_requested(seed_value: int,profiles: Array[Dictionary],house_id: String)
-# Future campaign controller must explicitly supply real house options and enable start.
+# Campaign launch remains explicitly gated by the available house.
 var available_houses: Array[Dictionary] = []
 var chosen_house: String = ""
 var campaign_available: bool = false
@@ -92,7 +92,7 @@ func _ready() -> void:
 	if embedded_settings:
 		show_settings()
 	else:
-		available_houses = [{"id":"preview_house","title":"Тестовый дом (3D-полигон)"}]
+		available_houses = [{"id":"preview_house","title":"Дом на окраине","description":"Убежище группы. Отсюда вы сможете выходить в город за припасами."}]
 		campaign_available = true
 		campaign_requested.connect(_launch)
 		show_main()
@@ -184,7 +184,7 @@ func show_main() -> void:
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("DEV 0.0.15   /   GODOT 4",13,UI.MUTED)
+	var version := UI.label("PRE-ALPHA 0.0.16",13,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
 	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
@@ -194,11 +194,12 @@ func _new_game() -> void:
 	ironman_selected = false
 	chosen_house = ""
 	selected = 0
+	SessionLaunch.last_error = ""
 	show_campaign()
 
 func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
 	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected):
-		show_load()
+		show_confirm()
 		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
 
@@ -261,11 +262,12 @@ func show_campaign() -> void:
 	_heading(v,"НОВАЯ КАМПАНИЯ","30 дней до последней эвакуации.")
 	var panel := UI.panel(v)
 	panel.add_child(UI.label("Параметры кампании",23))
-	panel.add_child(UI.wrap_label("Стартовая группа: 4 выживших. Зимняя обстановка. Сложность и правила эвакуации ещё требуют балансировки.",UI.MUTED))
+	panel.add_child(UI.wrap_label("Четыре выживших. Зимний город. Найдите припасы, поддерживайте тепло в убежище и продержитесь до эвакуации.",UI.MUTED))
 	var input := LineEdit.new()
-	input.placeholder_text = "Seed мира (пусто — случайный)"
+	input.placeholder_text = "Код мира (необязательно)"
 	input.max_length = 18
 	input.text = str(seed_value) if roster != null else ""
+	panel.add_child(UI.wrap_label("Оставьте поле пустым, чтобы создать случайный мир.",UI.MUTED))
 	panel.add_child(input)
 	var iron := CheckButton.new()
 	iron.text = "Железный человек — один слот, без загрузки во время игры"
@@ -321,7 +323,6 @@ func show_roster() -> void:
 	center.add_child(preview)
 	var portrait := Portraits.view(preview,str(p.appearance.get("portrait_id","")),Vector2(200,200))
 	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.add_child(UI.wrap_label("Временный портрет • 3D-модель ещё не подключена",UI.MUTED,13))
 	center.add_child(UI.button("ПЕРЕБРОСИТЬ",func(): roster.reroll(selected); show_roster()))
 	var right := UI.panel(columns)
 	right.custom_minimum_size.x = 375
@@ -377,20 +378,24 @@ func _trait_section(v: VBoxContainer,title: String,ids: Array[String],color: Col
 
 func show_houses() -> void:
 	var v := _page("houses")
-	_heading(v,"ВЫБОР УБЕЖИЩА","Дом выбирается до вступительной катсцены.")
+	_heading(v,"ВЫБОР УБЕЖИЩА","Выберите место, где ваша группа будет жить.")
 	var content := UI.panel(v)
 	if available_houses.is_empty():
-		content.add_child(UI.wrap_label("Модели убежищ ещё не подключены. Состав группы сохранён в текущем сеансе.",UI.MUTED))
+		content.add_child(UI.wrap_label("Нет доступных убежищ. Вернитесь к группе и попробуйте снова.",UI.MUTED))
 	else:
+		if chosen_house.is_empty() and available_houses.size() == 1:
+			chosen_house = str(available_houses[0].get("id",""))
 		for house in available_houses:
 			var id: String = str(house.get("id",""))
 			if id.is_empty(): continue
 			var b := UI.button(str(house.get("title",id)),_select_house.bind(id))
 			if chosen_house == id: UI.accent(b)
 			content.add_child(b)
+			if chosen_house == id:
+				content.add_child(UI.wrap_label(str(house.get("description","")),UI.MUTED))
 	_gap(content)
-	var next := UI.button("ПОДТВЕРДИТЬ ГРУППУ",show_confirm,chosen_house.is_empty())
-	content.add_child(UI.wrap_label("Временно используется тестовая 3D-сцена, не финальный дом Blender.",UI.MUTED))
+	var next := UI.button("ПРОДОЛЖИТЬ",show_confirm,chosen_house.is_empty())
+	UI.accent(next)
 	content.add_child(next)
 	v.add_child(UI.button("НАЗАД",show_roster))
 
@@ -399,18 +404,74 @@ func _select_house(id: String) -> void:
 	show_houses()
 
 func show_confirm() -> void:
+	if roster == null or chosen_house.is_empty(): return
 	var v := _page("confirm")
 	_heading(v,"ПОДТВЕРЖДЕНИЕ")
 	var p := UI.panel(v)
 	for i in range(roster.size()):
 		var member = roster.member(i)
 		p.add_child(UI.label(member.full_name()+"  /  "+member.profession_name))
-	p.add_child(UI.label("Убежище: "+chosen_house,18,UI.MUTED))
+	var house_title := chosen_house
+	for house in available_houses:
+		if house["id"] == chosen_house: house_title = str(house["title"])
+	p.add_child(UI.label("Убежище: "+house_title,18,UI.MUTED))
+	p.add_child(UI.label("Режим: "+("Железный человек" if ironman_selected else "Обычная кампания"),18,UI.MUTED))
+	if not SessionLaunch.last_error.is_empty():
+		p.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED))
+		SessionLaunch.last_error = ""
 	_gap(p)
-	var b := UI.button("НАЧАТЬ КАМПАНИЮ",func(): campaign_requested.emit(seed_value,roster.snapshot(),chosen_house),not campaign_available)
-	b.tooltip_text = "Контроллер кампании и катсцена ещё не подключены." if not campaign_available else ""
+	var b := UI.button("НАЧАТЬ КАМПАНИЮ",show_intro,not campaign_available)
+	UI.accent(b)
 	p.add_child(b)
 	v.add_child(UI.button("НАЗАД",show_houses))
+
+const INTRO := [
+	{"art":"city","title":"ПОСЛЕДНИЕ ДНИ","body":"Связь с внешним миром пропала. Эпидемия N-17 добралась до города. Электричество отключено, дороги заблокированы."},
+	{"art":"checkpoint","title":"ПОСЛЕДНИЙ СИГНАЛ","body":"По радио передали сообщение: последняя эвакуация состоится через тридцать дней. Больше никто не ответил."},
+	{"art":"forest","title":"НИКТО НЕ СПИТ ОДИН","body":"Вас осталось четверо. Дом на окраине стал вашим убежищем. Сохраните тепло, найдите припасы и берегите друг друга. Теперь всё зависит от вас."}
+]
+var intro_index: int = 0
+
+func show_intro() -> void:
+	if roster == null or chosen_house.is_empty() or not campaign_available: return
+	intro_index = 0
+	_render_intro()
+
+func _render_intro() -> void:
+	var v := _page("intro")
+	var entry: Dictionary = INTRO[intro_index]
+	_heading(v,str(entry["title"]),"Вступление  /  %d из %d" % [intro_index+1,INTRO.size()])
+	var art := Art.image(v,str(Art.LOADING[entry["art"]]))
+	art.custom_minimum_size.y = 340
+	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var panel := UI.panel(v)
+	panel.add_child(UI.wrap_label(str(entry["body"]),UI.TEXT,25))
+	var row := HBoxContainer.new()
+	panel.add_child(row)
+	row.add_child(UI.button("НАЗАД",_intro_back))
+	var next := UI.button("ВОЙТИ В УБЕЖИЩЕ" if intro_index == INTRO.size()-1 else "ДАЛЕЕ",_intro_next)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.accent(next)
+	row.add_child(next)
+	if intro_index < INTRO.size()-1:
+		row.add_child(UI.button("ПРОПУСТИТЬ",_finish_intro))
+
+func _intro_back() -> void:
+	if intro_index == 0: show_confirm()
+	else:
+		intro_index -= 1
+		_render_intro()
+
+func _intro_next() -> void:
+	if intro_index >= INTRO.size()-1:
+		_finish_intro()
+		return
+	intro_index += 1
+	_render_intro()
+
+func _finish_intro() -> void:
+	if page_name != "intro" or roster == null or not campaign_available or chosen_house.is_empty(): return
+	campaign_requested.emit(seed_value,roster.snapshot(),chosen_house)
 
 func show_settings() -> void:
 	var v := _page("settings")
@@ -440,7 +501,6 @@ func show_settings() -> void:
 			_toggle(content,"Анимации меню и снег",settings.menu_motion,func(value): settings.menu_motion=value)
 			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
-			content.add_child(UI.wrap_label("Качество теней, снега и тумана будет доступно после подключения 3D-сцен.",UI.MUTED))
 		"audio":
 			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value; settings.apply_audio())
 			_volume(content,"Громкость музыки",settings.music_volume,func(value): settings.music_volume=value; settings.apply_audio())
@@ -457,10 +517,10 @@ func show_settings() -> void:
 				var b := UI.button(OS.get_keycode_string(Controls.binding(action)))
 				b.pressed.connect(_capture_key.bind(action,b))
 				_setting_row(rows,_binding_label(action),b)
-			rows.add_child(UI.wrap_label("ЛКМ / ПКМ, модификаторы мыши и Esc пока фиксированы.",UI.MUTED))
+			rows.add_child(UI.wrap_label("ЛКМ — выбор. ПКМ — приказ или действия объекта. Shift + ПКМ — очередь приказов. Esc — закрыть окно или открыть меню.",UI.MUTED))
 			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): Controls.reset_bindings(); Controls.save_bindings(); show_settings()))
 		"game":
-			content.add_child(UI.wrap_label("Язык: русский. Параметры сложности и интерфейса будут добавлены после интеграции кампании.",UI.MUTED))
+			content.add_child(UI.wrap_label("Язык: русский.",UI.MUTED))
 	_gap(content)
 	var result := UI.label("",15,UI.AMBER)
 	content.add_child(result)
@@ -514,7 +574,7 @@ func show_about() -> void:
 	p.add_child(UI.label("NO ONE SLEEPS ALONE",28))
 	p.add_child(UI.wrap_label("Зима. Эпидемия N-17. Группа незнакомцев пытается пережить распад мира и добраться до последней эвакуации."))
 	p.add_child(UI.label("Разработка: Deenfoool",18,UI.AMBER))
-	p.add_child(UI.wrap_label("DEV 0.0.10. Технический 3D-полигон с тестовым сохранением. Финальная кампания и модели ещё не подключены.",UI.MUTED))
+	p.add_child(UI.wrap_label("PRE-ALPHA 0.0.16. Игра находится в ранней разработке.",UI.MUTED))
 	_gap(p)
 	v.add_child(UI.button("НАЗАД",show_main))
 
@@ -551,5 +611,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		"roster": show_campaign()
 		"houses": show_roster()
 		"confirm": show_houses()
+		"intro": _intro_back()
 		"settings": _settings_back()
 		_: show_main()

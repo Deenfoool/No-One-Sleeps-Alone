@@ -72,7 +72,7 @@ func setup(data: Dictionary) -> bool:
 	var loc := Location.new()
 	loc.id = "preview_shop"
 	loc.site.combat._rng.seed = seed_value+2
-	loc.title = "Тестовый магазин"
+	loc.title = "Универсам «Тройка»"
 	loc.category = "shop"
 	loc.travel_minutes = 15
 	loc.discovered = true
@@ -115,7 +115,7 @@ func setup(data: Dictionary) -> bool:
 	for p in profiles: ids.append(p["id"])
 	group.social.apply_intro_memories(ids,0)
 	initialized = true
-	_log("Технический полигон. Катсцена временно пропущена.")
+	_log("Группа добралась до убежища. Необходимо проверить припасы и подготовиться к холодам.")
 	return true
 
 func actor_zone(id: String) -> String:

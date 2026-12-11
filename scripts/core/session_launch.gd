@@ -15,7 +15,12 @@ func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman:
 	if ironman and store.exists("ironman"):
 		last_error = "Сначала завершите или удалите существующую кампанию Ironman."
 		return false
-	pending = {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman}
+	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman}
+	if not valid(candidate):
+		last_error = "Не удалось создать кампанию: проверьте состав группы и убежище."
+		return false
+	pending = candidate
+	last_error = ""
 	last_notice = ""
 	return true
 
