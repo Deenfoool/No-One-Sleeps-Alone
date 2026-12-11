@@ -225,7 +225,7 @@ func _personal_offers(id: String) -> Array:
 func _queue_personal_use(id: String,item: String,target: String) -> bool:
 	if not _can_use_personal(id,item,target): return false
 	_refresh(id)
-	return group.ai.submit_order(id,_personal_action(item,target),false)
+	return apply_command({"kind":"order","actor":id,"action":_personal_action(item,target),"append":false})
 
 func _use_personal(id: String,item: String,target: String) -> bool:
 	if not _can_use_personal(id,item,target): return false

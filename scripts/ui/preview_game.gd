@@ -392,7 +392,7 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.begins_with("treat:"): label = "Лечить травму"
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
-		var reason := "Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""
+		var reason := "Недостаточно ресурсов или объект недоступен" if not offer.enabled or not offer.reachable else ""
 		if verb.begins_with("recipe:"):
 			var recipe := Recipes.entry(verb.trim_prefix("recipe:"))
 			if not recipe.is_empty():
