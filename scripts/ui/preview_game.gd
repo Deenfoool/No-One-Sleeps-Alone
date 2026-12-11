@@ -646,7 +646,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	for pair in [["speed_1",1],["speed_2",2],["speed_4",4]]:
 		if event.is_action_pressed(pair[0]): session.clock.set_speed(pair[1]); return
 	for i in range(session.profiles.size()):
-		if event.is_action_pressed("select_survivor_%d" % (i+1)):
+		if InputMap.has_action("select_survivor_%d" % (i+1)) and event.is_action_pressed("select_survivor_%d" % (i+1)):
 			_select(session.profiles[i]["id"],false)
 			return
 	if is_instance_valid(hud._overlay): return
@@ -655,6 +655,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			Framing.zoom(camera,-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 			return
 		var at: Vector2 = event.position
+		if event.button_index == MOUSE_BUTTON_RIGHT and zone == "home" and not session.external.public_visit().is_empty() and camera.unproject_position(Vector3(Session.EXIT.x,0.5,Session.EXIT.y)).distance_to(at) < 48:
+			_context("exit",at)
+			return
 		var nearest: String = ""
 		var distance: float = 32.0
 		for id in pawns:

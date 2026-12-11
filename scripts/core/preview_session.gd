@@ -81,6 +81,8 @@ func setup(data: Dictionary) -> bool:
 	seed_value = data["seed"]
 	ironman = bool(data.get("ironman",false))
 	profiles.assign(data["profiles"])
+	if profiles.size() < 4 or profiles.size() > External.MAX_ROSTER: return false
+	if profiles.size() > 4 and not data.has("state"): return false
 	for node in [clock,group,home,weather,world]: add_child(node)
 	clock.set_process(false)
 	group.bind_clock(clock)
@@ -131,7 +133,7 @@ func setup(data: Dictionary) -> bool:
 	group.ai.action_finished.connect(_finished)
 	group.ai.result_requested.connect(_result)
 	group.ai.order_failed.connect(func(actor,action,reason): _log(actor+": "+action+" / "+Explain.reason(reason)))
-	home.actions.radio_checked.connect(func(_actor,_radio): _log("Радио: эфир проверен. Новых сообщений нет."))
+	home.actions.radio_checked.connect(func(_actor,_radio): _radio_world_news())
 	world.director_event.connect(func(event): _log(str(event["kind"])); world.director.resolve(event["id"],true))
 	world.expedition_event.connect(func(event): _log(str(event["trip_id"])+": "+str(event["kind"])))
 	group.after_world_tick.connect(_tick)
@@ -178,6 +180,7 @@ func _register_profile(p: Dictionary,i: int,health: int = 65) -> void:
 	_refresh(s.survivor_id)
 	
 func _complete_recruitment(trip_id: String) -> void:
+	if world.expeditions.trip(trip_id).get("phase","") != "returned": return
 	for id in external.returning(trip_id):
 		var p: Dictionary = external.people[id]
 		if profiles.size() >= External.MAX_ROSTER: continue
@@ -208,6 +211,16 @@ func _refugee_offers(id: String) -> Array:
 			o.enabled = external.available(person,verb,inventories[id],profiles.size())
 			result.append(o)
 	return result
+
+func _radio_world_news() -> void:
+	var heard := false
+	for id in factions.records:
+		var record: Dictionary = factions.records[id]
+		var need := external.support_item(factions,id,"aid")
+		if not record["known"] or need.is_empty(): continue
+		heard = true
+		_log("Радио: "+str(FactionCatalog.ENTRIES[id]["name"])+" просит "+str(InventoryCatalog.ITEMS[need])+".")
+	if not heard: _log("Радио: новых сообщений от известных групп нет.")
 
 func _moral_choice(actor: String,person: String,verb: String) -> void:
 	var witnesses: Array[String] = [actor]
@@ -789,9 +802,10 @@ func _result(id: String,token: String,action: String) -> void:
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var person := action.get_slice(":",1)
 		var verb := action.get_slice(":",2)
+		var already_helped: bool = external.people.get(person,{}).get("phase","") == "helped"
 		var ok: bool = _refugee_at(id,person) and world.site_actions.position(id).get("point","") == "shop_box" and external.decide(person,verb,id,world.expeditions.trip_of(id),inventories[id],profiles.size())
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
-		if ok and verb in ["aid","refuse"]: _moral_choice(id,person,verb)
+		if ok and (verb == "aid" or (verb == "refuse" and not already_helped)): _moral_choice(id,person,verb)
 		return
 	if action.begins_with("faction:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return

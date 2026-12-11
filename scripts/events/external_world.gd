@@ -200,15 +200,23 @@ func step_visitors(factions: Factions,trips,residents: bool,wind: float,daylight
 					else:
 						visitor["phase"] = "waiting"
 						visitor["due"] = current_minute+120
+						_announce_visit(residents,unsafe)
 			"waiting":
 				if current_minute >= int(visitor["due"]) or support_item(factions,id,verb).is_empty():
 					if visitor["announced"]: news.emit("Посланник ушёл обратно.")
 					_leave_visit()
-				elif residents and not unsafe and not visitor["announced"]:
-					visitor["announced"] = true
-					news.emit(str(FactionCatalog.ENTRIES[id]["name"])+": посланник ждёт у выхода. Просит "+str(Items.ITEMS[visitor["item"]])+" × 2.")
+				else: _announce_visit(residents,unsafe)
 			"returning":
-				if current_minute >= int(visitor["due"]): visitor = {}
+				if current_minute >= int(visitor["due"]):
+					var cargo: Dictionary = visitor.get("cargo",{})
+					var r: Dictionary = factions.records[id]
+					var npc := factions._stock(r["stock"])
+					if npc == null or not npc.transact({},cargo):
+						visitor["due"] = current_minute+1
+					else:
+						r["stock"] = npc.snapshot()
+						if not cargo.is_empty(): news.emit(str(FactionCatalog.ENTRIES[id]["name"])+": посланник доставил помощь.")
+						visitor = {}
 		return
 	if current_minute % INTERVAL != 0 or daylight < 0.3 or wind > 0.7 or unsafe: return
 	var ids: Array = settlements.keys()
@@ -223,8 +231,14 @@ func step_visitors(factions: Factions,trips,residents: bool,wind: float,daylight
 		var travel := maxi(15,ceili(float(loc.travel_minutes)*(1.0+0.5*wind)))
 		visit_serial += 1
 		last_visit[id] = current_minute
-		visitor = {"id":"visit_%d" % visit_serial,"faction":id,"item":item,"phase":"outbound","due":current_minute+travel,"travel":travel,"announced":false}
+		visitor = {"id":"visit_%d" % visit_serial,"faction":id,"item":item,"phase":"outbound","due":current_minute+travel,"travel":travel,"announced":false,"cargo":{}}
 		break
+
+func _announce_visit(residents: bool,unsafe: bool) -> void:
+	if not residents or unsafe or visitor.get("announced",false): return
+	visitor["announced"] = true
+	var id := str(visitor["faction"])
+	news.emit(str(FactionCatalog.ENTRIES[id]["name"])+": посланник ждёт у выхода. Просит "+str(Items.ITEMS[visitor["item"]])+" × 2.")
 
 func _leave_visit() -> void:
 	visitor["phase"] = "returning"
@@ -237,7 +251,14 @@ func visit_available(factions: Factions,verb: String,pack) -> bool:
 
 func visit_decide(factions: Factions,id: String,verb: String,pack) -> bool:
 	if visitor.get("id","") != id or not visit_available(factions,verb,pack): return false
-	if verb == "aid" and not support(factions,visitor["faction"],"aid_"+str(visitor["item"]),pack,0): return false
+	if verb == "aid":
+		var item := str(visitor["item"])
+		var faction := str(visitor["faction"])
+		if not pack.stock.transact({item:2}): return false
+		pack.revision += 1
+		visitor["cargo"] = {item:2}
+		settlements[faction]["last_aid"] = current_minute
+		factions.trust_change(factions.records[faction],8)
 	news.emit("Посланник возвращается в своё убежище.")
 	_leave_visit()
 	return true
@@ -264,8 +285,13 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 	if not data is Dictionary or data.get("minute") != minute or not data.get("people") is Dictionary or not data.get("settlements") is Dictionary: return false
 	var incoming: Dictionary = data["people"]
 	if incoming.size() != people.size() or data["settlements"].size() != settlements.size(): return false
+	if profiles.size() < 4 or profiles.size() > MAX_ROSTER: return false
 	var roster := {}
-	for p in profiles: roster[p["id"]] = p
+	for i in range(profiles.size()):
+		var p: Dictionary = profiles[i]
+		if i < 4 and people.has(p["id"]): return false
+		if i >= 4 and not people.has(p["id"]): return false
+		roster[p["id"]] = p
 	for id in people:
 		if not incoming.get(id) is Dictionary: return false
 		var p: Dictionary = incoming[id]
@@ -275,6 +301,8 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 		if not p.get("trip") is String or not p.get("helper") is String: return false
 		if p["phase"] == "joined":
 			if roster.get(id) != p["profile"]: return false
+			var t: Dictionary = trips.trip(p["trip"])
+			if t.is_empty() or t["location"] != p["location"] or t["phase"] != "returned": return false
 		elif roster.has(id): return false
 		if p["phase"] == "escorting":
 			var t: Dictionary = trips.trip(p["trip"])
@@ -297,6 +325,10 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 	if not v.is_empty():
 		if v.get("id") != "visit_%d" % vs or not lv.has(v.get("faction")) or v.get("item") not in ["meal","water"] or v.get("phase") not in ["outbound","waiting","returning"] or not v.get("announced") is bool: return false
 		if typeof(v.get("travel")) != TYPE_INT or v["travel"] < 15 or v["travel"] > 180 or typeof(v.get("due")) != TYPE_INT or v["due"] <= minute or v["due"] > minute+180: return false
+		var cargo = v.get("cargo",{})
+		if not cargo is Dictionary or (not cargo.is_empty() and (v["phase"] != "returning" or cargo != {v["item"]:2})): return false
+		v = v.duplicate(true)
+		v["cargo"] = cargo.duplicate()
 	visitor = v.duplicate(true)
 	visit_serial = vs
 	last_visit = lv.duplicate()
