@@ -75,6 +75,12 @@ func start(location_id: String,members: Array[String],requested_loot: Array[Stri
 	sorted.sort()
 	_trips[id_trip] = {"id":id_trip,"location":location_id,"members":sorted,"phase":"outbound",
 		"remaining":loc.travel_minutes,"cargo":{},"requested":requested_loot.duplicate(),"started":current_minute,"missing_since":-1}
+	var tracked := true
+	for actor in sorted:
+		if not personal.has(actor): tracked = false
+	if tracked:
+		_trips[id_trip]["owners"] = {}
+		for actor in sorted: _trips[id_trip]["owners"][actor] = {}
 	_location_locks[location_id] = id_trip
 	for id in sorted: _membership[id] = id_trip
 	_record(id_trip,"departed")
@@ -96,6 +102,7 @@ func step(minute: int) -> bool:
 	for id in ids:
 		var t: Dictionary = _trips[id]
 		if t["phase"] in ["returned","lost"]: continue
+		_prune_dead_cargo(t)
 		if living_members(id).is_empty():
 			_close(t,"lost")
 			continue
@@ -146,8 +153,48 @@ func cargo_capacity_grams(id: String) -> int:
 func cargo_weight(id: String) -> int:
 	return Catalog.weight(_trips.get(id,{}).get("cargo",{}))
 
+func owned_cargo(id: String,actor: String) -> Dictionary:
+	var t: Dictionary = _trips.get(id,{})
+	if t.has("owners"): return t["owners"].get(actor,{}).duplicate()
+	return t.get("cargo",{}).duplicate()
+
+func _cargo_for(t: Dictionary,actor: String) -> Dictionary:
+	if t.has("owners"): return t["owners"].get(actor,{})
+	return t["cargo"]
+
+func _sync_cargo(t: Dictionary) -> void:
+	if not t.has("owners"): return
+	var total := {}
+	for actor in t["owners"]:
+		for item in t["owners"][actor]:
+			total[item] = int(total.get(item,0))+int(t["owners"][actor][item])
+	t["cargo"] = total
+
+func _prune_dead_cargo(t: Dictionary) -> void:
+	if not t.has("owners"): return
+	var living := living_members(t["id"])
+	for actor in t["owners"]:
+		if actor not in living and not t["owners"][actor].is_empty():
+			t["owners"][actor] = {}
+			_record(t["id"],"carrier_lost")
+	_sync_cargo(t)
+
+func _units(items: Dictionary) -> int:
+	var total := 0
+	for count in items.values(): total += int(count)
+	return total
+
+func _owner_fits(id: String,actor: String,items: Dictionary) -> bool:
+	var pack = personal.get(actor)
+	return pack != null and _units(items) <= CAPACITY_PER_LIVING_MEMBER and Catalog.weight(items) <= pack.free_weight()
+
 func can_collect(id: String,actor: String,item: String,quantity: int) -> bool:
 	if not _can_interact(id,actor) or not Catalog.valid(item) or quantity <= 0 or quantity > Stock.MAX_AMOUNT: return false
+	var t: Dictionary = _trips[id]
+	if t.has("owners"):
+		var next := owned_cargo(id,actor)
+		next[item] = int(next.get(item,0))+quantity
+		return _owner_fits(id,actor,next)
 	return cargo_size(id)+quantity <= living_members(id).size()*CAPACITY_PER_LIVING_MEMBER and cargo_weight(id)+int(Catalog.WEIGHTS[item])*quantity <= cargo_capacity_grams(id)
 
 func collect(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
@@ -156,21 +203,46 @@ func collect(id: String,actor: String,container: String,item: String,quantity: i
 	var t: Dictionary = _trips[id]
 	var loc: Location = _locations[t["location"]]
 	if not loc.site.take(container,item,quantity): return false
-	t["cargo"][item] = int(t["cargo"].get(item,0))+quantity
+	var owned := _cargo_for(t,actor)
+	owned[item] = int(owned.get(item,0))+quantity
+	_sync_cargo(t)
 	_record(id,"loot_collected")
 	return true
 
 func deposit(id: String,actor: String,container: String,item: String,quantity: int) -> bool:
 	if not _can_interact(id,actor) or quantity <= 0: return false
 	var t: Dictionary = _trips[id]
-	var available: int = int(t["cargo"].get(item,0))
+	var owned := _cargo_for(t,actor)
+	var available: int = int(owned.get(item,0))
 	if available < quantity: return false
 	var loc: Location = _locations[t["location"]]
 	if not loc.site.deposit(container,item,quantity): return false
-	if available == quantity: t["cargo"].erase(item)
-	else: t["cargo"][item] = available-quantity
+	if available == quantity: owned.erase(item)
+	else: owned[item] = available-quantity
+	_sync_cargo(t)
 	_record(id,"loot_left")
 	return true
+
+func trade_cargo(id: String,actor: String,cost: Dictionary,output: Dictionary) -> bool:
+	if not _can_interact(id,actor): return false
+	var t: Dictionary = _trips[id]
+	var owned := _cargo_for(t,actor)
+	var validator := Stock.new()
+	if not validator.transact({},owned) or not validator.transact(cost,output): return false
+	var next := validator.snapshot()
+	if t.has("owners"):
+		if not _owner_fits(id,actor,next): return false
+		t["owners"][actor] = next
+	else:
+		if _units(next) > living_members(id).size()*CAPACITY_PER_LIVING_MEMBER or Catalog.weight(next) > cargo_capacity_grams(id): return false
+		t["cargo"] = next
+	_sync_cargo(t)
+	return true
+
+func reserved_weight(actor: String) -> int:
+	var id := trip_of(actor)
+	if id.is_empty() or not _trips[id].has("owners"): return 0
+	return Catalog.weight(owned_cargo(id,actor))
 
 func _can_interact(id: String,actor: String) -> bool:
 	return _trips.has(id) and _trips[id]["phase"] == "on_site" and actor in living_members(id)
@@ -219,8 +291,11 @@ func confirm_return(id: String,stock: Stock) -> bool:
 	if living_members(id).is_empty():
 		_close(t,"lost")
 		return false
+	_prune_dead_cargo(t)
 	if not stock.transact({},t["cargo"]): return false
 	t["cargo"] = {}
+	if t.has("owners"):
+		for actor in t["owners"]: t["owners"][actor] = {}
 	_close(t,"returned")
 	return true
 

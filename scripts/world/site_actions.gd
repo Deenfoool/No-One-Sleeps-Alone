@@ -73,7 +73,7 @@ func refresh(actor: String) -> bool:
 			var items: Array = contents.keys()
 			items.sort()
 			for item in items: verbs.append("take:"+item)
-			var cargo: Array = trip["cargo"].keys()
+			var cargo: Array = trips.owned_cargo(trip["id"],actor).keys()
 			cargo.sort()
 			for item in cargo: verbs.append("leave:"+item)
 		for verb in verbs:

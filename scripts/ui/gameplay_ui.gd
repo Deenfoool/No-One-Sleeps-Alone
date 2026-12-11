@@ -398,6 +398,11 @@ func show_personal_inventory(actor: String,info: Dictionary,message: String = ""
 		var row := HBoxContainer.new()
 		v.add_child(row)
 		row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],items[item]]))
+		if item == "meal": row.add_child(UI.button("Поесть",_personal_command.bind(actor,"use",item,1,""),not bool(info.get("usable",false)) or float(info.get("satiety",100.0)) >= 100.0))
+		if item == "medicine":
+			for condition in info.get("conditions",{}):
+				if not info["conditions"][condition].get("treated",false):
+					row.add_child(UI.button("Лечить: "+str(info["conditions"][condition]["kind"]),_personal_command.bind(actor,"use",item,1,str(condition)),not bool(info.get("usable",false)) or int(items.get("bandage",0)) < 1))
 		if Catalog.EQUIPMENT.has(item): row.add_child(UI.button("Надеть",_personal_command.bind(actor,"equip",item,1,""),not bool(info["at_home"])))
 		row.add_child(UI.button("На склад",_personal_command.bind(actor,"store",item,1,""),not bool(info["storage_access"])))
 		for peer in info["peers"]:
@@ -415,6 +420,8 @@ func show_personal_inventory(actor: String,info: Dictionary,message: String = ""
 		v.add_child(UI.label("ОБЩИЙ ГРУЗ ВЫЛАЗКИ",20,UI.AMBER))
 		v.add_child(UI.label("%.2f / %.2f кг" % [float(info["cargo_weight"])/1000.0,float(info["cargo_capacity"])/1000.0]))
 		for item in info["cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["cargo"][item]]))
+		v.add_child(UI.label("НЕСЁТ ЭТОТ ПЕРСОНАЖ",18,UI.AMBER))
+		for item in info.get("owned_cargo",{}): v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["owned_cargo"][item]]))
 	v.add_child(UI.button("НАЗАД К ДОСЬЕ",func(): personal_inventory_requested.emit(actor+":back")))
 
 func _personal_command(actor: String,verb: String,item: String,quantity: int,target: String) -> void:

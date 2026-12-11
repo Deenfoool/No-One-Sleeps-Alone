@@ -296,6 +296,17 @@ static func restore(s,data: Variant) -> bool:
 		if t.get("phase") not in ["outbound","awaiting_entry","on_site","returning","awaiting_return","returned","missing","lost"] or typeof(t.get("remaining")) != TYPE_INT or t["remaining"] < 0: return false
 		var cargo_validator := Stock.new()
 		if not cargo_validator._valid_quantities(t["cargo"]): return false
+		if t.has("owners"):
+			if not t["owners"] is Dictionary or t["owners"].size() != t["members"].size(): return false
+			var total := {}
+			for actor in t["owners"]:
+				if actor not in t["members"] or not t["owners"][actor] is Dictionary or not cargo_validator._valid_quantities(t["owners"][actor]): return false
+				var units := 0
+				for item in t["owners"][actor]:
+					units += int(t["owners"][actor][item])
+					total[item] = int(total.get(item,0))+int(t["owners"][actor][item])
+				if units > trips.CAPACITY_PER_LIVING_MEMBER: return false
+			if total != t["cargo"]: return false
 		for actor in t["members"]:
 			if not states.has(actor): return false
 	for id in trips._membership:

@@ -312,10 +312,11 @@ func _personal_inventory(id: String,message: String = "") -> void:
 	for p in session.profiles:
 		if p["id"] == id: name = str(p["first_name"])
 	var info: Dictionary = pack.snapshot()
-	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id)})
+	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id),"usable":session.inventory_access(id),"conditions":session.group.get_state(id).snapshot()["conditions"],"satiety":session.group.get_state(id).satiety})
 	var trip_id: String = session.world.expeditions.trip_of(id)
 	if not trip_id.is_empty():
 		info["cargo"] = session.world.expeditions.trip(trip_id).get("cargo",{})
+		info["owned_cargo"] = session.world.expeditions.owned_cargo(trip_id,id)
 		info["cargo_weight"] = session.world.expeditions.cargo_weight(trip_id)
 		info["cargo_capacity"] = session.world.expeditions.cargo_capacity_grams(trip_id)
 	hud.show_personal_inventory(id,info,message)

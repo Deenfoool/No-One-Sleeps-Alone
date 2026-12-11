@@ -13,11 +13,8 @@ func trade(id: String,trip: String,actor: String,trips) -> bool:
 	if c.is_empty() or c["status"] != "contact" or trips.phase_of(actor) != "on_site" or trips.trip_of(actor) != trip: return false
 	var t: Dictionary = trips._trips[trip]
 	if t["location"] != c["location"] or actor not in trips.living_members(trip): return false
-	var meal: int = int(t["cargo"].get("meal",0))
-	if meal < 2 or int(c["stock"].get("medicine",0)) < 1: return false
-	if meal == 2: t["cargo"].erase("meal")
-	else: t["cargo"]["meal"] = meal-2
-	t["cargo"]["medicine"] = int(t["cargo"].get("medicine",0))+1
+	if int(c["stock"].get("medicine",0)) < 1: return false
+	if not trips.trade_cargo(trip,actor,{"meal":2},{"medicine":1}): return false
 	c["stock"]["medicine"] -= 1
 	c["stock"]["meal"] = int(c["stock"].get("meal",0))+2
 	c["trust"] += 5

@@ -168,7 +168,12 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 			if storage_access(id): ok = pack.give(home.shelter.stock,item,quantity)
 		"transfer":
 			for peer in inventory_peers(id):
-				if peer["id"] == target: ok = pack.transfer(inventories[target],item,quantity)
+				if peer["id"] == target:
+					var other: Personal = inventories[target]
+					if quantity > 0 and quantity <= Personal.Stock.MAX_AMOUNT and int(Personal.Catalog.WEIGHTS.get(item,0))*quantity <= other.free_weight()-world.expeditions.reserved_weight(target):
+						ok = pack.transfer(other,item,quantity)
+		"use":
+			if quantity == 1: ok = _use_personal(id,item,target)
 		"equip":
 			if actor_zone(id) == "home": ok = pack.equip(item)
 		"unequip":
@@ -178,6 +183,25 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 		_refresh(id)
 		if verb == "transfer": _refresh(target)
 	return ok
+
+func _use_personal(id: String,item: String,target: String) -> bool:
+	var pack: Personal = inventories[id]
+	var state = group.get_state(id)
+	if item == "meal":
+		if state.satiety >= 100.0 or not pack.stock.take("meal",1): return false
+		if not state.eat():
+			pack.stock.add("meal",1)
+			return false
+	elif item == "medicine":
+		if not state.conditions.has(target) or state.conditions[target].treated: return false
+		if not pack.stock.transact({"medicine":1,"bandage":1}): return false
+		if not state.treat_condition(target,10.0):
+			pack.stock.transact({},{"medicine":1,"bandage":1})
+			return false
+	else: return false
+	pack.revision += 1
+	_log("Личные припасы: "+str(Personal.Catalog.ITEMS[item])+" / использовано")
+	return true
 
 func actor_zone(id: String) -> String:
 	var phase: String = world.expeditions.phase_of(id)
@@ -245,7 +269,7 @@ func _refresh(id: String) -> void:
 				o.autonomous = false
 				o.duration_minutes = 2
 				o.travel_minutes = 12
-				o.enabled = verb == "decline" or int(trip["cargo"].get("meal",0)) >= 2
+				o.enabled = verb == "decline" or int(world.expeditions.owned_cargo(trip["id"],id).get("meal",0)) >= 2
 				offers.append(o)
 			group.ai.set_offers(id,offers)
 
