@@ -541,7 +541,13 @@ func _context(target: String,at: Vector2) -> void:
 		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})
 	if actions.is_empty() and not objects.has(target): return
-	hud.show_context(id,objects[target][1] if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый"),actions,at)
+	var dialogue: Array[String] = []
+	if zone == "site" and target == "shop_box":
+		for person in session.external.people:
+			if not session._refugee_at(id,person): continue
+			var line: String = session.external.dialogue(person)
+			if not line.is_empty(): dialogue.append(str(session.external.people[person]["profile"]["first_name"])+": "+line)
+	hud.show_context(id,objects[target][1] if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый"),actions,at,"\n\n".join(dialogue))
 
 func _pause() -> void:
 	if not modal_pause:

@@ -196,11 +196,11 @@ func _refugee_at(id: String,person: String) -> bool:
 	var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
 	return trip.get("location","") == external.people[person]["location"] and group._contexts[id].perceived_threat < 0.25
 
-func _on_promise_resolved(person: String,actor: String,kept: bool,minute: int) -> void:
-	var witnesses: Array[String] = [actor]
+func _on_promise_resolved(person: String,actor: String,performer: String,kept: bool,minute: int) -> void:
+	var witnesses: Array[String] = [performer]
 	for p in profiles:
 		var other := str(p["id"])
-		if other != actor and _social_near(actor,other): witnesses.append(other)
+		if other != performer and _social_near(performer,other): witnesses.append(other)
 	group.social.notify("pledge:"+person,"external_promise_kept" if kept else "external_promise_broken",actor,person,witnesses,minute)
 
 func _refugee_offers(id: String) -> Array:
@@ -635,6 +635,15 @@ func comfort_command(id: String,target: String) -> bool:
 	_refresh(id)
 	return apply_command({"kind":"order","actor":id,"action":"social:comfort:"+target,"append":false})
 
+func _share_promise_news(a: String,b: String) -> void:
+	for person in external.people:
+		var record: Dictionary = external.people[person]["story"]
+		if record["promise"] not in ["kept","broken"]: continue
+		var event := "pledge:"+str(person)
+		if not group.social._books[a].has_event(event) and not group.social._books[b].has_event(event): continue
+		var witnesses: Array[String] = [a,b]
+		group.social.notify(event,"external_promise_kept" if record["promise"] == "kept" else "external_promise_broken",record["actor"],person,witnesses,int(record["resolved"]))
+
 func _social_tick(minute: int) -> void:
 	if minute % 30 != 0: return
 	var ids: Array = []
@@ -663,6 +672,7 @@ func _social_tick(minute: int) -> void:
 					if interactions.record(group.social,"insult",pair[0],pair[1]): _log("Между выжившими произошла ссора.")
 			var pair_ids: Array[String] = [a,b]
 			interactions.share_news(group.social,pair_ids)
+			_share_promise_news(a,b)
 
 func _observe_death(id: String) -> void:
 	if interactions.deaths.has(id): return

@@ -427,6 +427,8 @@ func show_factions(contacts: Array,people: Array = [],visit: Dictionary = {}) ->
 		var promise := str(story.get("promise","none"))
 		if promise != "none": v.add_child(UI.wrap_label(str({"active":"Обещано вернуться с медикаментом и бинтом","kept":"Обещание выполнено","broken":"Обещание нарушено"}[promise])))
 		if promise == "active": v.add_child(UI.wrap_label("Крайний срок: день %d, %02d:%02d" % [floori(float(story["due"])/1440.0)+1,floori(float(story["due"]%1440)/60.0),story["due"]%60],UI.AMBER))
+		if p["phase"] == "relocating": v.add_child(UI.wrap_label("Направление: "+str({"north":"Северные","mechanics":"Механики"}.get(story.get("destination",""),"Неизвестно"))))
+		if story.get("reunion",false): v.add_child(UI.wrap_label("Повторная встреча состоялась."))
 	v.add_child(UI.button("Обновить",func(): factions_requested.emit()))
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
@@ -706,14 +708,19 @@ func close_context() -> void:
 		_context.queue_free()
 	_context = null
 
-func show_context(actor: String,title: String,actions: Array,at: Vector2) -> void:
+func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogue: String = "") -> void:
 	close_context()
 	_context = PanelContainer.new()
 	add_child(_context)
-	_context.custom_minimum_size.x = 290
+	_context.custom_minimum_size.x = 320
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(minf(440.0,size.x*0.9),minf(size.y*0.8,maxf(100.0,55.0+actions.size()*54.0+(145.0 if not dialogue.is_empty() else 0.0))))
+	_context.add_child(scroll)
 	var v := VBoxContainer.new()
-	_context.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
 	v.add_child(UI.label(title,20))
+	if not dialogue.is_empty(): v.add_child(UI.wrap_label(dialogue,UI.AMBER))
 	for action in actions:
 		var id: String = str(action.get("id",""))
 		if id.is_empty(): continue

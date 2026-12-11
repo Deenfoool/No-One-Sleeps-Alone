@@ -18,7 +18,7 @@ var visitor: Dictionary = {}
 var visit_serial: int = 0
 var last_visit: Dictionary = {}
 signal news(message: String)
-signal promise_resolved(person: String,actor: String,kept: bool,minute: int)
+signal promise_resolved(person: String,actor: String,performer: String,kept: bool,minute: int)
 
 func setup(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -67,7 +67,7 @@ func decide(id: String,verb: String,actor: String,trip: String,pack,roster_size:
 			if not Story.pledge(p,actor,current_minute): return false
 		"aid":
 			if not pack.stock.transact(AID_COST): return false
-			_resolve_promise(id,true)
+			_resolve_promise(id,true,actor)
 			p["story"]["trust"] = clampi(int(p["story"]["trust"])+20,-100,100)
 			pack.revision += 1
 			p["phase"] = "helped"
@@ -78,22 +78,23 @@ func decide(id: String,verb: String,actor: String,trip: String,pack,roster_size:
 			p["phase"] = "escorting"
 			p["trip"] = trip
 		"refuse":
-			_resolve_promise(id,false)
+			_resolve_promise(id,false,actor)
 			p["phase"] = "departed"
 	news.emit(str(p["profile"]["first_name"])+": "+str({"promise":"группа пообещала вернуться с медикаментом и бинтом","aid":"рана обработана","invite":"согласие идти с группой","refuse":"выживший ушёл искать другое убежище"}[verb]))
 	return true
 
-func _resolve_promise(id: String,kept: bool) -> void:
+func _resolve_promise(id: String,kept: bool,performer: String = "") -> void:
 	var p: Dictionary = people[id]
 	if not Story.resolve(p,kept,current_minute): return
 	news.emit(str(p["profile"]["first_name"])+(": обещание выполнено." if kept else ": обещание не выполнено."))
-	promise_resolved.emit(id,str(p["story"]["actor"]),kept,current_minute)
+	var actor := str(p["story"]["actor"])
+	promise_resolved.emit(id,actor,actor if performer.is_empty() else performer,kept,current_minute)
 
 func can_relocate(id: String,faction: String,factions: Factions,trips) -> bool:
 	if not people.has(id) or not factions.records.has(faction): return false
 	var p: Dictionary = people[id]
 	var r: Dictionary = factions.records[faction]
-	return p["phase"] == "helped" and p["known"] and p["story"]["destination"].is_empty() and current_minute < int(p["due"]) and current_minute+Story.TRAVEL_MINUTES <= Story.END and r["known"] and int(r["trust"]) >= 10 and int(settlements[faction]["stability"]) >= 35 and _safe_site(trips,FactionCatalog.ENTRIES[faction]["location"])
+	return p["phase"] == "helped" and p["known"] and p["story"]["destination"].is_empty() and current_minute < int(p["due"]) and current_minute+Story.TRAVEL_MINUTES <= Story.END and r["known"] and int(r["trust"]) >= 10 and int(settlements[faction]["stability"]) >= 35 and _safe_site(trips,FactionCatalog.ENTRIES[faction]["location"],false)
 
 func relocate(id: String,faction: String,factions: Factions,trips) -> bool:
 	if not can_relocate(id,faction,factions,trips): return false
@@ -126,8 +127,8 @@ func joined(id: String) -> void:
 	people[id]["phase"] = "joined"
 	news.emit(str(people[id]["profile"]["first_name"])+" присоединился к группе.")
 
-func _safe_site(trips,location_id: String) -> bool:
-	if trips._location_locks.has(location_id): return false
+func _safe_site(trips,location_id: String,exclude_player: bool = true) -> bool:
+	if exclude_player and trips._location_locks.has(location_id): return false
 	var loc = trips.location(location_id)
 	if loc == null or not loc.reachable: return false
 	for enemy in loc.site.combat._infected.values():
@@ -191,7 +192,7 @@ func step(minute: int,factions: Factions,trips) -> void:
 		if p["phase"] == "relocating" and minute >= int(p["story"]["arrival"]):
 			var faction := str(p["story"]["destination"])
 			var destination: String = FactionCatalog.ENTRIES[faction]["location"]
-			if _safe_site(trips,destination) and int(settlements[faction]["stability"]) >= 35:
+			if _safe_site(trips,destination,false) and int(settlements[faction]["stability"]) >= 35 and int(factions.records[faction]["trust"]) >= 10:
 				p["location"] = destination
 				p["phase"] = "settled"
 				news.emit(str(p["profile"]["first_name"])+" добрался до "+str(FactionCatalog.ENTRIES[faction]["name"])+".")
@@ -323,6 +324,9 @@ func public_visit() -> Dictionary:
 	r["name"] = FactionCatalog.ENTRIES[r["faction"]]["name"]
 	r["remaining"] = maxi(0,int(r["due"])-current_minute)
 	return r
+
+func dialogue(id: String) -> String:
+	return Story.dialogue(people[id]) if people.has(id) else ""
 
 func public_people() -> Array:
 	var result := []

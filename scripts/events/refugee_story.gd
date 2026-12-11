@@ -27,6 +27,24 @@ static func resolve(p: Dictionary,kept: bool,minute: int) -> bool:
 	story["trust"] = clampi(int(story["trust"])+(10 if kept else -15),-100,100)
 	return true
 
+static func dialogue(p: Dictionary) -> String:
+	var story: Dictionary = p["story"]
+	var profession := str(p["profile"].get("profession_name",""))
+	match p["phase"]:
+		"waiting":
+			if story["promise"] == "broken": return "Я думал, вы уже не придёте. Если лекарства всё-таки есть, я приму помощь."
+			if story["promise"] == "active": return "Я подожду здесь до обещанного срока. Только не забудьте про меня."
+			if "withdrawn" in p["profile"].get("negative_traits",[]): return "Не подходите близко. Мне нужен бинт и лекарство. Больше ничего."
+			if "anxious" in p["profile"].get("negative_traits",[]): return "Вы настоящие? Я уже не понимаю, сколько времени здесь сижу. Помогите с раной, пожалуйста."
+			return "Мне нужны лекарство и бинт. До всего этого я работал по профессии: "+profession+". Может, ещё пригожусь."
+		"helped":
+			if story["promise"] == "kept": return "Вы вернулись, как обещали. Спасибо. Теперь я хотя бы могу идти. Где мне безопаснее остаться?"
+			return "Спасибо, мне полегче. Я могу пойти с вами или попробовать добраться до другого убежища."
+		"settled":
+			if story["reunion"]: return "Здесь пока держимся. Я помню, что вы для меня сделали."
+			return "Это вы! Я добрался сюда. Рассказал бы местным, кому обязан тем, что ещё жив."
+	return ""
+
 static func valid(data: Variant,minute: int,ids: Array,factions: Dictionary) -> bool:
 	if not data is Dictionary: return false
 	if data.get("promise") not in ["none","active","kept","broken"] or not data.get("actor") is String or not data.get("destination") is String or not data.get("reunion") is bool: return false
