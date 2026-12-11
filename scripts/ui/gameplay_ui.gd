@@ -397,7 +397,7 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
 	for item in extra.get("life_log",[]):
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
-	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
+	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
 	var names: Dictionary = extra.get("names",{})
 	for item in extra.get("memories",[]):
 		var subject := str(names.get(item.get("subject_id",""),""))

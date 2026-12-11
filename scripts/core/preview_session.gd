@@ -227,7 +227,15 @@ func _moral_choice(actor: String,person: String,verb: String) -> void:
 	for p in profiles:
 		var other := str(p["id"])
 		if other != actor and _social_near(actor,other): witnesses.append(other)
-	group.social.notify("refugee:"+person+":"+verb,"aid_stranger" if verb == "aid" else "refuse_stranger",actor,person,witnesses,clock.elapsed_minutes)
+	var resources: Array = ["medicine","bandage"] if external.people.has(person) else [external.visitor.get("item","water")]
+	var scarce := false
+	for item in resources:
+		var reserve: int = 2 if item in ["medicine","bandage"] else maxi(2,_home_actors().size())
+		var known_amount: int = home.shelter.stock.amount(item)+inventories[actor].stock.amount(item)
+		if known_amount < reserve: scarce = true
+	var kind := "aid_stranger" if verb == "aid" else "refuse_stranger"
+	if scarce: kind += "_scarce"
+	group.social.notify("refugee:"+person+":"+verb,kind,actor,person,witnesses,clock.elapsed_minutes)
 
 func _add_city_locations() -> void:
 	var ids: Array = City.CONTENT.keys()

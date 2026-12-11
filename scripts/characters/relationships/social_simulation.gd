@@ -93,9 +93,13 @@ func notify(id: String, kind: String, actor: String, target: String,
 		if kind == "shared_work" and observer == actor:
 			subject = target
 			scale = 1.0
-		elif kind in ["aid_stranger","refuse_stranger"]:
-			# Moral response depends on personality; refusal is not universally condemned.
-			scale = 1.0 if state.has_trait("empathetic") or state.has_trait("caring") or state.has_trait("selfless") else (0.25 if kind == "aid_stranger" else 0.0)
+		elif kind.begins_with("aid_stranger") or kind.begins_with("refuse_stranger"):
+			# Same choice, different witnesses. Scarcity creates a genuine disagreement.
+			var altruistic := state.has_trait("empathetic") or state.has_trait("caring") or state.has_trait("selfless")
+			var cautious := state.has_trait("frugal") or state.has_trait("anxious")
+			if kind == "aid_stranger_scarce": scale = 1.0 if altruistic else (-0.75 if cautious else 0.0)
+			elif kind == "refuse_stranger_scarce": scale = 0.35 if altruistic else (-0.5 if cautious else 0.0)
+			else: scale = 1.0 if altruistic else (0.25 if kind == "aid_stranger" else 0.0)
 		elif kind == "intro_sacrifice" and observer != actor:
 			scale = 1.0
 		elif observer == target and observer != actor and kind != "death":
