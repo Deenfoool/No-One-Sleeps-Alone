@@ -5,6 +5,7 @@ const UI = preload("res://scripts/ui/survival_theme.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
+const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Traits = preload("res://scripts/characters/personality/trait_catalog.gd")
 const SKILLS := {"mechanics":"Механика","construction":"Строительство","medicine":"Медицина","cooking":"Кулинария","shooting":"Стрельба","melee":"Ближний бой","social":"Общение"}
 var settings := Settings.new()
@@ -22,6 +23,7 @@ var _settings_from: String = "main"
 var _settings_tab: String = "video"
 var _capture_action: String = ""
 var ironman_selected: bool = false
+var difficulty_selected: String = Rules.DEFAULT
 var _capture_button: Button
 var _quit_dialog: ConfirmationDialog
 var _delete_dialog: ConfirmationDialog
@@ -192,13 +194,14 @@ func show_main() -> void:
 func _new_game() -> void:
 	roster = null
 	ironman_selected = false
+	difficulty_selected = Rules.DEFAULT
 	chosen_house = ""
 	selected = 0
 	SessionLaunch.last_error = ""
 	show_campaign()
 
 func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
-	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected):
+	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected,difficulty_selected):
 		show_confirm()
 		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
@@ -269,6 +272,16 @@ func show_campaign() -> void:
 	input.text = str(seed_value) if roster != null else ""
 	panel.add_child(UI.wrap_label("Оставьте поле пустым, чтобы создать случайный мир.",UI.MUTED))
 	panel.add_child(input)
+	var difficulty := OptionButton.new()
+	for id in Rules.ORDER:
+		difficulty.add_item(str(Rules.preset(id)["title"]))
+	difficulty.select(Rules.ORDER.find(difficulty_selected))
+	_setting_row(panel,"Сложность",difficulty)
+	var difficulty_info := UI.wrap_label(str(Rules.preset(difficulty_selected)["description"]),UI.MUTED)
+	panel.add_child(difficulty_info)
+	difficulty.item_selected.connect(func(index):
+		difficulty_selected = Rules.ORDER[index]
+		difficulty_info.text = str(Rules.preset(difficulty_selected)["description"]))
 	var iron := CheckButton.new()
 	iron.text = "Железный человек — один слот, без загрузки во время игры"
 	iron.button_pressed = ironman_selected
@@ -415,6 +428,7 @@ func show_confirm() -> void:
 	for house in available_houses:
 		if house["id"] == chosen_house: house_title = str(house["title"])
 	p.add_child(UI.label("Убежище: "+house_title,18,UI.MUTED))
+	p.add_child(UI.label("Сложность: "+str(Rules.preset(difficulty_selected)["title"]),18,UI.MUTED))
 	p.add_child(UI.label("Режим: "+("Железный человек" if ironman_selected else "Обычная кампания"),18,UI.MUTED))
 	if not SessionLaunch.last_error.is_empty():
 		p.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED))
@@ -426,9 +440,9 @@ func show_confirm() -> void:
 	v.add_child(UI.button("НАЗАД",show_houses))
 
 const INTRO := [
-	{"art":"city","title":"ПОСЛЕДНИЕ ДНИ","body":"Связь с внешним миром пропала. Эпидемия N-17 добралась до города. Электричество отключено, дороги заблокированы."},
-	{"art":"checkpoint","title":"ПОСЛЕДНИЙ СИГНАЛ","body":"По радио передали сообщение: последняя эвакуация состоится через тридцать дней. Больше никто не ответил."},
-	{"art":"forest","title":"НИКТО НЕ СПИТ ОДИН","body":"Вас осталось четверо. Дом на окраине стал вашим убежищем. Сохраните тепло, найдите припасы и берегите друг друга. Теперь всё зависит от вас."}
+	{"art":"checkpoint","title":"ПОСЛЕДНИЙ СИГНАЛ","body":"Ночь. Эпидемия N-17. Эвакуационный автобус ПАЗ пробирается сквозь метель. Последний эвакуационный коридор закроется через тридцать дней."},
+	{"art":"bus","title":"АВАРИЯ","body":"Встречная машина вылетает из пурги. Удар. Тишина. Через час шестеро выживших выбираются из перевёрнутого автобуса. Шум привлёк заражённых."},
+	{"art":"forest","title":"НИКТО НЕ СПИТ ОДИН","body":"Группа бежит через лес. Один человек падает, другой остаётся отвлечь заражённых. Четверо добираются до дома на окраине. Дверь закрывается. Теперь нужно выжить."}
 ]
 var intro_index: int = 0
 

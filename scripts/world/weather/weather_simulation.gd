@@ -36,9 +36,12 @@ var visibility_factor: float = 0.25
 var _offset: float = -6.0
 var _target_heading: float = 0.0
 var _temperature_bias: float = 0.0
+# Immutable campaign policy; reconstructed from saved difficulty before restoring RNG/weather state.
+var climate_offset: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
-func _init(seed_value: int = 0,opening_blizzard: bool = true) -> void:
+func _init(seed_value: int = 0,opening_blizzard: bool = true,climate: float = 0.0) -> void:
+	climate_offset = clampf(climate,-6.0,3.0) if is_finite(climate) else 0.0
 	_rng.seed = seed_value
 	front = "blizzard" if opening_blizzard else "overcast"
 	var f: Dictionary = FRONTS[front]
@@ -59,7 +62,7 @@ func _minute_of_day() -> int:
 func _temperature_target() -> float:
 	# Minimum around 05:00, maximum around 17:00; simplified daily curve.
 	var daily: float = cos(TAU*(float(_minute_of_day())-1020.0)/1440.0)*3.0
-	return clampf(-14.0 + daily + _offset + _temperature_bias,-35.0,-2.0)
+	return clampf(-14.0 + daily + _offset + _temperature_bias + climate_offset,-35.0,-2.0)
 
 func _update_light() -> void:
 	var m: int = _minute_of_day()

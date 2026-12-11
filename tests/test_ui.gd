@@ -67,6 +67,7 @@ func run() -> void:
 	check(menu.page_name == "main","main")
 	menu.show_campaign()
 	check(menu.page_name == "campaign","campaign page")
+	menu.difficulty_selected = "hard"
 	menu.roster = Roster.new(42)
 	menu.show_roster()
 	check(menu.page_name == "roster" and menu.roster.size() == 4,"roster page")
@@ -85,7 +86,7 @@ func run() -> void:
 	menu._intro_back()
 	menu._intro_back()
 	check(menu.page_name == "confirm","intro back preserves setup")
-	check(menu.roster.size() == 4 and menu.chosen_house == "preview_house","setup retained")
+	check(menu.roster.size() == 4 and menu.chosen_house == "preview_house" and menu.difficulty_selected == "hard","setup retained")
 	menu.show_houses()
 	check(menu.page_name == "houses" and menu.campaign_available,"campaign launch available")
 	for id in ["video","audio","controls","game"]:

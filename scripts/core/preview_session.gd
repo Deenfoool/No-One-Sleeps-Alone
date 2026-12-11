@@ -1,6 +1,7 @@
 extends Node
 ## Deterministic integration sandbox. Separate from final campaign and Blender geometry.
 const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
+const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
@@ -39,6 +40,7 @@ var pending_exits: Dictionary = {}
 var journal: Array = []
 var initialized: bool = false
 var ironman: bool = false
+var difficulty: String = Rules.DEFAULT
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -48,7 +50,8 @@ const Encounters = preload("res://scripts/events/npc_encounters.gd")
 var encounters := Encounters.new()
 
 func setup(data: Dictionary) -> bool:
-	if initialized: return false
+	if initialized or not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
+	difficulty = str(data.get("difficulty",Rules.DEFAULT))
 	seed_value = data["seed"]
 	ironman = bool(data.get("ironman",false))
 	profiles.assign(data["profiles"])
@@ -56,7 +59,7 @@ func setup(data: Dictionary) -> bool:
 	clock.set_process(false)
 	group.bind_clock(clock)
 	home.bind_group(group)
-	weather.bind_group(group,home,seed_value)
+	weather.bind_group(group,home,seed_value,true,float(Rules.preset(difficulty)["cold"]))
 	world.bind_group(group,home,null,seed_value)
 	home.shelter.add_room("room",12.0,0.8,0.5)
 	for id in HOME_OBJECTS:
@@ -66,9 +69,8 @@ func setup(data: Dictionary) -> bool:
 		obj.room_id = "room"
 		obj.switched_on = id in ["heater","lamp"]
 		home.shelter.add_object(obj)
-	for id in {"meal":12,"raw_food":10,"water":10,"wood":12,"metal":4,"cloth":4,"components":3,"medicine":4,"bandage":4,"boards":4,"fuel":3,"ammo":0}:
-		var qty: int = {"meal":12,"raw_food":10,"water":10,"wood":12,"metal":4,"cloth":4,"components":3,"medicine":4,"bandage":4,"boards":4,"fuel":3,"ammo":0}[id]
-		if qty > 0: home.shelter.stock.add(id,qty)
+	var stock := Rules.starting_stock(difficulty)
+	for id in stock: home.shelter.stock.add(id,int(stock[id]))
 	var loc := Location.new()
 	loc.id = "preview_shop"
 	loc.site.combat._rng.seed = seed_value+2
@@ -77,11 +79,12 @@ func setup(data: Dictionary) -> bool:
 	loc.travel_minutes = 15
 	loc.discovered = true
 	loc.site.environment.add_room("room",5.0,0.5,0.5)
-	loc.supplies.add("meal",8)
-	loc.supplies.add("wood",6)
-	loc.supplies.add("medicine",3)
-	loc.add_container("shop_shelf","room","shop_shelf",{"meal":8})
-	loc.add_container("shop_box","room","shop_box",{"wood":6,"medicine":3})
+	var shelf_stock := Rules.site_stock(difficulty,{"meal":8})
+	var box_stock := Rules.site_stock(difficulty,{"wood":6,"medicine":3})
+	for contents in [shelf_stock,box_stock]:
+		for item in contents: loc.supplies.add(item,int(contents[item]))
+	loc.add_container("shop_shelf","room","shop_shelf",shelf_stock)
+	loc.add_container("shop_box","room","shop_box",box_stock)
 	world.expeditions.add_location(loc)
 	group.ai.travel_requested.connect(_travel)
 	group.ai.action_finished.connect(_finished)
@@ -378,7 +381,7 @@ func restore(data: Dictionary) -> bool:
 	return index == history.size()
 
 func save_data() -> Dictionary:
-	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","ironman":ironman,"minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
+	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","ironman":ironman,"difficulty":difficulty,"minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
 
 func _log(message: String) -> void:
 	journal.append({"time":"День %d %02d:%02d" % [clock.day(),clock.hour(),clock.minute()],"text":message})

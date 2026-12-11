@@ -9,11 +9,11 @@ var _home: Home
 signal weather_updated(snapshot: Dictionary)
 signal front_changed(front: String)
 
-func bind_group(group: Group,home: Home,seed_value: int = 0,opening_blizzard: bool = true) -> bool:
+func bind_group(group: Group,home: Home,seed_value: int = 0,opening_blizzard: bool = true,climate_offset: float = 0.0) -> bool:
 	if group == null or home == null or home.actions == null or is_instance_valid(_group): return false
 	_group = group
 	_home = home
-	weather = Weather.new(seed_value,opening_blizzard)
+	weather = Weather.new(seed_value,opening_blizzard,climate_offset)
 	# Reproduce the same stream if attached to an already advancing clock.
 	for minute in range(1,group.social.current_minute+1):
 		weather.step(minute)

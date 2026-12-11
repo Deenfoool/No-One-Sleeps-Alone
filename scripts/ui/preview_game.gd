@@ -1,6 +1,7 @@
 extends Node3D
 ## Temporary real 3D test scene. Production Blender scenes replace this adapter.
 const Session = preload("res://scripts/core/preview_session.gd")
+const Rules = preload("res://scripts/core/campaign_rules.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
@@ -131,7 +132,7 @@ func _fail(message: String) -> void:
 func _process(delta: float) -> void:
 	if not _ready_ok: return
 	Soundscape.set_context(zone,session.weather.weather.wind)
-	if session.clock.elapsed_minutes < 43200: session.clock.advance_frame(delta,43200)
+	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0: session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
 	else:
 		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
 		status.text = "Наступил срок эвакуации. Завершение кампании ещё недоступно."
@@ -215,7 +216,7 @@ func _update_hud() -> void:
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
 		var task: String = "В пути" if session.actor_zone(id) == "road" else str(a.get("kind","Ожидание"))
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":"Холод" if s.body_temperature < 35.5 else ""})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,30-session.clock.day()+1,"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true

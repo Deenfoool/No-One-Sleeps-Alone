@@ -4,6 +4,7 @@ const Store = preload("res://scripts/saving/slot_store.gd")
 const Session = preload("res://scripts/core/preview_session.gd")
 const LEGACY_PATH := "user://preview_session.dat"
 const VERSION := 2
+const Rules = preload("res://scripts/core/campaign_rules.gd")
 const MANUAL_SLOTS := ["manual_1","manual_2","manual_3","manual_4","manual_5"]
 const AUTOSAVE_MINUTES := 60
 var store := Store.new()
@@ -11,11 +12,11 @@ var pending: Dictionary = {}
 var last_error: String = ""
 var last_notice: String = ""
 
-func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman: bool = false) -> bool:
+func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman: bool = false,difficulty: String = Rules.DEFAULT) -> bool:
 	if ironman and store.exists("ironman"):
 		last_error = "Сначала завершите или удалите существующую кампанию Ironman."
 		return false
-	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman}
+	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman,"difficulty":difficulty}
 	if not valid(candidate):
 		last_error = "Не удалось создать кампанию: проверьте состав группы и убежище."
 		return false
@@ -27,10 +28,11 @@ func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman:
 func valid(data: Variant) -> bool:
 	if not data is Dictionary: return false
 	if not data.get("ironman",false) is bool: return false
+	if not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
 	if data.has("slot") and bool(data.get("ironman",false)) != (data["slot"] == "ironman"): return false
 	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
-	if data["minute"] < 0 or data["minute"] > 43200 or data.get("speed") not in [1,2,4]: return false
+	if data["minute"] < 0 or data["minute"] > Rules.DURATION_MINUTES or data.get("speed") not in [1,2,4]: return false
 	var profiles = data.get("profiles")
 	if not profiles is Array or profiles.size() != 4: return false
 	var ids: Dictionary = {}
@@ -122,6 +124,7 @@ func slot_info(slot: String) -> Dictionary:
 			for s in states.values():
 				if s is Dictionary and float(s.get("health",0)) > 0.0: alive += 1
 	var detail: String = "День %d · %02d:%02d · живых %d" % [floori(float(m)/1440.0)+1,floori(float(m%1440)/60.0),m%60,alive]
+	detail += " · "+str(Rules.preset(str(data.get("difficulty",Rules.DEFAULT)))["title"])
 	if date > 0: detail += " · "+Time.get_datetime_string_from_unix_time(date,true)+" UTC"
 	if candidates[0]["recovered"]: detail += " · резервная копия"
 	return {"id":slot,"title":label,"exists":true,"available":true,"detail":detail,"saved_at":stamp}
