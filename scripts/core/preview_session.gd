@@ -67,8 +67,10 @@ var reserve_alerts: Dictionary = {}
 const Encounters = preload("res://scripts/events/npc_encounters.gd")
 const Factions = preload("res://scripts/events/faction_runtime.gd")
 const FactionCatalog = preload("res://scripts/events/faction_catalog.gd")
+const External = preload("res://scripts/events/external_world.gd")
 var encounters := Encounters.new()
 var factions := Factions.new()
+var external := External.new()
 
 func setup(data: Dictionary) -> bool:
 	if initialized or not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
@@ -99,6 +101,8 @@ func setup(data: Dictionary) -> bool:
 	defense.setup(home.shelter,difficulty,seed_value+201)
 	defense.warning.connect(_defense_warning)
 	factions.news.connect(_log)
+	external.setup(seed_value)
+	external.news.connect(_log)
 	defense.site.site.combat.combat_event.connect(_home_combat_event)
 	var stock := Rules.starting_stock(difficulty)
 	for id in stock: home.shelter.stock.add(id,int(stock[id]))
@@ -132,37 +136,85 @@ func setup(data: Dictionary) -> bool:
 	world.expedition_event.connect(func(event): _log(str(event["trip_id"])+": "+str(event["kind"])))
 	group.after_world_tick.connect(_tick)
 	group.survivor_updated.connect(_on_survivor_updated)
-	for i in range(profiles.size()):
-		var p: Dictionary = profiles[i]
-		var profile := Profile.new()
-		profile.id = p["id"]
-		profile.positive_traits.assign(p["positive_traits"])
-		profile.negative_traits.assign(p["negative_traits"])
-		profile.mixed_traits.assign(p["mixed_traits"])
-		profile.health_conditions.assign(p["health_conditions"])
-		var s := State.new(profile)
-		s.apply_intro_state(seed_value+i)
-		var c := Context.new()
-		var pack := Personal.new()
-		inventories[s.survivor_id] = pack
-		c.clothing_insulation = pack.insulation()
-		group.register_survivor(s,c)
-		home.register_actor(s,c,p["skills"],p["interests"])
-		world.register_actor(s,c)
-		world.expeditions.personal[s.survivor_id] = pack
-		defense.site.site.combat.register_survivor(s)
-		defense.site.site.combat.bind_inventory(s.survivor_id,pack)
-		home.actions.set_location(s.survivor_id,"room")
-		home.external_offer_actors[s.survivor_id] = true
-		positions[s.survivor_id] = Vector2(-1.5+i,0)
-		group.ai.configure(s.survivor_id,true)
-		_refresh(s.survivor_id)
+	for i in range(profiles.size()): _register_profile(profiles[i],i)
 	var ids: Array[String] = []
-	for p in profiles: ids.append(p["id"])
+	for i in range(mini(4,profiles.size())): ids.append(profiles[i]["id"])
 	group.social.apply_intro_memories(ids,0)
 	initialized = true
 	_log("Группа добралась до убежища. Необходимо проверить припасы и подготовиться к холодам.")
 	return true
+
+func _register_profile(p: Dictionary,i: int,health: int = 65) -> void:
+	var profile := Profile.new()
+	profile.id = p["id"]
+	profile.positive_traits.assign(p["positive_traits"])
+	profile.negative_traits.assign(p["negative_traits"])
+	profile.mixed_traits.assign(p["mixed_traits"])
+	profile.health_conditions.assign(p["health_conditions"])
+	var s := State.new(profile)
+	if i < 4: s.apply_intro_state(seed_value+i)
+	else:
+		s.health = float(health)
+		s.satiety = 35.0
+		s.hydration = 35.0
+		s.energy = 30.0
+		s.body_temperature = 35.8
+		s.fear = 65.0
+		s.morale = 40.0
+	var c := Context.new()
+	var pack := Personal.new()
+	inventories[s.survivor_id] = pack
+	c.clothing_insulation = pack.insulation()
+	group.register_survivor(s,c)
+	home.register_actor(s,c,p["skills"],p["interests"])
+	world.register_actor(s,c)
+	world.expeditions.personal[s.survivor_id] = pack
+	defense.site.site.combat.register_survivor(s)
+	defense.site.site.combat.bind_inventory(s.survivor_id,pack)
+	home.actions.set_location(s.survivor_id,"room")
+	home.external_offer_actors[s.survivor_id] = true
+	positions[s.survivor_id] = Vector2(-1.5+i,0) if i < 4 else EXIT
+	group.ai.configure(s.survivor_id,true)
+	_refresh(s.survivor_id)
+	
+func _complete_recruitment(trip_id: String) -> void:
+	for id in external.returning(trip_id):
+		var p: Dictionary = external.people[id]
+		if profiles.size() >= External.MAX_ROSTER: continue
+		profiles.append(p["profile"].duplicate(true))
+		_register_profile(profiles.back(),profiles.size()-1,int(p["health"]))
+		external.joined(id)
+		var witnesses: Array[String] = [id]
+		group.social.notify("recruit:"+id,"rescue",p["helper"],id,witnesses,clock.elapsed_minutes)
+
+func _refugee_at(id: String,person: String) -> bool:
+	if not external.people.has(person) or not inventory_access(id) or actor_zone(id) != "site": return false
+	var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
+	return trip.get("location","") == external.people[person]["location"] and group._contexts[id].perceived_threat < 0.25
+
+func _refugee_offers(id: String) -> Array:
+	var result := []
+	for person in external.people:
+		if not _refugee_at(id,person) or not external.people[person]["known"] or external.people[person]["phase"] not in ["waiting","helped"]: continue
+		for verb in ["aid","invite","refuse"]:
+			var o := Offer.new()
+			o.id = "refugee:"+person+":"+verb
+			o.target_id = "shop_box"
+			o.slot_id = "refugee:"+person
+			o.kind = "interact"
+			o.autonomous = false
+			o.duration_minutes = 15 if verb == "aid" else 5
+			o.travel_minutes = 12
+			o.enabled = external.available(person,verb,inventories[id],profiles.size())
+			result.append(o)
+	return result
+
+func _moral_choice(actor: String,person: String,verb: String) -> void:
+	var witnesses: Array[String] = [actor]
+	for p in profiles:
+		var other := str(p["id"])
+		if other != actor and _social_near(actor,other): witnesses.append(other)
+	group.social.notify("refugee:"+person+":"+verb,"aid_stranger" if verb == "aid" else "refuse_stranger",actor,person,witnesses,clock.elapsed_minutes)
 
 func _add_city_locations() -> void:
 	var ids: Array = City.CONTENT.keys()
@@ -601,7 +653,7 @@ func _faction_offers(id: String) -> Array:
 	var result := []
 	for faction in factions.records:
 		if not _faction_at(id,faction) or not factions.records[faction]["known"]: continue
-		for verb in ["gift","trade","accept","deliver","cancel","pact"]:
+		for verb in ["gift","trade","accept","deliver","cancel","pact","aid","support_meal","support_water"]:
 			var o := Offer.new()
 			o.id = "faction:"+faction+":"+verb
 			o.target_id = "shop_box"
@@ -610,7 +662,10 @@ func _faction_offers(id: String) -> Array:
 			o.autonomous = false
 			o.duration_minutes = 5
 			o.travel_minutes = 12
-			o.enabled = factions.available(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
+			if verb in ["aid","support_meal","support_water"]:
+				o.enabled = external.can_support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
+				if external.support_item(factions,faction,verb).is_empty(): continue
+			else: o.enabled = factions.available(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 			result.append(o)
 	return result
 
@@ -637,6 +692,7 @@ func _refresh(id: String) -> void:
 		offers.append_array(_personal_offers(id))
 		offers.append_array(_social_offers(id))
 		offers.append_array(_faction_offers(id))
+		offers.append_array(_refugee_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
 		if contact.get("status","") == "contact" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
@@ -711,11 +767,22 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("refugee:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var person := action.get_slice(":",1)
+		var verb := action.get_slice(":",2)
+		var ok: bool = _refugee_at(id,person) and world.site_actions.position(id).get("point","") == "shop_box" and external.decide(person,verb,id,world.expeditions.trip_of(id),inventories[id],profiles.size())
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		if ok and verb in ["aid","refuse"]: _moral_choice(id,person,verb)
+		return
 	if action.begins_with("faction:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var faction := action.get_slice(":",1)
 		var verb := action.get_slice(":",2)
-		var ok: bool = _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box" and factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
+		var ok := false
+		if _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box":
+			if verb in ["aid","support_meal","support_water"]: ok = external.support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
+			else: ok = factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		return
 	if action.begins_with("social:comfort:"):
@@ -815,6 +882,7 @@ func _tick(_minute: int) -> void:
 		if phase == "awaiting_entry":
 			if world.confirm_site_entry(id,"room","exit"):
 				factions.discover(str(trips[id]["location"]))
+				external.discover(str(trips[id]["location"]))
 				# Preview fixture: some seeded shops have a resident with finite supplies.
 				if trips[id]["location"] == City.SHOP_RUNTIME and posmod(seed_value,3) != 0 and encounters.discover("shop_contact","preview_shop",clock.elapsed_minutes,{"medicine":1}):
 					_log("В магазине замечен незнакомец. У ящика предлагает лекарство за две порции еды.")
@@ -826,6 +894,7 @@ func _tick(_minute: int) -> void:
 			var members: Array[String] = world.expeditions.living_members(id)
 			if world.confirm_return(id,"room"):
 				for actor in members: positions[actor] = EXIT
+				_complete_recruitment(id)
 	# The world tick ran before survivor locomotion; defense must use the final contact.
 	var site := current_site()
 	if not site.is_empty():
@@ -833,6 +902,7 @@ func _tick(_minute: int) -> void:
 		for actor in _site_actors(site): world._update_away_context(actor)
 	_defense_tick(_minute)
 	factions.step(_minute)
+	external.step(_minute,factions,world.expeditions)
 	_social_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()

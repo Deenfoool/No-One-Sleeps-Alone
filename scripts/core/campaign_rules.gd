@@ -46,6 +46,7 @@ static func valid_campaign_id(id: Variant) -> bool:
 static func campaign_identity(data: Dictionary) -> String:
 	if valid_campaign_id(data.get("campaign_id")): return str(data["campaign_id"])
 	var parts: Array[String] = [str(data.get("seed",0)),str(data.get("house",""))]
-	for p in data.get("profiles",[]):
-		parts.append(str(p.get("id","")))
+	var profiles: Array = data.get("profiles",[])
+	for i in range(mini(4,profiles.size())):
+		parts.append(str(profiles[i].get("id","")))
 	return "|".join(parts).sha256_text()

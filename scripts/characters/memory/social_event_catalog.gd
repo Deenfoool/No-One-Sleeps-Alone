@@ -2,6 +2,8 @@ extends RefCounted
 ## First-pass gameplay balance; durations are in game days.
 # Values: trust, affinity, attachment, morale, half-life days, permanent fraction.
 const EVENTS := {
+	"aid_stranger":[3.0,4.0,0.0,3.0,4.0,0.0],
+	"refuse_stranger":[-2.0,-3.0,0.0,-3.0,4.0,0.0],
 	"help": [6.0,5.0,1.0,2.0,5.0,0.0],
 	"rescue": [26.0,18.0,15.0,8.0,15.0,0.45],
 	"shared_work": [3.0,3.0,1.0,1.0,3.0,0.0],

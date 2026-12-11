@@ -38,7 +38,8 @@ func valid(data: Variant) -> bool:
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
 	if data["minute"] < 0 or data["minute"] > Rules.DURATION_MINUTES or data.get("speed") not in [1,2,4]: return false
 	var profiles = data.get("profiles")
-	if not profiles is Array or profiles.size() != 4: return false
+	if not profiles is Array or profiles.size() < 4 or profiles.size() > 6: return false
+	if profiles.size() != 4 and (data.get("version") != VERSION or not data.has("state")): return false
 	var ids: Dictionary = {}
 	for p in profiles:
 		if not p is Dictionary or not p.get("id") is String or p["id"].is_empty() or ids.has(p["id"]): return false
