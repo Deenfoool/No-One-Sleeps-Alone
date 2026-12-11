@@ -175,7 +175,7 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 					if quantity > 0 and quantity <= InventoryStock.MAX_AMOUNT and int(InventoryCatalog.WEIGHTS.get(item,0))*quantity <= other.free_weight()-world.expeditions.reserved_weight(target):
 						ok = pack.transfer(other,item,quantity)
 		"use":
-			if quantity == 1: ok = _use_personal(id,item,target)
+			if quantity == 1: ok = _queue_personal_use(id,item,target)
 		"equip":
 			if actor_zone(id) == "home": ok = pack.equip(item)
 		"unequip":
@@ -186,7 +186,49 @@ func inventory_command(id: String,verb: String,item: String,quantity: int = 1,ta
 		if verb == "transfer": _refresh(target)
 	return ok
 
+func _personal_action(item: String,target: String) -> String:
+	if item == "meal": return "personal:eat"
+	if item == "medicine" and not target.is_empty(): return "personal:treat:"+target
+	return ""
+
+func _can_use_personal(id: String,item: String,target: String) -> bool:
+	if not inventory_access(id): return false
+	var pack: Personal = inventories[id]
+	var state = group.get_state(id)
+	if item == "meal": return state.satiety < 100.0 and pack.stock.amount("meal") > 0
+	if item == "medicine": return state.conditions.has(target) and not state.conditions[target].treated and pack.stock.can_apply({"medicine":1,"bandage":1})
+	return false
+
+func _personal_offers(id: String) -> Array:
+	var result := []
+	if not inventory_access(id): return result
+	var state = group.get_state(id)
+	var candidates: Array = [{"item":"meal","target":""}]
+	var keys: Array = state.conditions.keys()
+	keys.sort()
+	for key in keys: candidates.append({"item":"medicine","target":str(key)})
+	for entry in candidates:
+		var item := str(entry["item"])
+		var target := str(entry["target"])
+		if not _can_use_personal(id,item,target): continue
+		var o := Offer.new()
+		o.id = _personal_action(item,target)
+		o.kind = "eat" if item == "meal" else "treat"
+		o.target_id = "personal:self"
+		o.slot_id = "personal:"+id
+		o.duration_minutes = 5 if item == "meal" else 15
+		o.activity = "rest"
+		o.autonomous = false
+		result.append(o)
+	return result
+
+func _queue_personal_use(id: String,item: String,target: String) -> bool:
+	if not _can_use_personal(id,item,target): return false
+	_refresh(id)
+	return group.ai.submit_order(id,_personal_action(item,target),false)
+
 func _use_personal(id: String,item: String,target: String) -> bool:
+	if not _can_use_personal(id,item,target): return false
 	var pack: Personal = inventories[id]
 	var state = group.get_state(id)
 	if item == "meal":
@@ -253,14 +295,16 @@ func _refresh(id: String) -> void:
 		home.actions.set_access(id,known)
 		var offers: Array = home.actions.offers_for(id)
 		offers.append_array(_routes(zone))
+		offers.append_array(_personal_offers(id))
 		group.ai.set_offers(id,offers)
 	elif zone == "site":
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
 		world.site_actions.set_routes(id,_routes(zone))
 		world.site_actions.refresh(id)
+		var offers: Array = group.ai.available_offers(id)
+		offers.append_array(_personal_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
 		if contact.get("status","") == "contact":
-			var offers: Array = group.ai.available_offers(id)
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
 			for verb in ["trade","decline"]:
 				var o := Offer.new()
@@ -273,9 +317,12 @@ func _refresh(id: String) -> void:
 				o.travel_minutes = 12
 				o.enabled = verb == "decline" or int(world.expeditions.owned_cargo(trip["id"],id).get("meal",0)) >= 2
 				offers.append(o)
-			group.ai.set_offers(id,offers)
+		group.ai.set_offers(id,offers)
 
 func _travel(id: String,token: String,target: String) -> void:
+	if target == "personal:self":
+		group.ai.report_arrival(id,token,inventory_access(id))
+		return
 	var p = point(actor_zone(id),target)
 	if p == null:
 		group.ai.report_arrival(id,token,false)
@@ -320,6 +367,13 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("personal:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var ok := false
+		if action == "personal:eat": ok = _use_personal(id,"meal","")
+		elif action.begins_with("personal:treat:"): ok = _use_personal(id,"medicine",action.trim_prefix("personal:treat:"))
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		return
 	if action.begins_with("npc:"):
 		if not group.ai.can_report_result(id,token): return
 		var ok: bool = false

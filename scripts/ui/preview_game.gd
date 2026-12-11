@@ -6,6 +6,7 @@ const UI = preload("res://scripts/ui/survival_theme.gd")
 const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
 const Items = preload("res://scripts/inventory/item_catalog.gd")
+const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const Framing = preload("res://scripts/ui/shelter_camera.gd")
 var session := Session.new()
 var hud
@@ -255,6 +256,8 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.is_empty(): return "Ожидание"
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
+	if action == "personal:eat": return "Ест личные припасы"
+	if action.begins_with("personal:treat:"): return "Обрабатывает травму"
 	var verb := action.get_slice("|",2 if action.begins_with("site:") else 1)
 	if action.contains("move:") or action.contains("route:"): return "Перемещение"
 	if verb.begins_with("take:"): return "Собирает припасы"
@@ -325,7 +328,7 @@ func _personal_inventory(id: String,message: String = "") -> void:
 
 func _personal_command(id: String,verb: String,item: String,quantity: int,target: String) -> void:
 	var ok: bool = session.inventory_command(id,verb,item,quantity,target)
-	_personal_inventory(id,"Выполнено." if ok else "Недоступно: проверьте расстояние, наличие предмета и свободный вес.")
+	_personal_inventory(id,("Приказ принят. Выполнение займёт игровое время." if verb == "use" else "Выполнено.") if ok else "Недоступно: проверьте расстояние, наличие предмета и свободный вес.")
 	_update_hud()
 
 func _switch_zone() -> void:
@@ -389,7 +392,19 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.begins_with("treat:"): label = "Лечить травму"
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
-		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""})
+		var reason := "Недостаточно ресурсов или объект недоступен" if not offer.enabled else ""
+		if verb.begins_with("recipe:"):
+			var recipe := Recipes.entry(verb.trim_prefix("recipe:"))
+			if not recipe.is_empty():
+				var cost: Array[String] = []
+				var output: Array[String] = []
+				for item in recipe["cost"]:
+					var have: int = session.home.shelter.stock.amount(item)
+					cost.append("%s %d/%d" % [Items.ITEMS[item],have,recipe["cost"][item]])
+				for item in recipe["output"]: output.append("%s × %d" % [Items.ITEMS[item],recipe["output"][item]])
+				label += "\n"+", ".join(output)
+				reason = "Нужно: "+", ".join(cost)+("\n"+reason if not reason.is_empty() else "")
+		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":reason})
 	if target == "shelf" and zone == "home":
 		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})

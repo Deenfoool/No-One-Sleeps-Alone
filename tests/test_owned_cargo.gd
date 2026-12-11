@@ -61,7 +61,14 @@ func run() -> void:
 	var survivor = session.group.get_state(actor)
 	pack.stock.add("meal",1)
 	var before: float = survivor.satiety
-	check(session.inventory_command(actor,"use","meal"),"consume personal meal")
+	survivor.energy = 80.0
+	survivor.body_temperature = 37.0
+	session.group.ai.configure(actor,true,false)
+	check(session.inventory_command(actor,"use","meal"),"queue personal meal")
+	check(pack.stock.amount("meal") == 1,"no instant debit")
+	for i in range(10):
+		session.clock.advance(1.0)
+		if pack.stock.amount("meal") == 0: break
 	check(survivor.satiety > before and pack.stock.amount("meal") == 0,"food effect and debit")
 	check(not session.inventory_command(actor,"use","meal"),"no duplicate use")
 	session.free()

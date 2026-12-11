@@ -1,5 +1,6 @@
 extends RefCounted
 ## Priorities: 0 off, 1 highest, 4 lowest. Only real available offers are promoted.
+const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const JOBS := ["cooking","heating","repair","craft"]
 const DEFAULTS := {"cooking":0,"heating":0,"repair":0,"craft":0}
 var priorities: Dictionary = {}
@@ -34,7 +35,7 @@ func apply(actor: String,offer,world) -> void:
 		wanted = world.stock.amount("meal") < meal_target
 	elif verb == "recipe:split_firewood":
 		job = "heating"
-		wanted = world.stock.amount("wood") < wood_reserve and world.stock.amount("boards") >= 5
+		wanted = world.stock.amount("wood") < wood_reserve and world.stock.can_apply(Recipes.entry("split_firewood")["cost"])
 	elif verb == "switch_on" and obj.kind == "heater":
 		job = "heating"
 		wanted = float(world.room(obj.room_id).get("temperature",0.0)) < 18.0 and (world.powered if obj.electric else world.stock.amount("wood") > wood_reserve or int(world._burn.get(obj.id,0)) > 0)
