@@ -31,6 +31,19 @@ func _initialize() -> void:
 		clone.step_minute()
 	check(not w.powered and w.room("room")["light"] == 0.0,"fuel exhausted")
 	check(clone.snapshot() == w.snapshot(),"deterministic continuation")
+	var oil := Shelter.new()
+	oil.add_room("room")
+	var portable := fixture(oil,"oil_lamp","lamp",false)
+	oil.stock.add("fuel",1)
+	oil.step_minute()
+	check(oil.stock.amount("fuel") == 0 and oil.room("room")["light"] > 0.0,"autonomous lamp consumes fuel")
+	portable.switched_on = false
+	var remaining: int = oil._burn[portable.id]
+	oil.step_minute()
+	check(oil._burn[portable.id] == remaining and oil.can_switch_on(portable.id),"switch off preserves remaining fuel")
+	portable.switched_on = true
+	for i in range(remaining+1): oil.step_minute()
+	check(not portable.switched_on and not oil.can_switch_on(portable.id),"no fuel no restart")
 	print("Infrastructure tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
 

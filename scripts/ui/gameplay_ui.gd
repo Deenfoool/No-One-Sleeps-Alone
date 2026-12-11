@@ -395,6 +395,7 @@ func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 		panel.add_child(UI.label("%s · состояние %.1f%%" % [name,device["integrity"]],18))
 		if device["kind"] in ["heater","generator","lamp"]:
 			panel.add_child(UI.label("Включено" if device["on"] else "Выключено",15,UI.MUTED))
+		if device["kind"] == "lamp" and not device["electric"]: panel.add_child(UI.label("Автономная лампа · горючее",15,UI.MUTED))
 		if device["burn"] > 0: panel.add_child(UI.label("Остаток топлива: %d мин" % device["burn"],15))
 		if device["electric"]: panel.add_child(UI.label("Потребление: %d Вт · питание %.0f%%" % [device["demand"],100.0*device["fraction"]],15))
 	v.add_child(UI.button("Обновить",func(): infrastructure_requested.emit()))

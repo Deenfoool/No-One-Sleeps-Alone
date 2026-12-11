@@ -2,6 +2,7 @@ extends RefCounted
 ## Abstract gameplay ratings, not engineering specifications.
 const GENERATOR_WATTS := 2000
 const GRID_WATTS := 10000
+const LAMP_MINUTES_PER_FUEL := 360
 const DEMAND := {"lamp":60,"heater":1200,"stove":1000,"workbench":400,"radio":30}
 const WEAR_PER_MINUTE := {"generator":0.025,"heater":0.015,"lamp":0.005}
 const REPAIR_COST := {"components":1}

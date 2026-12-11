@@ -85,6 +85,15 @@ func power_fraction(id: String) -> float:
 func has_power(id: String) -> bool:
 	return power_fraction(id) >= 0.999999
 
+func can_switch_on(id: String) -> bool:
+	var o := get_object(id)
+	if o == null or not o.usable() or o.switched_on: return false
+	if o.kind == "generator" or (o.kind == "lamp" and not o.electric):
+		return int(_burn.get(id,0)) > 0 or stock.amount("fuel") > 0
+	if o.kind == "heater" and not o.electric:
+		return int(_burn.get(id,0)) > 0 or stock.amount("wood") > 0
+	return true
+
 func can_insulate(room_id: String) -> bool:
 	return _rooms.has(room_id) and float(_rooms[room_id]["insulation"]) < Equipment.INSULATION_LIMIT-0.000001 and stock.can_apply(Equipment.INSULATION_COST)
 
@@ -141,7 +150,7 @@ func step_minute() -> void:
 				heat[r] = float(heat.get(r,0.0)) + HEATER_GAIN_PER_MINUTE*running*Equipment.efficiency(o.integrity)
 				wear(id,float(Equipment.WEAR_PER_MINUTE["heater"])*running)
 		if o.kind == "lamp" and o.usable() and o.switched_on:
-			var intensity := power_fraction(id)
+			var intensity := power_fraction(id) if o.electric else (1.0 if _burning(o,"fuel",Equipment.LAMP_MINUTES_PER_FUEL) else 0.0)
 			if intensity > 0.0:
 				lamps[r] = float(lamps.get(r,0.0)) + 0.75*intensity*Equipment.efficiency(o.integrity)
 				wear(id,float(Equipment.WEAR_PER_MINUTE["lamp"])*intensity)

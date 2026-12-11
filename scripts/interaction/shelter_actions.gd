@@ -168,7 +168,7 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 		"sleep","rest","escape": return true
 		"insulate": return o.kind == "workbench" and shelter.can_insulate(o.room_id)
 		"warm": return o.switched_on and (not o.electric or shelter.power_fraction(o.id) > 0.0) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
-		"switch_on": return not o.switched_on
+		"switch_on": return shelter.can_switch_on(o.id)
 		"switch_off": return o.switched_on
 		"open": return not o.opened and not o.barricaded
 		"close": return o.opened
