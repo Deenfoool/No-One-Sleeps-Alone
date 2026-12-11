@@ -78,6 +78,7 @@ static func _load_stock(stock: Stock,data: Variant) -> bool:
 static func _shelter(h) -> Dictionary:
 	var data := _get_fields(h,SHELTER_FIELDS)
 	data["stock"] = _stock(h.stock)
+	data["power_state"] = h.power_state.duplicate()
 	var objects: Dictionary = {}
 	for id in h.object_ids(): objects[id] = h.get_object(id).snapshot()
 	data["objects"] = objects
@@ -96,7 +97,7 @@ static func _load_shelter(h,data: Variant) -> bool:
 		if not _put_fields(o,data["objects"][id],OBJECT_FIELDS) or o.id != id or not h.add_object(o): return false
 	for id in h._burn:
 		if not h._objects.has(id) or typeof(h._burn[id]) != TYPE_INT or h._burn[id] < 0: return false
-	return true
+	return h.restore_power(data.get("power_state",{}))
 
 static func _combat(c) -> Dictionary:
 	var data := _get_fields(c,COMBAT_FIELDS)

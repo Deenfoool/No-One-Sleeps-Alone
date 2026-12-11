@@ -14,6 +14,7 @@ signal speed_requested(speed: int)
 signal pause_requested
 signal system_menu_requested
 signal map_requested
+signal infrastructure_requested
 signal construction_requested
 signal construction_command(verb: String,slot: String,blueprint: String)
 signal journal_requested
@@ -135,7 +136,7 @@ func _build_hud() -> void:
 	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
 	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_tasks)
-	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
+	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
 		var b := UI.button(pair[0],pair[1])
 		b.custom_minimum_size.y = 38
 		b.add_theme_font_size_override("font_size",20)
@@ -379,6 +380,24 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
 	for item in extra.get("memories",[]):
 		v.add_child(UI.wrap_label("Воспоминание: "+str(item.get("kind",""))))
+
+func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
+	var v := _open_window("infrastructure","СОСТОЯНИЕ УБЕЖИЩА")
+	var power: Dictionary = info["power"]
+	v.add_child(UI.label("Электросеть: %d / %d Вт · покрытие %.0f%%" % [power.get("supply",0),power.get("demand",0),100.0*float(power.get("fraction",0.0))],20,UI.AMBER))
+	v.add_child(UI.label("Дрова: %d · Топливо: %d" % [info["wood"],info["fuel"]]))
+	for id in info["rooms"]:
+		var room: Dictionary = info["rooms"][id]
+		v.add_child(UI.wrap_label("Помещение %s: %+.1f °C · утепление %.0f%% · свет %.0f%%" % [id,room["temperature"],100.0*room["insulation"],100.0*room["light"]]))
+	for device in info["devices"]:
+		var name := str(names.get(device["id"],device["kind"]))
+		var panel := UI.panel(v)
+		panel.add_child(UI.label("%s · состояние %.1f%%" % [name,device["integrity"]],18))
+		if device["kind"] in ["heater","generator","lamp"]:
+			panel.add_child(UI.label("Включено" if device["on"] else "Выключено",15,UI.MUTED))
+		if device["burn"] > 0: panel.add_child(UI.label("Остаток топлива: %d мин" % device["burn"],15))
+		if device["electric"]: panel.add_child(UI.label("Потребление: %d Вт · питание %.0f%%" % [device["demand"],100.0*device["fraction"]],15))
+	v.add_child(UI.button("Обновить",func(): infrastructure_requested.emit()))
 
 func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "") -> void:
 	var v := _open_window("construction","СТРОИТЕЛЬСТВО")

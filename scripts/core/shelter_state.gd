@@ -2,6 +2,7 @@ extends RefCounted
 ## Room-level simulation, one game minute at a time. No scene dependencies.
 const Stock = preload("res://scripts/inventory/stockpile.gd")
 const Obj = preload("res://scripts/interaction/world_object.gd")
+const Equipment = preload("res://scripts/core/equipment_catalog.gd")
 const MINUTES_PER_FUEL := 120
 const MINUTES_PER_WOOD := 90
 const HEATER_GAIN_PER_MINUTE := 0.30
@@ -19,6 +20,8 @@ var powered: bool = false
 var _rooms: Dictionary = {}
 var _objects: Dictionary = {}
 var _burn: Dictionary = {}
+# Last completed minute, persisted for exact restoration of the next action.
+var power_state: Dictionary = {}
 
 func add_room(id: String, temperature: float = 10.0, insulation: float = 0.5, daylight_access: float = 0.5) -> bool:
 	if id.is_empty() or _rooms.has(id) or not is_finite(temperature) or not is_finite(insulation) or not is_finite(daylight_access): return false
@@ -71,14 +74,61 @@ func _burning(o: Obj, item: String, duration: int) -> bool:
 	_burn[o.id] = remaining - 1
 	return true
 
+func power_fraction(id: String) -> float:
+	var o := get_object(id)
+	if o == null or not o.usable(): return 0.0
+	if not o.electric: return 1.0
+	if power_state.is_empty(): return 1.0 if powered else 0.0
+	if Equipment.demand(o) <= 0: return 0.0
+	return float(power_state.get("fraction",0.0))
+
+func has_power(id: String) -> bool:
+	return power_fraction(id) >= 0.999999
+
+func can_insulate(room_id: String) -> bool:
+	return _rooms.has(room_id) and float(_rooms[room_id]["insulation"]) < Equipment.INSULATION_LIMIT-0.000001 and stock.can_apply(Equipment.INSULATION_COST)
+
+func insulate(room_id: String) -> bool:
+	if not can_insulate(room_id) or not stock.transact(Equipment.INSULATION_COST): return false
+	_rooms[room_id]["insulation"] = minf(Equipment.INSULATION_LIMIT,float(_rooms[room_id]["insulation"])+Equipment.INSULATION_GAIN)
+	return true
+
+func wear(id: String,amount: float) -> void:
+	if amount > 0.0: damage_object(id,amount)
+
+func restore_power(data: Variant) -> bool:
+	if not data is Dictionary: return false
+	if data.is_empty():
+		power_state = {}
+		return true
+	for key in ["supply","demand"]:
+		if typeof(data.get(key)) != TYPE_INT or data[key] < 0: return false
+	if not data.get("fraction") is float or not is_finite(data["fraction"]) or data["fraction"] < 0.0 or data["fraction"] > 1.0: return false
+	var expected := 1.0 if int(data["demand"]) == 0 and int(data["supply"]) > 0 else (minf(1.0,float(data["supply"])/float(data["demand"])) if int(data["demand"]) > 0 else 0.0)
+	if not is_equal_approx(expected,data["fraction"]) or powered != (int(data["supply"]) > 0): return false
+	power_state = data.duplicate()
+	return true
+
+func infrastructure_info() -> Dictionary:
+	var devices := []
+	for id in object_ids():
+		var o := get_object(id)
+		devices.append({"id":id,"kind":o.kind,"integrity":o.integrity,"on":o.switched_on,"electric":o.electric,"burn":int(_burn.get(id,0)),"demand":Equipment.demand(o),"fraction":power_fraction(id)})
+	return {"power":power_state.duplicate(),"rooms":_rooms.duplicate(true),"devices":devices,"wood":stock.amount("wood"),"fuel":stock.amount("fuel")}
+
 func step_minute() -> void:
 	var ids: Array = object_ids()
-	powered = grid_power
-	# All running generators consume fuel, even when grid power is present.
+	var supply := Equipment.GRID_WATTS if grid_power else 0
+	var demand := 0
 	for id in ids:
 		var o: Obj = _objects[id]
 		if o.kind == "generator" and _burning(o,"fuel",MINUTES_PER_FUEL):
-			powered = true
+			supply += roundi(Equipment.GENERATOR_WATTS*Equipment.efficiency(o.integrity))
+			wear(id,float(Equipment.WEAR_PER_MINUTE["generator"]))
+		else: demand += Equipment.demand(o)
+	powered = supply > 0
+	var fraction := minf(1.0,float(supply)/float(demand)) if demand > 0 else (1.0 if powered else 0.0)
+	power_state = {"supply":supply,"demand":demand,"fraction":fraction}
 	var heat: Dictionary = {}
 	var leaks: Dictionary = {}
 	var lamps: Dictionary = {}
@@ -86,12 +136,17 @@ func step_minute() -> void:
 		var o: Obj = _objects[id]
 		var r: String = o.room_id
 		if o.kind == "heater" and o.usable() and o.switched_on:
-			var running: bool = powered if o.electric else _burning(o,"wood",MINUTES_PER_WOOD)
-			if running: heat[r] = float(heat.get(r,0.0)) + HEATER_GAIN_PER_MINUTE
-		if o.kind == "lamp" and o.usable() and o.switched_on and (powered or not o.electric):
-			lamps[r] = float(lamps.get(r,0.0)) + 0.75
+			var running: float = power_fraction(id) if o.electric else (1.0 if _burning(o,"wood",MINUTES_PER_WOOD) else 0.0)
+			if running > 0.0:
+				heat[r] = float(heat.get(r,0.0)) + HEATER_GAIN_PER_MINUTE*running*Equipment.efficiency(o.integrity)
+				wear(id,float(Equipment.WEAR_PER_MINUTE["heater"])*running)
+		if o.kind == "lamp" and o.usable() and o.switched_on:
+			var intensity := power_fraction(id)
+			if intensity > 0.0:
+				lamps[r] = float(lamps.get(r,0.0)) + 0.75*intensity*Equipment.efficiency(o.integrity)
+				wear(id,float(Equipment.WEAR_PER_MINUTE["lamp"])*intensity)
 		if o.kind in ["door","window"]:
-			var leak: float = 0.012 if o.opened or not o.usable() else (0.0004 if o.barricaded else 0.0015)
+			var leak: float = 0.012 if o.opened or not o.usable() else (0.0004 if o.barricaded else 0.0015)+(1.0-o.integrity/100.0)*0.004
 			leaks[r] = float(leaks.get(r,0.0)) + leak*(1.0+1.5*clampf(wind,0.0,1.0))
 	for id in _rooms:
 		var r: Dictionary = _rooms[id]
@@ -105,4 +160,4 @@ func step_minute() -> void:
 func snapshot() -> Dictionary:
 	var objects: Dictionary = {}
 	for id in _objects: objects[id] = _objects[id].snapshot()
-	return {"stock":stock.snapshot(),"rooms":_rooms.duplicate(true),"objects":objects,"burn":_burn.duplicate(),"outside_temperature":outside_temperature,"daylight":daylight,"wind":wind,"visibility_factor":visibility_factor,"grid_power":grid_power,"powered":powered}
+	return {"stock":stock.snapshot(),"rooms":_rooms.duplicate(true),"objects":objects,"burn":_burn.duplicate(),"outside_temperature":outside_temperature,"daylight":daylight,"wind":wind,"visibility_factor":visibility_factor,"grid_power":grid_power,"powered":powered,"power_state":power_state.duplicate()}

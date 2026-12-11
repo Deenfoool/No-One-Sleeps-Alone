@@ -5,6 +5,7 @@ const Obj = preload("res://scripts/interaction/world_object.gd")
 const State = preload("res://scripts/characters/survivor_state.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
+const Equipment = preload("res://scripts/core/equipment_catalog.gd")
 const AI = preload("res://scripts/characters/ai/action_controller.gd")
 
 const Duties = preload("res://scripts/characters/ai/duty_policy.gd")
@@ -126,6 +127,7 @@ func _actions(o: Obj, s: State) -> Array:
 				var r: Dictionary = Recipes.RECIPES[recipe_id]
 				if r["station"] == o.kind:
 					actions.append(_def("recipe:"+recipe_id,"work",r["minutes"],"light_work",false,true,r["skill"]))
+			if o.kind == "workbench": actions.append(_def("insulate","work",60,"heavy_work",false,true,"construction"))
 		"heater":
 			actions.append(_def("warm","warm",45,"rest",true))
 			actions.append(_def("switch_on","interact",1,"idle"))
@@ -153,25 +155,26 @@ func _actions(o: Obj, s: State) -> Array:
 
 func _available(o: Obj, s: State, verb: String) -> bool:
 	if verb == "repair":
-		return o.integrity < 99.999 and shelter.stock.can_apply({"components":1})
+		return o.integrity < 99.999 and shelter.stock.can_apply(Equipment.REPAIR_COST)
 	if not o.usable(): return false
 	if verb.begins_with("recipe:"):
 		var r := Recipes.entry(verb.trim_prefix("recipe:"))
-		return not r.is_empty() and r["station"] == o.kind and (not (o.electric or r["power"]) or shelter.powered) and shelter.stock.can_apply(r["cost"],r["output"])
+		return not r.is_empty() and r["station"] == o.kind and (not (o.electric or r["power"]) or (shelter.has_power(o.id) if o.electric else shelter.powered)) and shelter.stock.can_apply(r["cost"],r["output"])
 	if verb.begins_with("treat:"):
 		var id: String = verb.trim_prefix("treat:")
 		return o.kind == "medical_cabinet" and s.conditions.has(id) and not s.conditions[id].treated and shelter.stock.can_apply({"bandage":1,"medicine":1})
 	match verb:
 		"eat": return s.satiety < 100.0 and shelter.stock.amount("meal") > 0
 		"sleep","rest","escape": return true
-		"warm": return o.switched_on and (not o.electric or shelter.powered) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
+		"insulate": return o.kind == "workbench" and shelter.can_insulate(o.room_id)
+		"warm": return o.switched_on and (not o.electric or shelter.power_fraction(o.id) > 0.0) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
 		"switch_on": return not o.switched_on
 		"switch_off": return o.switched_on
 		"open": return not o.opened and not o.barricaded
 		"close": return o.opened
 		"barricade": return not o.opened and not o.barricaded and shelter.stock.can_apply({"boards":2})
 		"unbarricade": return o.barricaded
-		"radio_check": return not o.electric or shelter.powered
+		"radio_check": return not o.electric or shelter.has_power(o.id)
 	return false
 
 signal radio_checked(actor_id: String, radio_id: String)
@@ -202,7 +205,9 @@ func execute_result(id: String, token: String, action_id: String) -> bool:
 func _apply(o: Obj, s: State, verb: String) -> bool:
 	if verb.begins_with("recipe:"):
 		var r := Recipes.entry(verb.trim_prefix("recipe:"))
-		return shelter.stock.transact(r["cost"],r["output"])
+		if not shelter.stock.transact(r["cost"],r["output"]): return false
+		shelter.wear(o.id,0.5)
+		return true
 	if verb.begins_with("treat:"):
 		var condition_id: String = verb.trim_prefix("treat:")
 		if not shelter.stock.transact({"bandage":1,"medicine":1}): return false
@@ -224,8 +229,9 @@ func _apply(o: Obj, s: State, verb: String) -> bool:
 			if not shelter.stock.take("boards",2): return false
 			o.barricaded = true
 		"unbarricade": o.barricaded = false
+		"insulate": return shelter.insulate(o.room_id)
 		"repair":
-			if not shelter.stock.take("components",1): return false
+			if not shelter.stock.transact(Equipment.REPAIR_COST): return false
 			o.integrity = minf(100.0,o.integrity+35.0)
 		_: return false
 	return true

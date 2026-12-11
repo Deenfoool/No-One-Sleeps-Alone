@@ -28,7 +28,7 @@ var _pending_transition: Callable
 var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
-const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"eat":"Поесть","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
 	var data: Dictionary = SessionLaunch.pending.duplicate(true)
@@ -84,6 +84,7 @@ func _ready() -> void:
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
 	hud.construction_requested.connect(_construction_menu)
+	hud.infrastructure_requested.connect(_infrastructure_menu)
 	hud.construction_command.connect(_construction_command)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
 	hud.action_requested.connect(_order)
@@ -344,6 +345,11 @@ func _switch_zone() -> void:
 	_rebuild()
 	_update_hud()
 
+func _infrastructure_menu() -> void:
+	var names := {}
+	for id in session.home_objects(): names[id] = session.home_objects()[id][1]
+	hud.show_infrastructure(session.home.shelter.infrastructure_info(),names)
+
 func _builder() -> String:
 	for id in selected:
 		if session.inventory_access(id) and session.actor_zone(id) == "home": return id
@@ -418,6 +424,11 @@ func _context(target: String,at: Vector2) -> void:
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
 		var reason := "Недостаточно ресурсов или объект недоступен" if not offer.enabled or not offer.reachable else ""
+		if verb == "insulate":
+			reason = "2 доски + 2 ткани. Утепление +10 п.п., максимум 95%."
+		if verb == "repair":
+			var obj = session.home.shelter.get_object(target)
+			if obj != null: reason = "Состояние %.1f%%. 1 компонент: +35 п.п." % obj.integrity
 		if verb.begins_with("recipe:"):
 			var recipe := Recipes.entry(verb.trim_prefix("recipe:"))
 			if not recipe.is_empty():
