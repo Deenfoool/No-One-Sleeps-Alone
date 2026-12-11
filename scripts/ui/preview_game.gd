@@ -96,6 +96,7 @@ func _ready() -> void:
 	hud.construction_command.connect(_construction_command)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
 	hud.action_requested.connect(_order)
+	session.conversation_ready.connect(_conversation_ready)
 	hud.expedition_requested.connect(_depart)
 	hud.resume_requested.connect(_resume)
 	hud.settings_requested.connect(_settings)
@@ -171,7 +172,8 @@ func _fail(message: String) -> void:
 func _process(delta: float) -> void:
 	if not _ready_ok: return
 	Soundscape.set_context(zone,session.weather.weather.wind)
-	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0: session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
+	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0:
+		if hud._window_name != "dialogue": session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
 	else:
 		session.clock.set_tactical_pause(true)
 		status.text = "Наступил срок эвакуации. Завершение кампании ещё недоступно."
@@ -314,6 +316,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if verb.begins_with("take:"): return "Собирает припасы"
 	if verb.begins_with("leave:"): return "Оставляет припасы"
 	if verb.begins_with("treat:"): return "Лечение"
+	if action.begins_with("dialogue:"): return "Разговаривает"
 	if action.begins_with("npc:") or action.begins_with("faction:") or action.begins_with("refugee:") or action.begins_with("home:visitor:"): return "Переговоры"
 	return str(LABELS.get(verb,"Выполняет действие"))
 
@@ -461,6 +464,17 @@ func _return_group() -> void:
 			if session.apply_command({"kind":"exit","trip":session.world.expeditions.trip_of(id)}): status.text = "Группа идёт к выходу."
 			return
 
+func _conversation_ready(actor: String,kind: String,contact: String) -> void:
+	if not _ready_ok or modal_pause or _confirm.visible or is_instance_valid(settings_menu) or is_instance_valid(hud._overlay):
+		status.text = "Собеседник готов. Выберите разговор ещё раз."
+		return
+	var graph: Dictionary = session.conversation_data(actor,kind,contact)
+	if graph.is_empty(): return
+	var actor_name := actor
+	for p in session.profiles:
+		if p["id"] == actor: actor_name = str(p["first_name"])
+	hud.show_dialogue(actor,actor_name,graph)
+
 func _order(id: String,action: String,append: bool) -> void:
 	if action == "ui:personal_inventory":
 		_personal_inventory(id)
@@ -482,9 +496,27 @@ func _context(target: String,at: Vector2) -> void:
 	if id.is_empty(): return
 	var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 	var actions: Array = []
-	for offer in session.group.ai.available_offers(id):
+	var offers: Array = session.group.ai.available_offers(id)
+	var conversations := {}
+	for offer in offers:
+		if offer.id.begins_with("dialogue:"): conversations[offer.id.trim_prefix("dialogue:")] = true
+	for offer in offers:
 		var expected: String = target
 		if offer.target_id != expected: continue
+		var action_id: String = offer.id
+		if action_id.begins_with("refugee:") and conversations.has("refugee:"+action_id.get_slice(":",1)): continue
+		if action_id.begins_with("faction:") and conversations.has("faction:"+action_id.get_slice(":",1)): continue
+		if action_id.begins_with("npc:") and conversations.has("shop:shop_contact"): continue
+		if action_id.begins_with("home:visitor:") and conversations.has("visitor:"+action_id.get_slice(":",2)): continue
+		if action_id.begins_with("dialogue:"):
+			var kind := action_id.get_slice(":",1)
+			var contact := action_id.get_slice(":",2)
+			var title := "Незнакомец"
+			if kind == "refugee": title = str(session.external.people[contact]["profile"]["first_name"])
+			elif kind == "faction": title = str(Session.FactionCatalog.ENTRIES[contact]["name"])
+			elif kind == "visitor": title = "Посланник "+str(session.external.public_visit().get("name",""))
+			actions.append({"id":action_id,"label":"Поговорить: "+title,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable})
+			continue
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
 		if offer.id.begins_with("npc:") or offer.id.begins_with("faction:") or offer.id.begins_with("refugee:") or offer.id.begins_with("home:visitor:"): verb = offer.id

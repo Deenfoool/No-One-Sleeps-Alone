@@ -23,6 +23,8 @@ const City = preload("res://scripts/world/city_locations.gd")
 const SiteEncounter = preload("res://scripts/zombies/site_encounter.gd")
 const Defense = preload("res://scripts/zombies/shelter_defense.gd")
 const Interactions = preload("res://scripts/characters/relationships/group_interactions.gd")
+const Dialogue = preload("res://scripts/events/dialogue_content.gd")
+signal conversation_ready(actor: String,kind: String,contact: String)
 const HOME_OBJECTS := {
 	"shelf":["storage","Стеллаж",Vector2(-4,-2)],"stove":["stove","Плита",Vector2(-2,-2)],
 	"bench":["workbench","Верстак",Vector2(0,-2)],"heater":["heater","Печь",Vector2(2,-2)],
@@ -729,6 +731,62 @@ func _visit_offers(id: String) -> Array:
 		result.append(o)
 	return result
 
+func _conversation_keys(offers: Array) -> Dictionary:
+	var result := {}
+	for o in offers:
+		var action: String = o.id
+		var kind := action.get_slice(":",0)
+		var contact := action.get_slice(":",1)
+		var verb := action.get_slice(":",2)
+		if action.begins_with("home:visitor:"):
+			kind = "visitor"
+			contact = action.get_slice(":",2)
+			verb = action.get_slice(":",3)
+		elif kind == "npc":
+			kind = "shop"
+			contact = "shop_contact"
+			verb = action.get_slice(":",1)
+		elif kind not in ["refugee","faction"]: continue
+		var key := kind+":"+contact
+		if not result.has(key): result[key] = {}
+		result[key][verb] = {"id":action,"enabled":o.enabled and o.reachable,"minutes":o.duration_minutes}
+	return result
+
+func _conversation_offers(id: String,offers: Array) -> Array:
+	var result := []
+	if not inventory_access(id) or group._contexts[id].perceived_threat >= 0.25: return result
+	for key in _conversation_keys(offers):
+		var o := Offer.new()
+		o.id = "dialogue:"+key
+		o.target_id = "exit" if key.begins_with("visitor:") else "shop_box"
+		o.slot_id = "dialogue:"+key
+		o.kind = "interact"
+		o.autonomous = false
+		o.duration_minutes = 2
+		o.travel_minutes = 12
+		result.append(o)
+	return result
+
+func conversation_data(actor: String,kind: String,contact: String) -> Dictionary:
+	if not inventory_access(actor) or group._contexts[actor].perceived_threat >= 0.25: return {}
+	if kind == "visitor":
+		if actor_zone(actor) != "home" or positions[actor].distance_to(EXIT) >= 0.01 or external.public_visit().get("id","") != contact: return {}
+	else:
+		if actor_zone(actor) != "site" or world.site_actions.position(actor).get("point","") != "shop_box": return {}
+		if kind == "refugee" and not _refugee_at(actor,contact): return {}
+		if kind == "faction" and not _faction_at(actor,contact): return {}
+	var all := _conversation_keys(group.ai.available_offers(actor))
+	var key := kind+":"+contact
+	if not all.has(key): return {}
+	var data := {}
+	match kind:
+		"refugee": data = external.people[contact].duplicate(true)
+		"faction": data = {"id":contact,"record":factions.records[contact].duplicate(true),"settlement":external.settlements[contact].duplicate(true)}
+		"visitor": data = external.public_visit()
+		"shop": data = {}
+		_: return {}
+	return Dialogue.build(kind,data,all[key])
+
 func _refresh(id: String) -> void:
 	var s = group.get_state(id)
 	if s == null or not s.is_alive(): return
@@ -744,6 +802,7 @@ func _refresh(id: String) -> void:
 		offers.append_array(_build_offers(id))
 		offers.append_array(_defense_offers(id))
 		offers.append_array(_visit_offers(id))
+		offers.append_array(_conversation_offers(id,offers))
 		group.ai.set_offers(id,offers)
 	elif zone == "site":
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
@@ -755,7 +814,7 @@ func _refresh(id: String) -> void:
 		offers.append_array(_faction_offers(id))
 		offers.append_array(_refugee_offers(id))
 		var contact: Dictionary = encounters.contacts.get("shop_contact",{})
-		if contact.get("status","") == "contact" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
+		if contact.get("status","") == "contact" and group._contexts[id].perceived_threat < 0.25 and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME:
 			var trip: Dictionary = world.expeditions.trip(world.expeditions.trip_of(id))
 			for verb in ["trade","decline"]:
 				var o := Offer.new()
@@ -768,6 +827,7 @@ func _refresh(id: String) -> void:
 				o.travel_minutes = 12
 				o.enabled = verb == "decline" or int(world.expeditions.owned_cargo(trip["id"],id).get("meal",0)) >= 2
 				offers.append(o)
+		offers.append_array(_conversation_offers(id,offers))
 		group.ai.set_offers(id,offers)
 
 func _travel(id: String,token: String,target: String) -> void:
@@ -828,6 +888,14 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
 func _result(id: String,token: String,action: String) -> void:
+	if action.begins_with("dialogue:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var kind := action.get_slice(":",1)
+		var contact := action.get_slice(":",2)
+		var ok := not conversation_data(id,kind,contact).is_empty()
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		if ok: conversation_ready.emit(id,kind,contact)
+		return
 	if action.begins_with("refugee:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var person := action.get_slice(":",1)
@@ -900,7 +968,7 @@ func _result(id: String,token: String,action: String) -> void:
 	if action.begins_with("npc:"):
 		if not group.ai.can_report_result(id,token): return
 		var ok: bool = false
-		if actor_zone(id) == "site" and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME and world.site_actions.position(id).get("point","") == "shop_box":
+		if actor_zone(id) == "site" and group._contexts[id].perceived_threat < 0.25 and world.expeditions.trip(world.expeditions.trip_of(id)).get("location","") == City.SHOP_RUNTIME and world.site_actions.position(id).get("point","") == "shop_box":
 			if action == "npc:trade": ok = encounters.trade("shop_contact",world.expeditions.trip_of(id),id,world.expeditions)
 			elif action == "npc:decline": ok = encounters.decline("shop_contact")
 		group.ai.report_result(id,token,ok,"site_requirements_changed")

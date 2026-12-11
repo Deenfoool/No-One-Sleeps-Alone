@@ -708,6 +708,45 @@ func close_context() -> void:
 		_context.queue_free()
 	_context = null
 
+func show_dialogue(actor: String,actor_name: String,graph: Dictionary,page_id: String = "root") -> void:
+	var pages: Dictionary = graph.get("pages",{})
+	if not pages.has(page_id): return
+	var v := _open_window("dialogue",str(graph["title"]))
+	var speaker := HBoxContainer.new()
+	v.add_child(speaker)
+	var portrait: String = str(graph.get("portrait",""))
+	if not portrait.is_empty(): Portraits.view(speaker,portrait,Vector2(112,112))
+	var meta := VBoxContainer.new()
+	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speaker.add_child(meta)
+	meta.add_child(UI.label(str(graph.get("subtitle","")),18,UI.AMBER))
+	meta.add_child(UI.wrap_label("Разговаривает: "+actor_name,UI.MUTED))
+	meta.add_child(UI.wrap_label("Время остановлено для чтения. Решение будет выполнено обычным игровым приказом.",UI.MUTED))
+	var page: Dictionary = pages[page_id]
+	if not str(page["question"]).is_empty():
+		v.add_child(UI.label(actor_name,18))
+		v.add_child(UI.wrap_label(str(page["question"]),UI.TEXT,19))
+	v.add_child(UI.label(str(graph["title"]),19,UI.AMBER))
+	for line in page["lines"]:
+		v.add_child(UI.wrap_label(str(line),UI.TEXT,20))
+	v.add_child(HSeparator.new())
+	for c in page["choices"]:
+		var title := str(c["label"])
+		if c.has("action"):
+			title += "  ·  %d мин" % int(c["minutes"])
+			var b := UI.button(title,_dialogue_action.bind(actor,str(c["action"])),not bool(c["enabled"]))
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			v.add_child(b)
+			if not str(c.get("detail","")).is_empty(): v.add_child(UI.wrap_label(str(c["detail"]),UI.MUTED))
+			if not c["enabled"]: v.add_child(UI.wrap_label("Сейчас недоступно: не выполнены игровые условия.",UI.MUTED))
+		elif c.has("next"):
+			v.add_child(UI.button(title,show_dialogue.bind(actor,actor_name,graph,str(c["next"]))))
+	v.add_child(UI.button("Закончить разговор без решения",close_window))
+
+func _dialogue_action(actor: String,action: String) -> void:
+	close_window()
+	action_requested.emit(actor,action,false)
+
 func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogue: String = "") -> void:
 	close_context()
 	_context = PanelContainer.new()
