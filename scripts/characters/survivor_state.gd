@@ -16,6 +16,8 @@ var fear: float = 0.0
 var morale: float = 65.0
 var pain: float = 0.0
 var conditions: Dictionary = {}
+# Fictional N-17 progression; -1 means no exposure, otherwise elapsed game minutes.
+var n17_minutes: int = -1
 # Internal treatment bookkeeping, not an eighth need.
 var recovery_credit: float = 0.0
 var intro_applied: bool = false
@@ -32,6 +34,16 @@ func _init(profile: Profile = null) -> void:
 
 func is_alive() -> bool:
 	return health > 0.0
+
+func expose_n17() -> bool:
+	if not is_alive() or n17_minutes >= 0: return false
+	n17_minutes = 0
+	return true
+
+func n17_stage() -> int:
+	if n17_minutes < 360: return 0
+	if n17_minutes < 1440: return 1
+	return 2
 
 func has_trait(id: String) -> bool:
 	return id in traits
@@ -124,4 +136,4 @@ func snapshot() -> Dictionary:
 	return {"survivor_id":survivor_id, "health":health, "satiety":satiety, "hydration":hydration, "energy":energy,
 		"body_temperature":body_temperature, "fear":fear, "morale":morale, "pain":pain,
 		"traits":traits.duplicate(), "chronic_conditions":chronic_conditions.duplicate(),
-		"conditions":condition_data, "recovery_credit":recovery_credit, "intro_applied":intro_applied, "grief_penalty":grief_penalty}
+		"conditions":condition_data, "n17_minutes":n17_minutes, "recovery_credit":recovery_credit, "intro_applied":intro_applied, "grief_penalty":grief_penalty}

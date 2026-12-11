@@ -26,6 +26,22 @@ func insulation() -> float:
 func weapon() -> String:
 	return str(Catalog.EQUIPMENT.get(equipment.get("hand",""),{}).get("weapon","unarmed"))
 
+func weapon_efficiency() -> float:
+	var item := str(equipment.get("hand",""))
+	return 0.75 if item.ends_with("_worn") else 1.0
+
+func wear_weapon() -> bool:
+	var item := str(equipment.get("hand",""))
+	if not Catalog.WEAR_NEXT.has(item): return false
+	equipment["hand"] = Catalog.WEAR_NEXT[item]
+	revision += 1
+	return true
+
+func spend_ammo() -> bool:
+	if not stock.take("ammo",1): return false
+	revision += 1
+	return true
+
 func can_receive(item: String,quantity: int) -> bool:
 	return quantity > 0 and stock.can_apply({}, {item:quantity}) and int(Catalog.WEIGHTS.get(item,0))*quantity <= free_weight()
 

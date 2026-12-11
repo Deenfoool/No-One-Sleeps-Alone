@@ -6,6 +6,7 @@ const State = preload("res://scripts/characters/survivor_state.gd")
 const Condition = preload("res://scripts/characters/health/health_condition.gd")
 const Shelter = preload("res://scripts/core/shelter_state.gd")
 const Needs = preload("res://scripts/characters/needs/needs_simulation.gd")
+const Pack = preload("res://scripts/inventory/personal_inventory.gd")
 const WEAPONS := {
 	"unarmed":{"damage":8.0,"chance":0.65,"noise":0.12,"range":1.5,"ammo":false},
 	"melee":{"damage":22.0,"chance":0.75,"noise":0.25,"range":1.8,"ammo":false},
@@ -23,6 +24,9 @@ var _observations: Dictionary = {}
 var _contacts: Dictionary = {}
 var _away: Dictionary = {}
 var _equipment: Dictionary = {}
+# Runtime references only. The session owns and saves personal inventories.
+var personal: Dictionary = {}
+var infection_enabled: bool = false
 var _last_defense: Dictionary = {}
 var _serial: int = 0
 var current_minute: int = 0
@@ -47,6 +51,7 @@ func register_survivor(s: State, weapon: String = "unarmed", skill: float = 0.0)
 func remove_survivor(id: String) -> void:
 	_survivors.erase(id)
 	_equipment.erase(id)
+	personal.erase(id)
 	_contacts.erase(id)
 	_away.erase(id)
 	_last_defense.erase(id)
@@ -62,6 +67,15 @@ func set_away(id: String,away: bool) -> void:
 		for item in _observations[zid]:
 			if str(item.get("target_id","")) != id: filtered.append(item)
 		_observations[zid] = filtered
+
+func bind_inventory(id: String,pack: Pack) -> bool:
+	if not _survivors.has(id) or pack == null: return false
+	personal[id] = pack
+	return true
+
+func weapon_for(id: String) -> String:
+	var pack: Pack = personal.get(id)
+	return pack.weapon() if pack != null else str(_equipment.get(id,{}).get("weapon","unarmed"))
 
 func infected(id: String) -> Infected:
 	return _infected.get(id) as Infected
@@ -165,6 +179,8 @@ func _hit_survivor(z: Infected,s: State) -> void:
 	while s.conditions.has("combat_wound_%d" % _serial): _serial += 1
 	var amount: float = INFECTED_DAMAGE*z.mobility()
 	if not s.add_condition(Condition.new("combat_wound_%d" % _serial,"injury",12.0,1.0,18.0),amount): return
+	if infection_enabled and s.is_alive() and s.n17_minutes < 0 and _rng.randf() < 0.18:
+		s.expose_n17()
 	combat_event.emit({"kind":"survivor_hit","actor":z.id,"target":s.survivor_id,"damage":amount,"fatal":not s.is_alive()})
 
 func can_defend(id: String,target: String,shelter: Shelter) -> bool:
@@ -173,22 +189,33 @@ func can_defend(id: String,target: String,shelter: Shelter) -> bool:
 	if _away.has(id) or s == null or not s.is_alive() or z == null or not z.is_alive(): return false
 	var c: Dictionary = _contacts.get(id,{}).get(target,{})
 	if c.is_empty() or not bool(c.get("visible",false)) or bool(c.get("blocked",false)): return false
-	var weapon: Dictionary = WEAPONS[_equipment[id]["weapon"]]
+	var weapon: Dictionary = WEAPONS[weapon_for(id)]
 	if float(c["distance"]) > float(weapon["range"]): return false
 	if not weapon["ammo"] and not bool(c.get("contact",false)): return false
-	return not weapon["ammo"] or (shelter != null and shelter.stock.amount("ammo") > 0)
+	if not weapon["ammo"]: return true
+	var pack: Pack = personal.get(id)
+	return pack.stock.amount("ammo") > 0 if pack != null else (shelter != null and shelter.stock.amount("ammo") > 0)
 
 func defend(id: String,target: String,shelter: Shelter) -> bool:
 	if current_minute <= int(_last_defense.get(id,-1)) or not can_defend(id,target,shelter): return false
 	var s: State = _survivors[id]
 	var z := infected(target)
 	var eq: Dictionary = _equipment[id]
-	var weapon: Dictionary = WEAPONS[eq["weapon"]]
-	if weapon["ammo"] and not shelter.stock.take("ammo",1): return false
+	var pack: Pack = personal.get(id)
+	var kind := weapon_for(id)
+	var weapon: Dictionary = WEAPONS[kind]
+	if weapon["ammo"]:
+		if pack != null:
+			if not pack.spend_ammo(): return false
+		elif not shelter.stock.take("ammo",1): return false
+	eq["weapon"] = kind
 	_last_defense[id] = current_minute
 	var chance: float = clampf(float(weapon["chance"])+float(eq["skill"])*0.012-(1.0-_needs.reaction_efficiency(s))*0.35,0.10,0.95)
 	var hit: bool = _rng.randf() < chance
 	var amount: float = float(weapon["damage"])*lerpf(0.6,1.0,_needs.work_efficiency(s)) if hit else 0.0
+	if pack != null:
+		amount *= pack.weapon_efficiency()
+		if kind != "unarmed" and _rng.randf() < 0.12: pack.wear_weapon()
 	if hit: z.damage(amount)
 	noise_emitted.emit(id,float(weapon["noise"]))
 	combat_event.emit({"kind":"defense","actor":id,"target":target,"hit":hit,"damage":amount,"fatal":not z.is_alive()})

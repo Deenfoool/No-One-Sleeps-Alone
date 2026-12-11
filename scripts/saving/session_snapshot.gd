@@ -9,7 +9,7 @@ const Location = preload("res://scripts/world/location_state.gd")
 const Infected = preload("res://scripts/zombies/infected_state.gd")
 const WeatherModel = preload("res://scripts/world/weather/weather_simulation.gd")
 const CONTEXT_FIELDS := ["ambient_temperature","clothing_insulation","light_level","inside_shelter","other_survivors_in_shelter","perceived_threat","activity"]
-const STATE_FIELDS := ["survivor_id","health","satiety","hydration","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
+const STATE_FIELDS := ["survivor_id","n17_minutes","health","satiety","hydration","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
 const OFFER_FIELDS := ["id","kind","target_id","slot_id","subject_id","reachable","enabled","autonomous","assigned","travel_minutes","duration_minutes","risk","skill_id","skill_level","interest","activity"]
 const OBJECT_FIELDS := ["id","kind","room_id","integrity","switched_on","opened","barricaded","electric","slots"]
 const Rules = preload("res://scripts/core/campaign_rules.gd")
@@ -255,10 +255,11 @@ static func restore(s,data: Variant) -> bool:
 	for id in states:
 		var state = states[id]
 		var d = data["survivors"].get(id)
-		if d is Dictionary and not d.has("hydration"):
+		if d is Dictionary:
 			d = d.duplicate(true)
-			d["hydration"] = 85.0
-		if not _dicts(d,["conditions"]) or not _put_fields(state,d,STATE_FIELDS) or state.survivor_id != id: return false
+			if not d.has("hydration"): d["hydration"] = 85.0
+			if not d.has("n17_minutes"): d["n17_minutes"] = -1
+		if not _dicts(d,["conditions"]) or not _put_fields(state,d,STATE_FIELDS) or state.survivor_id != id or state.n17_minutes < -1 or state.n17_minutes > minute: return false
 		for key in ["health","satiety","hydration","energy","fear","morale","pain"]:
 			if state.get(key) < 0.0 or state.get(key) > 100.0: return false
 		state.conditions.clear()
@@ -375,6 +376,12 @@ static func restore(s,data: Variant) -> bool:
 		for id in states:
 			if not packs.has(id) or not s.inventories[id].restore(packs[id]): return false
 			if not is_equal_approx(s.group._contexts[id].clothing_insulation,s.inventories[id].insulation()): return false
+	# Rebind the single inventory authority after restoring all packs and sites.
+	for location_id in trips.location_ids():
+		var combat = trips.location(location_id).site.combat
+		combat.infection_enabled = true
+		for actor in combat._survivors:
+			if not combat.bind_inventory(actor,s.inventories[actor]): return false
 	for trip_id in trips._trips:
 		var trip: Dictionary = trips._trips[trip_id]
 		if not trip.has("owners"): continue

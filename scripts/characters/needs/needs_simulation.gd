@@ -42,6 +42,12 @@ func step_minute(state: State, context: Context) -> void:
 	_update_fear(state, context, dt)
 	_update_morale(state, context, dt)
 	_update_conditions(state, dt)
+	if state.is_alive() and state.n17_minutes >= 0:
+		state.n17_minutes += 1
+		if state.n17_stage() >= 1:
+			state.energy = maxf(0.0,state.energy-3.0*dt)
+			state.fear = minf(100.0,state.fear+2.0*dt)
+		if state.n17_stage() >= 2: state.apply_damage(4.0*dt)
 	if state.hydration <= 0.001:
 		state.apply_damage(B.DEHYDRATION_DAMAGE_PER_HOUR * dt)
 	if state.satiety <= 0.001:
@@ -155,6 +161,8 @@ func critical_flags(state: State) -> Array[String]:
 	if not state.is_alive():
 		flags.append("dead")
 		return flags
+	if state.n17_stage() == 1: flags.append("n17_symptoms")
+	elif state.n17_stage() == 2: flags.append("n17_critical")
 	if state.satiety <= B.CRITICAL_HUNGER: flags.append("starving")
 	if state.hydration <= B.CRITICAL_HYDRATION: flags.append("dehydrated")
 	elif state.hydration < B.THIRST_THRESHOLD: flags.append("thirsty")

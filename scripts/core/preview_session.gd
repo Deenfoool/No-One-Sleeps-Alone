@@ -93,6 +93,7 @@ func setup(data: Dictionary) -> bool:
 	var loc := Location.new()
 	loc.id = "preview_shop"
 	loc.site.combat._rng.seed = seed_value+2
+	loc.site.combat.infection_enabled = true
 	loc.title = "Универсам «Тройка»"
 	loc.category = "shop"
 	loc.travel_minutes = 15
@@ -156,7 +157,9 @@ func _add_city_locations() -> void:
 		var id := str(ids[i])
 		if world.expeditions.location(id) != null: continue
 		var loc := City.create(id,difficulty,seed_value+100+i)
-		if loc != null: world.expeditions.add_location(loc)
+		if loc != null:
+			loc.site.combat.current_minute = clock.elapsed_minutes
+			world.expeditions.add_location(loc)
 
 func _site_actors(location_id: String) -> Dictionary:
 	var result := {}

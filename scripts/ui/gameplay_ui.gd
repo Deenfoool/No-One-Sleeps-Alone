@@ -316,6 +316,9 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 			row.add_child(bar)
 		row.add_child(UI.label("%.1f °C" % value if pair[0] == "body_temperature" else "%d / 100" % roundi(value),16))
 	v.add_child(UI.label("СОСТОЯНИЯ",20,UI.AMBER))
+	var infection_minutes := int(state.get("n17_minutes",-1))
+	if infection_minutes >= 360:
+		v.add_child(UI.wrap_label("N-17: тяжёлое состояние" if infection_minutes >= 1440 else "Подозрение на N-17: выраженная слабость и тревога",UI.AMBER))
 	var conditions: Dictionary = state.get("conditions",{})
 	if conditions.is_empty(): v.add_child(UI.label("Нет зарегистрированных состояний",15,UI.MUTED))
 	for id in conditions:

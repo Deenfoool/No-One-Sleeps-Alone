@@ -18,7 +18,7 @@ const CONTENT := {
 	"76e724d9-a043-4ab4-9935-f424e27c362b":[["Кухонные шкафы",{"raw_food":12,"meal":8,"water":8}],["Хозяйственные запасы",{"wood":16,"boards":8,"cloth":6}]],
 	"2a536aa3-1e54-4be7-8dea-18d8506b1b3e":[["Квартирные запасы",{"raw_food":20,"meal":12,"water":12}],["Кладовые",{"cloth":10,"wood":12,"components":4}]],
 	"83a50cd9-66a5-42db-b519-b00b280bb5a4":[["Столовая",{"raw_food":18,"water":12,"meal":6}],["Мастерская",{"boards":12,"wood":12,"metal":5}]],
-	"a148d73d-101c-40d8-a77f-a100a897b5c1":[["Служебный шкаф",{"bandage":6,"medicine":4,"knife":1}],["Склад имущества",{"ammo":12,"components":6,"insulated_coat":1}]],
+	"a148d73d-101c-40d8-a77f-a100a897b5c1":[["Служебный шкаф",{"bandage":6,"medicine":4,"knife":1}],["Склад имущества",{"ammo":12,"components":6,"insulated_coat":1,"pistol":1}]],
 	"b9258627-af76-4ad5-8b07-d0a952000154":[["Кладовая экипировки",{"insulated_coat":2,"backpack":2,"knife":1}],["Технический склад",{"fuel":8,"metal":10,"components":8}]],
 	"ef528f1e-5d86-432e-b609-1bad0deb4a09":[["Стеллаж деталей",{"metal":16,"components":12}],["Расходные материалы",{"fuel":10,"cloth":5,"wood":6}]]
 }
@@ -60,6 +60,7 @@ static func create(id: String,difficulty: String,seed_value: int) -> Location:
 	loc.risk = float(RISK.get(data["danger"],0.55))
 	loc.search_minutes = 5+roundi(loc.risk*10.0)
 	loc.site.combat._rng.seed = seed_value
+	loc.site.combat.infection_enabled = true
 	loc.site.environment.add_room("room",5.0,0.5,0.5)
 	var groups: Array = CONTENT[id]
 	var container_ids := ["shop_shelf","shop_box"]
