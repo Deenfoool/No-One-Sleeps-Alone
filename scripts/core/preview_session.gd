@@ -195,6 +195,7 @@ func _site_motion(location_id: String,minute: int) -> void:
 
 func _site_combat_event(location_id: String,event: Dictionary) -> void:
 	if event.get("kind") == "survivor_hit":
+		if event.get("fatal",false): _observe_death(str(event["target"]))
 		_log("%s: заражённый ранил выжившего (%d урона)." % [world.expeditions.location(location_id).title,roundi(event["damage"])])
 	elif event.get("kind") == "defense":
 		_log("Заражённый убит." if event.get("fatal",false) else ("Удар по заражённому." if event.get("hit",false) else "Промах."))
@@ -567,7 +568,9 @@ func _social_tick(minute: int) -> void:
 			for pair in [[a,b],[b,a]]:
 				var actor = group.get_state(pair[0])
 				var target = group.get_state(pair[1])
-				if actor.morale < 30.0 and actor.energy < 40.0 and target.is_alive() and float(group.social.relationship(pair[0],pair[1])["affinity"]) < -10.0:
+				var affinity := float(group.social.relationship(pair[0],pair[1])["affinity"])
+				var friction := affinity < -10.0 or ((actor.has_trait("hot_tempered") or actor.has_trait("aggressive")) and not actor.has_trait("patient") and affinity <= 0.0)
+				if actor.morale < 30.0 and actor.energy < 40.0 and target.is_alive() and friction:
 					if interactions.record(group.social,"insult",pair[0],pair[1]): _log("Между выжившими произошла ссора.")
 			var pair_ids: Array[String] = [a,b]
 			interactions.share_news(group.social,pair_ids)

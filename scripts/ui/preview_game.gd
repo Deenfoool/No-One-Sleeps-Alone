@@ -348,11 +348,13 @@ func _dossier(id: String) -> void:
 	for p in session.profiles:
 		if p["id"] == id:
 			var relations: Array = []
+			var names := {}
+			for other in session.profiles: names[other["id"]] = other["first_name"]
 			for other in session.profiles:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"])})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"personal":true})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
 			return
 
 func _personal_inventory(id: String,message: String = "") -> void:

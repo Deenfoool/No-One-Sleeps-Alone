@@ -396,8 +396,12 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
 	for item in extra.get("life_log",[]):
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
+	var memory_titles := {"help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
+	var names: Dictionary = extra.get("names",{})
 	for item in extra.get("memories",[]):
-		v.add_child(UI.wrap_label("Воспоминание: "+str(item.get("kind",""))))
+		var subject := str(names.get(item.get("subject_id",""),""))
+		var label := str(memory_titles.get(item.get("kind",""),"Воспоминание"))
+		v.add_child(UI.wrap_label("День %d · %s%s" % [floori(float(item["learned_minute"])/1440.0)+1,label,(" · "+subject) if not subject.is_empty() else ""]))
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 	var v := _open_window("infrastructure","СОСТОЯНИЕ УБЕЖИЩА")

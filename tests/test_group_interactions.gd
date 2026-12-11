@@ -32,6 +32,11 @@ func _initialize() -> void:
 	var copy := Interactions.new()
 	check(copy.restore(rules.snapshot(),390,states.keys()) and copy.snapshot() == rules.snapshot(),"checkpoint")
 	check(not copy.record(social,"comfort","b","a"),"dead recipient denied")
+	check(copy.record(social,"comfort","b","c"),"support alive recipient")
+	check(not copy.record(social,"comfort","b","c"),"support cooldown")
+	var bad := copy.snapshot()
+	bad["last"]["comfort|b|c"] = 9999
+	check(not Interactions.new().restore(bad,390,states.keys()),"reject future cooldown")
 	print("Group interactions: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
