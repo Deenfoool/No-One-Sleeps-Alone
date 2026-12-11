@@ -18,6 +18,7 @@ signal infrastructure_requested
 signal construction_requested
 signal construction_command(verb: String,slot: String,blueprint: String)
 signal factions_requested
+signal council_requested
 signal journal_requested
 signal action_requested(actor_id: String,action_id: String,append: bool)
 signal expedition_requested(location_id: String,members: Array[String])
@@ -139,7 +140,7 @@ func _build_hud() -> void:
 	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
 	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_tasks)
-	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Контакты",func(): factions_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
+	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Контакты",func(): factions_requested.emit()],["Совет",func(): council_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
 		var b := UI.button(pair[0],pair[1])
 		b.custom_minimum_size.y = 38
 		b.add_theme_font_size_override("font_size",20)
@@ -399,12 +400,49 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
 	for item in extra.get("life_log",[]):
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
-	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","talk":"Личный разговор","apology":"Извинение после ссоры","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","external_promise_kept":"Выполненное обещание незнакомцу","external_promise_broken":"Нарушенное обещание незнакомцу","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
+	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","council_override":"Решение вопреки моему голосу","talk":"Личный разговор","apology":"Извинение после ссоры","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","external_promise_kept":"Выполненное обещание незнакомцу","external_promise_broken":"Нарушенное обещание незнакомцу","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
 	var names: Dictionary = extra.get("names",{})
 	for item in extra.get("memories",[]):
 		var subject := str(names.get(item.get("subject_id",""),""))
 		var label := str(memory_titles.get(item.get("kind",""),"Воспоминание"))
 		v.add_child(UI.wrap_label("День %d · %s%s" % [floori(float(item["learned_minute"])/1440.0)+1,label,(" · "+subject) if not subject.is_empty() else ""]))
+
+func _council_title(proposal: String,names: Dictionary) -> String:
+	if proposal.begins_with("elect:"): return "Выбрать ответственным: "+str(names.get(proposal.trim_prefix("elect:"),"Товарищ"))
+	return str({"equal":"Выдать по порции тем, у кого её нет","need":"Выдать порции наиболее голодным","open":"Разрешить приём новых людей","closed":"Временно закрыть приём новых людей"}.get(proposal,proposal))
+
+func show_council(info: Dictionary,choice: String = "") -> void:
+	var v := _open_window("council","СОВЕТ ГРУППЫ")
+	var names: Dictionary = info["names"]
+	var leader: String = str(names.get(info["leader"],"Не выбран"))
+	v.add_child(UI.wrap_label("Ответственный: "+leader+" · Приём новичков: "+("разрешён" if info["open"] else "приостановлен"),UI.AMBER,20))
+	v.add_child(UI.wrap_label("Общий запас: еда %d · вода %d. Каждый живой участник имеет один голос. При равенстве решение не принимается." % [info["food"],info["water"]]))
+	if not info["ready"]:
+		v.add_child(UI.wrap_label("До следующего собрания: %d мин." % info["cooldown"] if int(info["cooldown"]) > 0 else "Выберите героя дома. Все живые товарищи должны находиться рядом, бодрствовать и быть в безопасности.",UI.AMBER))
+	elif choice.is_empty():
+		v.add_child(UI.wrap_label("Выберите вопрос для обсуждения. Голоса ниже — предварительная оценка; окончательное решение после 10 игровых минут.",UI.MUTED))
+		for p in info["options"]:
+			var title := _council_title(p["proposal"],names)
+			v.add_child(UI.button(title+" · %d/%d за" % [p["yes"],p["total"]],show_council.bind(info,str(p["proposal"]))))
+	else:
+		for p in info["options"]:
+			if p["proposal"] != choice: continue
+			v.add_child(UI.label(_council_title(choice,names),23,UI.AMBER))
+			for vote in p["votes"]:
+				v.add_child(UI.wrap_label(str(names.get(vote["id"],vote["id"]))+" · "+("ЗА" if vote["yes"] else "ПРОТИВ"),UI.AMBER,19))
+				v.add_child(UI.wrap_label(str(vote["reason"]),UI.TEXT,19))
+			if not p["allocation"].is_empty():
+				var recipients: Array[String] = []
+				for id in p["allocation"]: recipients.append(str(names.get(id,id)))
+				v.add_child(UI.wrap_label("Порции получат: "+", ".join(recipients)))
+			v.add_child(UI.button("Вынести на голосование · 10 мин",_dialogue_action.bind(str(info["actor"]),"home:council:vote:"+choice)))
+			if p["force_allowed"]: v.add_child(UI.button("Продавить решение · потеря доверия",_dialogue_action.bind(str(info["actor"]),"home:council:force:"+choice)))
+		v.add_child(UI.button("Вернуться к повестке",show_council.bind(info,"")))
+	v.add_child(HSeparator.new())
+	if not info["history"].is_empty():
+		var entry: Dictionary = info["history"].back()
+		v.add_child(UI.wrap_label("Последнее решение: "+_council_title(entry["proposal"],names)+" · "+("принято вопреки голосам" if entry["forced"] else ("принято" if entry["passed"] else "отклонено"))+" (%d/%d)." % [entry["yes"],entry["total"]]))
+	v.add_child(UI.button("Закрыть",close_window))
 
 func show_factions(contacts: Array,people: Array = [],visit: Dictionary = {}) -> void:
 	var v := _open_window("factions","КОНТАКТЫ И ДОГОВОРЁННОСТИ")

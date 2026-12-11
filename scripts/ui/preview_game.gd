@@ -92,6 +92,8 @@ func _ready() -> void:
 	hud.map_requested.connect(_map)
 	hud.construction_requested.connect(_construction_menu)
 	hud.factions_requested.connect(_factions_menu)
+	hud.council_requested.connect(_council_menu)
+	session.council_resolved.connect(_council_result)
 	hud.infrastructure_requested.connect(_infrastructure_menu)
 	hud.construction_command.connect(_construction_command)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
@@ -174,7 +176,7 @@ func _process(delta: float) -> void:
 	if not _ready_ok: return
 	Soundscape.set_context(zone,session.weather.weather.wind)
 	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0:
-		if hud._window_name != "dialogue": session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
+		if hud._window_name not in ["dialogue","council"]: session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
 	else:
 		session.clock.set_tactical_pause(true)
 		status.text = "Наступил срок эвакуации. Завершение кампании ещё недоступно."
@@ -304,6 +306,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if active.is_empty(): return "Ожидание"
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
+	if action.begins_with("home:council:"): return "Проводит собрание"
 	if action.begins_with("build:work:"): return "Строит"
 	if action.begins_with("social:comfort:"): return "Поддерживает товарища"
 	if action.begins_with("social:talk:") or action.begins_with("social:apology:"): return "Общается с товарищем"
@@ -395,6 +398,16 @@ func _switch_zone() -> void:
 	Framing.reset(camera)
 	_rebuild()
 	_update_hud()
+
+func _council_menu() -> void:
+	var actor: String = selected[0] if selected.size() == 1 else ""
+	hud.show_council(session.council_info(actor))
+
+func _council_result(entry: Dictionary) -> void:
+	var message := ("Совет принял решение вопреки большинству." if entry["forced"] else ("Совет принял решение." if entry["passed"] else "Совет отклонил предложение."))
+	status.text = message+" Голоса: %d/%d." % [entry["yes"],entry["total"]]
+	if zone == "home" and not modal_pause and not _confirm.visible and not is_instance_valid(settings_menu) and not is_instance_valid(hud._overlay):
+		hud.show_council(session.council_info(str(entry["actor"])))
 
 func _factions_menu() -> void:
 	var entries: Array = session.factions.public_info(session.clock.elapsed_minutes)
@@ -488,7 +501,7 @@ func _order(id: String,action: String,append: bool) -> void:
 	if action.begins_with("ui:dossier:"):
 		_dossier(action.trim_prefix("ui:dossier:"))
 		return
-	if action.begins_with("dialogue:group:"): session._refresh(id)
+	if action.begins_with("dialogue:group:") or action.begins_with("home:council:"): session._refresh(id)
 	if action == "ui:personal_inventory":
 		_personal_inventory(id)
 		return
