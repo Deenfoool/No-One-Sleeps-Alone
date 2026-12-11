@@ -29,10 +29,7 @@ func public_info() -> Dictionary:
 		if not info["searched"]: continue
 		searched += 1
 		for item in info["contents"]: known[item] = int(known.get(item,0))+int(info["contents"][item])
-	var threats := 0
-	for enemy in site.combat._infected.values():
-		if enemy.is_alive(): threats += 1
-	return {"observed_threats":threats if explored else null,"searched":searched,"containers":site.container_ids().size(),"known_stock":known,"id":id,"title":title,"category":category,"discovered":discovered,"explored":explored,
+	return {"searched":searched,"containers":site.container_ids().size(),"known_stock":known,"id":id,"title":title,"category":category,"discovered":discovered,"explored":explored,
 		"reachable":reachable,"travel_minutes":travel_minutes,"risk":risk if explored else null}
 
 func snapshot() -> Dictionary:

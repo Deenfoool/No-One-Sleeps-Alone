@@ -160,9 +160,11 @@ func step(minute: int, shelter: Shelter) -> bool:
 
 func _hit_survivor(z: Infected,s: State) -> void:
 	if not s.is_alive(): return
+	# Each site owns its own serial; never overwrite another site\'s wound.
 	_serial += 1
+	while s.conditions.has("combat_wound_%d" % _serial): _serial += 1
 	var amount: float = INFECTED_DAMAGE*z.mobility()
-	s.add_condition(Condition.new("combat_wound_%d" % _serial,"injury",12.0,1.0,18.0),amount)
+	if not s.add_condition(Condition.new("combat_wound_%d" % _serial,"injury",12.0,1.0,18.0),amount): return
 	combat_event.emit({"kind":"survivor_hit","actor":z.id,"target":s.survivor_id,"damage":amount,"fatal":not s.is_alive()})
 
 func can_defend(id: String,target: String,shelter: Shelter) -> bool:

@@ -41,6 +41,15 @@ func run() -> void:
 	Encounter.observe(loc,{}, {})
 	for minute in range(2,15): loc.site.combat.step(minute,loc.site.environment)
 	check(z.mode == "wander" and z.last_known_point.is_empty(),"memory expires")
+	# A fresh close contact, not remembered or heard position, permits an attack.
+	z.position = Vector2.ZERO
+	Encounter.observe(loc,{"a":Vector2(1,0)},{"a":"idle"})
+	var health_before := actor.health
+	loc.site.combat.step(15,loc.site.environment)
+	check(actor.health < health_before and z.mode == "attack","contact attack causes damage")
+	check(loc.site.combat.can_defend("a",z.id,loc.site.environment),"contact allows defense")
+	Encounter.observe(loc,{"a":Vector2(4,0)},{"a":"idle"})
+	check(not loc.site.combat.can_defend("a",z.id,loc.site.environment),"no melee from stale contact")
 	z.damage(100.0)
 	Encounter.move(loc,15,true)
 	check(not z.is_alive(),"dead stay dead")

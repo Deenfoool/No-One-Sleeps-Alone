@@ -15,6 +15,7 @@ func _initialize() -> void:
 	test_perception()
 	test_barrier_and_wounds()
 	test_defense()
+	test_cross_site_wounds()
 	test_integration()
 	print("Combat tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
@@ -113,6 +114,17 @@ func test_defense() -> void:
 	check(not sim.defend("a","z",w),"no melee from distance")
 	sim.set_contacts("a",{"z":{"distance":1.0,"visible":true,"contact":true}})
 	check(sim.defend("a","z",w),"confirmed melee attempt")
+
+func test_cross_site_wounds() -> void:
+	var s := person()
+	for i in range(2):
+		var sim := Combat.new(i)
+		var z := zombie()
+		sim.register_survivor(s)
+		sim.register_infected(z)
+		sim.set_observations("z",[{"target_id":"a","point_id":"near","distance":1.0,"visible":true,"contact":true}])
+		sim.step(1,null)
+	check(s.health == 72.0 and s.conditions.size() == 2,"independent site serials do not suppress wounds")
 
 func test_integration() -> void:
 	var clock := Clock.new()

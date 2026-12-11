@@ -600,6 +600,11 @@ func _tick(_minute: int) -> void:
 			var members: Array[String] = world.expeditions.living_members(id)
 			if world.confirm_return(id,"room"):
 				for actor in members: positions[actor] = EXIT
+	# The world tick ran before survivor locomotion; defense must use the final contact.
+	var site := current_site()
+	if not site.is_empty():
+		_site_perception(site)
+		for actor in _site_actors(site): world._update_away_context(actor)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()
 
