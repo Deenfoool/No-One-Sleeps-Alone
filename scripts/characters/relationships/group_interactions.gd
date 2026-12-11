@@ -1,7 +1,7 @@
 extends RefCounted
 ## Rules for real interactions, not arbitrary daily friendship rolls.
 const Social = preload("res://scripts/characters/relationships/social_simulation.gd")
-const COOLDOWN := {"comfort":180,"shared_food":360,"shared_work":240,"insult":360}
+const COOLDOWN := {"comfort":180,"shared_food":360,"shared_work":240,"insult":360,"talk":360,"apology":1}
 var last: Dictionary = {}
 var deaths: Dictionary = {}
 var serial: int = 0
@@ -15,6 +15,7 @@ func ready(kind: String,a: String,b: String,minute: int) -> bool:
 
 func record(social: Social,kind: String,a: String,b: String) -> bool:
 	if not ready(kind,a,b,social.current_minute): return false
+	if kind == "apology" and not apology_due(social,a,b): return false
 	var actor = social._states.get(a)
 	var target = social._states.get(b)
 	if actor == null or target == null or not actor.is_alive() or not target.is_alive(): return false
@@ -24,6 +25,13 @@ func record(social: Social,kind: String,a: String,b: String) -> bool:
 	serial = next
 	last[key(kind,a,b)] = social.current_minute
 	return true
+
+func apology_due(social: Social,a: String,b: String) -> bool:
+	var latest := -1
+	for event in social.memories(b):
+		if event["kind"] == "insult" and event["actor_id"] == a and event["target_id"] == b:
+			latest = maxi(latest,int(event["occurred_minute"]))
+	return latest >= 0 and latest > int(last.get(key("apology",a,b),-1))
 
 func death(social: Social,id: String,witnesses: Array[String]) -> void:
 	if not deaths.has(id): deaths[id] = social.current_minute

@@ -306,6 +306,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	var action := str(active.get("action_id",""))
 	if action.begins_with("build:work:"): return "Строит"
 	if action.begins_with("social:comfort:"): return "Поддерживает товарища"
+	if action.begins_with("social:talk:") or action.begins_with("social:apology:"): return "Общается с товарищем"
 	if action == "home:watch": return "Дежурит"
 	if action.begins_with("site:defend:") or action.begins_with("home:defend:"): return "Защищается"
 	if active.get("kind") == "escape": return "Отступает"
@@ -358,7 +359,7 @@ func _dossier(id: String) -> void:
 			for other in session.profiles:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
-				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"])})
+				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
 			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
 			return
 
@@ -483,6 +484,10 @@ func _conversation_ready(actor: String,kind: String,contact: String) -> void:
 	hud.show_dialogue(actor,actor_name,graph)
 
 func _order(id: String,action: String,append: bool) -> void:
+	if action.begins_with("ui:dossier:"):
+		_dossier(action.trim_prefix("ui:dossier:"))
+		return
+	if action.begins_with("dialogue:group:"): session._refresh(id)
 	if action == "ui:personal_inventory":
 		_personal_inventory(id)
 		return
@@ -673,6 +678,18 @@ func _settings() -> void:
 	settings_menu = menu
 	hud.get_parent().add_child(menu)
 
+func _companion_context(target: String,at: Vector2) -> void:
+	if selected.size() != 1 or selected[0] == target:
+		_dossier(target)
+		return
+	var actor: String = selected[0]
+	var actions := [{"id":"ui:dossier:"+target,"label":"Досье","enabled":true}]
+	if session._group_dialogue_safe(actor,target):
+		actions.append({"id":"dialogue:group:"+target,"label":"Поговорить","minutes":2,"enabled":true})
+	else:
+		actions.append({"id":"dialogue:group:"+target,"label":"Поговорить (нужно подойти)","enabled":false,"reason":"Товарищ должен быть рядом, в безопасности и не спать."})
+	hud.show_context(actor,str(session._profile(target).get("first_name","Товарищ")),actions,at)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _ready_ok or is_instance_valid(settings_menu) or _confirm.visible: return
 	if event.is_echo(): return
@@ -712,7 +729,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if d < distance: nearest = id; distance = d
 		if not nearest.is_empty():
 			if event.button_index == MOUSE_BUTTON_LEFT: _select(nearest,event.ctrl_pressed)
-			elif event.button_index == MOUSE_BUTTON_RIGHT: _dossier(nearest)
+			elif event.button_index == MOUSE_BUTTON_RIGHT: _companion_context(nearest,at)
 			return
 		if event.button_index != MOUSE_BUTTON_RIGHT: return
 		for target in infected_markers:

@@ -24,6 +24,7 @@ const SiteEncounter = preload("res://scripts/zombies/site_encounter.gd")
 const Defense = preload("res://scripts/zombies/shelter_defense.gd")
 const Interactions = preload("res://scripts/characters/relationships/group_interactions.gd")
 const Dialogue = preload("res://scripts/events/dialogue_content.gd")
+const GroupDialogue = preload("res://scripts/events/group_dialogue.gd")
 signal conversation_ready(actor: String,kind: String,contact: String)
 signal conversation_outcome(actor: String,speaker: String,message: String,success: bool)
 const HOME_OBJECTS := {
@@ -616,10 +617,70 @@ func _comfort_available(a: String,b: String) -> bool:
 	var target = group.get_state(b)
 	return (target.morale < 65.0 or target.fear > 45.0) and group._contexts[a].perceived_threat < 0.25 and group._contexts[b].perceived_threat < 0.25
 
+func _profile(id: String) -> Dictionary:
+	for p in profiles:
+		if p["id"] == id: return p
+	return {}
+
+func _group_dialogue_safe(a: String,b: String) -> bool:
+	if not _social_near(a,b): return false
+	if group._contexts[a].perceived_threat >= 0.25 or group._contexts[b].perceived_threat >= 0.25: return false
+	var active: Dictionary = group.ai.snapshot(b).get("active",{})
+	return active.get("kind","") not in ["sleep","escape","defend"] and active.get("phase","") != "travel"
+
+func _group_dialogue_options(a: String,b: String) -> Dictionary:
+	if not _group_dialogue_safe(a,b): return {}
+	var result := {}
+	for verb in ["talk","comfort","apology"]:
+		var enabled := false
+		match verb:
+			"talk": enabled = interactions.ready("talk",a,b,clock.elapsed_minutes)
+			"comfort": enabled = _comfort_available(a,b)
+			"apology": enabled = interactions.apology_due(group.social,a,b) and interactions.ready("apology",a,b,clock.elapsed_minutes)
+		result[verb] = {"id":"social:"+verb+":"+b,"enabled":enabled,"minutes":10}
+	return result
+
+func _group_dialogue_data(a: String,b: String) -> Dictionary:
+	var options := _group_dialogue_options(a,b)
+	if options.is_empty(): return {}
+	var p := _profile(b)
+	var grief_name := ""
+	var learned := -1
+	for event in group.social.memories(b):
+		if event["kind"] != "death" or int(event["learned_minute"]) <= learned: continue
+		var deceased := _profile(str(event["subject_id"]))
+		if deceased.is_empty(): continue
+		if clock.elapsed_minutes-int(event["learned_minute"]) > 7*1440: continue
+		grief_name = str(deceased["first_name"])
+		learned = int(event["learned_minute"])
+	return GroupDialogue.build({"profile":p,"state":group.get_state(b).snapshot(),"opinion":group.social.relationship(b,a),"offense":interactions.apology_due(group.social,a,b),"grief_name":grief_name,"night":clock.period() == "Ночь","newcomer":b.begins_with("refugee_"),"scarce":actor_zone(a) == "home" and (home.shelter.stock.amount("meal") < _home_actors().size() or home.shelter.stock.amount("water") < _home_actors().size())},options)
+
 func _social_offers(id: String) -> Array:
 	var result := []
 	for p in profiles:
 		var target := str(p["id"])
+		var options := _group_dialogue_options(id,target)
+		if not options.is_empty():
+			var chat := Offer.new()
+			chat.id = "dialogue:group:"+target
+			chat.target_id = "personal:self"
+			chat.subject_id = target
+			chat.slot_id = "social:recipient:"+target
+			chat.kind = "interact"
+			chat.autonomous = false
+			chat.duration_minutes = 2
+			result.append(chat)
+			for verb in ["talk","apology"]:
+				var talk := Offer.new()
+				talk.id = "social:"+verb+":"+target
+				talk.target_id = "personal:self"
+				talk.subject_id = target
+				talk.slot_id = "social:recipient:"+target
+				talk.kind = "interact"
+				talk.autonomous = false
+				talk.duration_minutes = 10
+				talk.enabled = options[verb]["enabled"]
+				result.append(talk)
 		if not _comfort_available(id,target): continue
 		var o := Offer.new()
 		o.id = "social:comfort:"+target
@@ -672,7 +733,10 @@ func _social_tick(minute: int) -> void:
 				var affinity := float(group.social.relationship(pair[0],pair[1])["affinity"])
 				var friction := affinity < -10.0 or ((actor.has_trait("hot_tempered") or actor.has_trait("aggressive")) and not actor.has_trait("patient") and affinity <= 0.0)
 				if actor.morale < 30.0 and actor.energy < 40.0 and target.is_alive() and friction:
-					if interactions.record(group.social,"insult",pair[0],pair[1]): _log("Между выжившими произошла ссора.")
+					if interactions.record(group.social,"insult",pair[0],pair[1]):
+						var speaker := _profile(str(pair[0]))
+						var recipient := _profile(str(pair[1]))
+						_log(str(speaker["first_name"])+" → "+str(recipient["first_name"])+": «"+GroupDialogue.conflict_line(speaker,actor.snapshot())+"»")
 			var pair_ids: Array[String] = [a,b]
 			interactions.share_news(group.social,pair_ids)
 			_share_promise_news(a,b)
@@ -770,6 +834,7 @@ func _conversation_offers(id: String,offers: Array) -> Array:
 
 func conversation_data(actor: String,kind: String,contact: String) -> Dictionary:
 	if not inventory_access(actor) or group._contexts[actor].perceived_threat >= 0.25: return {}
+	if kind == "group": return _group_dialogue_data(actor,contact)
 	if kind == "visitor":
 		if actor_zone(actor) != "home" or positions[actor].distance_to(EXIT) >= 0.01 or external.public_visit().get("id","") != contact: return {}
 	else:
@@ -888,6 +953,13 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
 
+func _group_dialogue_outcome(actor: String,target: String,verb: String,ok: bool) -> void:
+	var speaker := str(_profile(target).get("first_name","Товарищ"))
+	var line := GroupDialogue.outcome(verb,ok)
+	if line.is_empty(): return
+	_log(speaker+": «"+line+"»" if ok else line)
+	conversation_outcome.emit(actor,speaker,line,ok)
+
 func _conversation_outcome(actor: String,kind: String,contact: String,verb: String,success: bool) -> void:
 	var speaker := "Незнакомец"
 	var data := {}
@@ -938,14 +1010,25 @@ func _result(id: String,token: String,action: String) -> void:
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		_conversation_outcome(id,"faction",faction,verb,ok)
 		return
+	if action.begins_with("social:talk:") or action.begins_with("social:apology:"):
+		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
+		var verb := action.get_slice(":",1)
+		var target := action.get_slice(":",2)
+		var ok := _group_dialogue_safe(id,target) and interactions.record(group.social,verb,id,target)
+		group.ai.report_result(id,token,ok,"world_requirements_changed")
+		_group_dialogue_outcome(id,target,verb,ok)
+		return
 	if action.begins_with("social:comfort:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var target := action.trim_prefix("social:comfort:")
+		var was_player: bool = bool(group.ai.snapshot(id)["active"].get("player",false))
 		var ok := _comfort_available(id,target) and interactions.record(group.social,"comfort",id,target)
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		if ok:
 			group.get_state(target).fear = maxf(0.0,group.get_state(target).fear-8.0)
 			_log("Один из выживших поддержал товарища.")
+		# Autonomous support writes to the journal but must not interrupt the player.
+		if was_player: _group_dialogue_outcome(id,target,"comfort",ok)
 		return
 	if action.begins_with("home:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
