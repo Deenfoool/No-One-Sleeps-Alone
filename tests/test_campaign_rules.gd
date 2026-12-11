@@ -32,7 +32,8 @@ func run() -> void:
 		previous_temperature = a.weather.weather.temperature
 		check(a.home.shelter.stock.amount("ammo") == 0,"no free ammo")
 		var loc = a.world.expeditions.location("preview_shop")
-		check(loc.supplies.amount("meal") == Rules.site_stock(difficulty,{"meal":8})["meal"],"site stock matches policy")
+		check(loc.site._containers["shop_shelf"]["stock"].amount("meal") == Rules.site_stock(difficulty,{"meal":8})["meal"],"container stock matches policy")
+		check(loc.supplies.amount("meal") == 0,"container allocation does not duplicate stock")
 		var saved := a.save_data()
 		var b := Session.new()
 		root.add_child(b)
