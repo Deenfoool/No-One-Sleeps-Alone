@@ -18,6 +18,12 @@ static func refusal(state,context,offer) -> String:
 		if state.body_temperature < 34.0: return "refuse_cold"
 	return ""
 
+func discretionary_refusal(id: String,action: String) -> String:
+	var r: Dictionary = records.get(id,{})
+	# Protest only blocks nonessential construction; emergency survival and escape remain available.
+	if r.get("phase","") == "crisis" and r.get("reason","") in ["leadership","morale"] and action.begins_with("build:work:"): return "refuse_protest"
+	return ""
+
 static func expedition_refusal(state,threat: float) -> String:
 	if state.health < 25.0 or state.energy < 15.0: return "refuse_exhaustion"
 	if state.satiety < 10.0 or state.hydration < 10.0: return "refuse_needs"
@@ -33,6 +39,7 @@ static func line(reason: String,rough: bool = false) -> String:
 		"water": return "Мне нужна вода. Я уже не могу нормально сосредоточиться."
 		"refuse_cold","warmth": return "Я замерзаю. Мне нужно согреться, иначе от меня не будет никакой пользы."
 		"refuse_panic": return "Нет. Я туда сейчас не пойду. Мне страшно, и я не смогу нормально действовать."
+		"refuse_protest": return "Нет. Строить сейчас не буду. Сначала давайте разберёмся, что происходит в группе."
 		"leadership": return "Мы постоянно обсуждаем, что нужно делать, а потом наше мнение ничего не значит. Я больше не хочу так жить."
 		"morale": return "Я не вывожу. Мне нужно хотя бы немного времени, чтобы прийти в себя."
 	return "Сейчас я не могу этого сделать."

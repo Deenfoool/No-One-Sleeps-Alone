@@ -28,6 +28,13 @@ func _initialize() -> void:
 	var a := Agency.new()
 	for minute in range(30,721,30): a.step("a",Agency.pressure(st,0.0,false),minute)
 	check(a.records["a"]["phase"] == "crisis","continuous pressure")
+	check(a.discretionary_refusal("a","build:work:bed").is_empty(),"hunger not political protest")
+	var protest := Agency.new()
+	for minute in range(30,721,30): protest.step("a","leadership",minute)
+	check(protest.discretionary_refusal("a","build:work:bed") == "refuse_protest","crisis blocks discretionary work")
+	check(protest.discretionary_refusal("a","site:route:exit").is_empty(),"protest cannot block return")
+	protest.step("a","",750)
+	check(protest.discretionary_refusal("a","build:work:bed").is_empty(),"recovery ends protest")
 	var b := Agency.new()
 	check(b.restore(a.snapshot(),["a"]),"save pressure")
 	st.satiety = 85.0

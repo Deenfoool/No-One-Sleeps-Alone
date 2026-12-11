@@ -24,6 +24,13 @@ var _agents: Dictionary = {}
 var _serial: int = 0
 var current_minute: int = 0
 var combat_modes: Dictionary = {}
+var agency_guard: Callable
+
+func _refusal(id: String,state: State,context: Context,offer: Offer) -> String:
+	var reason := Agency.refusal(state,context,offer)
+	if not reason.is_empty(): return reason
+	if agency_guard.is_valid(): return str(agency_guard.call(id,offer))
+	return ""
 
 func set_combat_mode(id: String,mode: String) -> bool:
 	if not _agents.has(id) or mode not in ["avoid","defend","hold"]: return false
@@ -130,7 +137,7 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 		var invalid: bool = live == null or not live.enabled or not live.reachable
 		if not invalid:
 			invalid = live.target_id != offer.target_id or live.slot_id != offer.slot_id or live.kind != offer.kind
-		var refusal := Agency.refusal(state,context,offer) if bool(active["player"]) else ""
+		var refusal := _refusal(id,state,context,offer)
 		if not refusal.is_empty():
 			_finish(id,refusal,false,true)
 		elif invalid:
@@ -165,7 +172,7 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 	# Invalid queued intents fail explicitly; occupied slots wait instead of losing order.
 	while not head.is_empty():
 		var pending: Offer = offers.get(head) as Offer
-		var refusal := "" if pending == null else Agency.refusal(state,context,pending)
+		var refusal := "" if pending == null else _refusal(id,state,context,pending)
 		if pending != null and pending.enabled and pending.reachable and refusal.is_empty(): break
 		queue.pop_front()
 		a["last_reason"] = "target_unavailable" if refusal.is_empty() else refusal
@@ -178,7 +185,7 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 	for key in ids:
 		var offer: Offer = offers[key]
 		var manual: bool = key == head
-		if not offer.enabled or not offer.reachable or not reservations.available(offer.slot_id):
+		if not offer.enabled or not offer.reachable or not reservations.available(offer.slot_id) or not _refusal(id,state,context,offer).is_empty():
 			continue
 		if int(a["retry"].get(key,0)) > current_minute: continue
 		var tier: int = _policy.tier(state,context,offer,manual)

@@ -143,6 +143,7 @@ func setup(data: Dictionary) -> bool:
 	group.ai.action_finished.connect(_finished)
 	group.ai.result_requested.connect(_result)
 	group.ai.order_failed.connect(_order_failed)
+	group.ai.agency_guard = _agency_guard
 	agency.changed.connect(_agency_changed)
 	home.actions.radio_checked.connect(func(_actor,_radio): _radio_world_news())
 	world.director_event.connect(func(event): _log(str(event["kind"])); world.director.resolve(event["id"],true))
@@ -498,7 +499,7 @@ func _personal_offers(id: String) -> Array:
 		o.slot_id = "personal:"+id
 		o.duration_minutes = 5 if item == "meal" else (3 if item in ["water","dirty_water"] else 15)
 		o.activity = "rest"
-		o.autonomous = item == "water"
+		o.autonomous = item in ["water","meal"] or (item == "medicine" and state.conditions[target].damage_per_hour > 0.0)
 		result.append(o)
 	return result
 
@@ -877,6 +878,9 @@ func conversation_data(actor: String,kind: String,contact: String) -> Dictionary
 		"shop": data = {}
 		_: return {}
 	return Dialogue.build(kind,data,all[key])
+
+func _agency_guard(id: String,offer: Offer) -> String:
+	return agency.discretionary_refusal(id,offer.id)
 
 func _order_failed(actor: String,action: String,reason: String) -> void:
 	var p := _profile(actor)
@@ -1306,11 +1310,11 @@ func _tick(_minute: int) -> void:
 					refused = true
 			if refused:
 				_clear_departure()
-				return
-			var location: String = pending_departure["location"]
-			_clear_departure()
-			var trip: String = world.depart(location,members)
-			if trip.is_empty(): _log("Отправление отменено: локация недоступна.")
+			else:
+				var location: String = pending_departure["location"]
+				_clear_departure()
+				var trip: String = world.depart(location,members)
+				if trip.is_empty(): _log("Отправление отменено: локация недоступна.")
 		else:
 			for id in members:
 				if positions[id].distance_to(EXIT) < 0.01 and not _waiting_at_exit.has(id):
