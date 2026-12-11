@@ -5,6 +5,7 @@ const Rules = preload("res://scripts/core/campaign_rules.gd")
 const Onboarding = preload("res://scripts/core/onboarding.gd")
 const Personal = preload("res://scripts/inventory/personal_inventory.gd")
 const Building = preload("res://scripts/construction/construction_state.gd")
+const BuildCatalog = preload("res://scripts/construction/build_catalog.gd")
 const InventoryCatalog = preload("res://scripts/inventory/item_catalog.gd")
 const InventoryStock = preload("res://scripts/inventory/stockpile.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
@@ -259,7 +260,7 @@ func home_objects() -> Dictionary:
 	var result := HOME_OBJECTS.duplicate(true)
 	for slot in construction.sites:
 		var site: Dictionary = construction.sites[slot]
-		var def := Building.Catalog.entry(site["blueprint"])
+		var def := BuildCatalog.entry(site["blueprint"])
 		result[slot] = [def["kind"] if site["complete"] else "construction",str(def["title"])+( "" if site["complete"] else " · стройка"),Building.ANCHORS[slot]]
 	return result
 
@@ -271,7 +272,8 @@ func build_command(actor: String,verb: String,slot: String,blueprint: String = "
 		"cancel": ok = construction.cancel(slot,home.shelter)
 		"work":
 			_refresh(actor)
-			return apply_command({"kind":"order","actor":actor,"action":"build:work:"+slot,"append":false})
+			if construction.remaining(slot) <= 0: return false
+			return apply_command({"kind":"order","actor":actor,"action":construction.action_id(slot),"append":false})
 	if ok:
 		for p in profiles: _refresh(p["id"])
 	return ok
@@ -285,7 +287,7 @@ func _build_offers(id: String) -> Array:
 		var left := construction.remaining(slot)
 		if left <= 0: continue
 		var o := Offer.new()
-		o.id = "build:work:"+slot
+		o.id = construction.action_id(slot)
 		o.kind = "work"
 		o.target_id = slot
 		o.slot_id = "construction:"+slot
@@ -415,7 +417,10 @@ func _finished(id: String,token: String,action: String,reason: String) -> void:
 func _result(id: String,token: String,action: String) -> void:
 	if action.begins_with("build:work:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
-		var slot := action.trim_prefix("build:work:")
+		var slot := str(group.ai.snapshot(id)["active"].get("target_id",""))
+		if construction.action_id(slot) != action:
+			group.ai.report_result(id,token,false,"world_requirements_changed")
+			return
 		var target = point("home",slot)
 		var ok: bool = actor_zone(id) == "home" and target != null and positions[id].distance_to(target) < 0.01 and construction.work(slot,home.shelter)
 		group.ai.report_result(id,token,ok,"world_requirements_changed")

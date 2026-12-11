@@ -8,12 +8,14 @@ const ANCHORS := {"build_a":Vector2(-4,-3.6),"build_b":Vector2(-2,-3.6),"build_c
 const CHUNK := 10
 var sites: Dictionary = {}
 var revision: int = 0
+var serial: int = 0
 
 func place(slot: String,blueprint: String,world: Shelter) -> bool:
 	var def := Catalog.entry(blueprint)
 	if world == null or not ANCHORS.has(slot) or sites.has(slot) or world.get_object(slot) != null or def.is_empty() or world.room("room").is_empty(): return false
 	if not world.stock.transact(def["cost"]): return false
-	sites[slot] = {"blueprint":blueprint,"progress":0,"reserved":def["cost"].duplicate(),"complete":false}
+	serial += 1
+	sites[slot] = {"generation":serial,"blueprint":blueprint,"progress":0,"reserved":def["cost"].duplicate(),"complete":false}
 	revision += 1
 	return true
 
@@ -23,6 +25,10 @@ func cancel(slot: String,world: Shelter) -> bool:
 	sites.erase(slot)
 	revision += 1
 	return true
+
+func action_id(slot: String) -> String:
+	if not sites.has(slot): return ""
+	return "build:work:%s:%d" % [slot,sites[slot]["generation"]]
 
 func remaining(slot: String) -> int:
 	if not sites.has(slot) or sites[slot]["complete"]: return 0
@@ -56,13 +62,28 @@ func view() -> Array:
 	return result
 
 func snapshot() -> Dictionary:
-	return sites.duplicate(true)
+	return {"serial":serial,"sites":sites.duplicate(true)}
 
 func restore(data: Variant,world: Shelter) -> bool:
 	if not data is Dictionary: return false
-	for slot in data:
-		if not ANCHORS.has(slot) or not data[slot] is Dictionary: return false
-		var site: Dictionary = data[slot]
+	# Older saves without construction use an empty state. Migrate the first blueprint format.
+	var raw: Dictionary = data.duplicate(true)
+	if not raw.has("sites"):
+		var counter := 0
+		for slot in raw:
+			if not raw[slot] is Dictionary: return false
+			counter += 1
+			raw[slot]["generation"] = counter
+		raw = {"serial":counter,"sites":raw}
+	if typeof(raw.get("serial")) != TYPE_INT or raw["serial"] < 0 or not raw.get("sites") is Dictionary: return false
+	var records: Dictionary = raw["sites"]
+	var generations := {}
+	for slot in records:
+		if not ANCHORS.has(slot) or not records[slot] is Dictionary: return false
+		var site: Dictionary = records[slot]
+		var generation = site.get("generation")
+		if typeof(generation) != TYPE_INT or generation <= 0 or generation > raw["serial"] or generations.has(generation): return false
+		generations[generation] = true
 		var def := Catalog.entry(str(site.get("blueprint","")))
 		if def.is_empty() or typeof(site.get("progress")) != TYPE_INT or not site.get("complete") is bool or not site.get("reserved") is Dictionary: return false
 		if site["progress"] < 0 or site["progress"] > def["work"] or site["progress"] % CHUNK != 0: return false
@@ -71,7 +92,8 @@ func restore(data: Variant,world: Shelter) -> bool:
 			if site["progress"] != def["work"] or not site["reserved"].is_empty() or obj == null or obj.kind != def["kind"] or obj.room_id != "room" or obj.electric != def["electric"]: return false
 		elif site["progress"] >= def["work"] or site["reserved"] != def["cost"] or obj != null: return false
 	for slot in ANCHORS:
-		if world.get_object(slot) != null and not data.has(slot): return false
-	sites = data.duplicate(true)
+		if world.get_object(slot) != null and not records.has(slot): return false
+	sites = records.duplicate(true)
+	serial = raw["serial"]
 	revision += 1
 	return true

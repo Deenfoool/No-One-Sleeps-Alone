@@ -7,6 +7,7 @@ const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
 const Items = preload("res://scripts/inventory/item_catalog.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
+const BuildCatalog = preload("res://scripts/construction/build_catalog.gd")
 const Framing = preload("res://scripts/ui/shelter_camera.gd")
 var session := Session.new()
 var hud
@@ -353,7 +354,7 @@ func _construction_menu(message: String = "") -> void:
 	var name := ""
 	for p in session.profiles:
 		if p["id"] == actor: name = str(p["first_name"])
-	hud.show_construction(session.construction.view(),Session.Building.Catalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message)
+	hud.show_construction(session.construction.view(),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message)
 
 func _construction_command(verb: String,slot: String,blueprint: String) -> void:
 	var ok: bool = session.build_command(_builder(),verb,slot,blueprint)
