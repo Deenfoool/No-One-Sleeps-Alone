@@ -486,8 +486,9 @@ func show_journal(events: Array) -> void:
 		p.add_child(UI.label(str(event.get("time","")),14,UI.AMBER))
 		p.add_child(UI.wrap_label(str(event.get("text",""))))
 
-func show_pause(can_save: bool = false,can_load: bool = false) -> void:
+func show_pause(can_save: bool = false,can_load: bool = false,message: String = "") -> void:
 	var v := _open_window("pause","ПАУЗА")
+	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.RED))
 	var resume := UI.button("ПРОДОЛЖИТЬ",func(): close_window(); resume_requested.emit())
 	UI.accent(resume)
 	v.add_child(resume)
@@ -501,7 +502,7 @@ func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "")
 	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
 	for info in infos:
 		var id: String = info["id"]
-		if saving and id in ["auto","legacy","ironman"]: continue
+		if saving and id in ["legacy","ironman"]: continue
 		var row := HBoxContainer.new()
 		v.add_child(row)
 		var details := VBoxContainer.new()

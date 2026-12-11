@@ -40,7 +40,7 @@ func _initialize() -> void:
 	var restored := Duties.new()
 	check(restored.restore(duties.snapshot()) and restored.snapshot() == duties.snapshot(),"policy roundtrip")
 	var alert := Critical.new()
-	check(alert.observe("a",["danger"]).size() == 1,"first danger")
+	check(alert.observe("a",["danger","danger"]).size() == 1,"first danger deduplicated")
 	check(alert.observe("a",["danger"]).is_empty(),"no repeated pause")
 	alert.observe("a",[])
 	check(alert.observe("a",["danger"]).size() == 1,"new danger")

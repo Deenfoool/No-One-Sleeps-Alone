@@ -37,9 +37,13 @@ func set_speed(multiplier: int) -> void:
 		speed = multiplier
 		speed_changed.emit(speed)
 
-func toggle_tactical_pause() -> void:
-	tactical_paused = not tactical_paused
+func set_tactical_pause(value: bool) -> void:
+	if tactical_paused == value: return
+	tactical_paused = value
 	tactical_pause_changed.emit(tactical_paused)
+
+func toggle_tactical_pause() -> void:
+	set_tactical_pause(not tactical_paused)
 
 func advance(real_seconds: float) -> void:
 	if tactical_paused or not is_finite(real_seconds) or real_seconds <= 0.0 or not is_finite(minutes_per_real_second) or minutes_per_real_second <= 0.0:
@@ -63,3 +67,11 @@ func hour() -> int:
 
 func minute() -> int:
 	return elapsed_minutes % 60
+
+# Descriptive periods only: no forced sleeping or locked activities.
+func period() -> String:
+	var m := elapsed_minutes % MINUTES_PER_DAY
+	if m < 450 or m >= 1050: return "Ночь"
+	if m < 510: return "Рассвет"
+	if m < 990: return "День"
+	return "Сумерки"

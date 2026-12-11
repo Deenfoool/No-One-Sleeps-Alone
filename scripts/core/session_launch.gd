@@ -16,7 +16,8 @@ func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman:
 	if ironman and store.exists("ironman"):
 		last_error = "Сначала завершите или удалите существующую кампанию Ironman."
 		return false
-	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman,"difficulty":difficulty,"tutorial_enabled":tutorial_enabled}
+	var identity := Crypto.new().generate_random_bytes(32).hex_encode()
+	var candidate := {"campaign_id":identity,"critical_pause_enabled":true,"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman,"difficulty":difficulty,"tutorial_enabled":tutorial_enabled}
 	if not valid(candidate):
 		last_error = "Не удалось создать кампанию: проверьте состав группы и убежище."
 		return false
@@ -30,6 +31,8 @@ func valid(data: Variant) -> bool:
 	if not data.get("ironman",false) is bool: return false
 	if not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
 	if not data.get("tutorial_enabled",false) is bool: return false
+	if not data.get("critical_pause_enabled",false) is bool: return false
+	if data.has("campaign_id") and not Rules.valid_campaign_id(data["campaign_id"]): return false
 	if data.has("slot") and bool(data.get("ironman",false)) != (data["slot"] == "ironman"): return false
 	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
@@ -190,6 +193,16 @@ func load_game(slot: String = "") -> bool:
 		return true
 	last_error = "Не удалось восстановить сохранение. Текущая игра не изменена."
 	return false
+
+func autosave_game(data: Dictionary) -> bool:
+	# Automatic writes must never replace a checkpoint from another campaign.
+	var slot := "ironman" if bool(data.get("ironman",false)) else "auto"
+	if store.exists(slot):
+		var previous := _candidates(slot)
+		if previous.is_empty() or Rules.campaign_identity(previous[0]["data"]) != Rules.campaign_identity(data):
+			last_error = "Автосохранение занято другой кампанией или повреждено. Выберите слот вручную."
+			return false
+	return save_game(data,slot)
 
 func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	last_error = ""

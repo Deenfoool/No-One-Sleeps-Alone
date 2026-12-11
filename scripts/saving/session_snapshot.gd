@@ -12,6 +12,7 @@ const CONTEXT_FIELDS := ["ambient_temperature","clothing_insulation","light_leve
 const STATE_FIELDS := ["survivor_id","health","satiety","energy","body_temperature","fear","morale","pain","traits","chronic_conditions","recovery_credit","intro_applied","grief_penalty"]
 const OFFER_FIELDS := ["id","kind","target_id","slot_id","subject_id","reachable","enabled","autonomous","assigned","travel_minutes","duration_minutes","risk","skill_id","skill_level","interest","activity"]
 const OBJECT_FIELDS := ["id","kind","room_id","integrity","switched_on","opened","barricaded","electric","slots"]
+const Rules = preload("res://scripts/core/campaign_rules.gd")
 const WEATHER_FIELDS := ["current_minute","front","front_until","temperature","cloud","snowfall","wind","wind_heading","snow_depth_cm","daylight","sun_elevation","visibility_factor","_offset","_target_heading","_temperature_bias"]
 const DIRECTOR_FIELDS := ["current_minute","_serial","_pending","_last","_flags","_history"]
 const TRIP_FIELDS := ["current_minute","_serial","_trips","_membership","_location_locks","_events"]
@@ -232,7 +233,7 @@ static func capture(s) -> Dictionary:
 static func restore(s,data: Variant) -> bool:
 	if not _dicts(data,["clock","survivors","contexts","home","home_locations","home_access","home_away","social","ai","weather","director","trips","locations","world_away","site_positions","site_known","session"]): return false
 	var time: Dictionary = data["clock"]
-	if typeof(time.get("minute")) != TYPE_INT or time["minute"] < 0 or time["minute"] > 43200 or time.get("speed") not in [1,2,4] or not time.get("paused") is bool: return false
+	if typeof(time.get("minute")) != TYPE_INT or time["minute"] < 0 or time["minute"] > Rules.DURATION_MINUTES or time.get("speed") not in [1,2,4] or not time.get("paused") is bool: return false
 	if not time.get("fraction") is float or not is_finite(time["fraction"]) or time["fraction"] < 0.0 or time["fraction"] >= 1.0 or not time.get("rate") is float or not is_finite(time["rate"]) or time["rate"] <= 0.0: return false
 	var minute: int = time["minute"]
 	var states: Dictionary = s.group._states

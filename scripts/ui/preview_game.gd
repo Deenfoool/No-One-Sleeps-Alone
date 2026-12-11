@@ -37,8 +37,8 @@ func _ready() -> void:
 	if not session.restore(data):
 		_fail("Не удалось восстановить кампанию из сохранения.")
 		return
-	if data.get("version") == 2 and not data.has("state") and not session.clock.tactical_paused:
-		session.clock.toggle_tactical_pause()
+	if data.get("version") == 2 and not data.has("state"):
+		session.clock.set_tactical_pause(true)
 	add_child(scenery)
 	add_child(camera)
 	Framing.reset(camera)
@@ -93,6 +93,7 @@ func _ready() -> void:
 	hud.reserve_changed.connect(func(meals,wood,fuel): session.home.actions.duties.set_targets(meals,wood,fuel))
 	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
 	hud.critical_pause_changed.connect(func(value): session.critical.enabled = value)
+	session.critical_alert.connect(func(message): status.text = message)
 	_confirm = ConfirmationDialog.new()
 	_confirm.ok_button_text = "Подтвердить"
 	_confirm.cancel_button_text = "Отмена"
@@ -117,14 +118,34 @@ func _ready() -> void:
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
 	Soundscape.set_context(zone,session.weather.weather.wind)
-	if session.ironman and not data.has("state"):
-		if not SessionLaunch.save_game(_save_payload(),"ironman"):
-			_fail(SessionLaunch.last_error)
-			return
+	get_tree().set_auto_accept_quit(false)
+	if data.get("version") == 2 and not data.has("state"):
+		if not SessionLaunch.autosave_game(_save_payload()):
+			if session.ironman:
+				_ready_ok = false
+				_fail(SessionLaunch.last_error)
+				return
+			status.text = SessionLaunch.last_error
 	if not SessionLaunch.last_notice.is_empty():
 		status.text = SessionLaunch.last_notice
 		SessionLaunch.last_notice = ""
 	_update_hud()
+
+func _exit_tree() -> void:
+	if is_inside_tree(): get_tree().set_auto_accept_quit(true)
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST or not _ready_ok: return
+	if _confirm.visible: return
+	_pause()
+	_ask_transition("Сохранить кампанию и выйти?" if session.ironman else "Закрыть игру? Несохранённые изменения будут потеряны.",_exit_application)
+
+func _exit_application() -> void:
+	if session.ironman and not SessionLaunch.autosave_game(_save_payload()):
+		status.text = SessionLaunch.last_error
+		hud.show_pause(true,false,SessionLaunch.last_error)
+		return
+	get_tree().quit()
 
 func _fail(message: String) -> void:
 	SessionLaunch.last_error = message
@@ -135,7 +156,7 @@ func _process(delta: float) -> void:
 	Soundscape.set_context(zone,session.weather.weather.wind)
 	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0: session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
 	else:
-		if not session.clock.tactical_paused: session.clock.toggle_tactical_pause()
+		session.clock.set_tactical_pause(true)
 		status.text = "Наступил срок эвакуации. Завершение кампании ещё недоступно."
 	if not is_instance_valid(settings_menu) and not modal_pause and not _confirm.visible:
 		var direction := Vector3.ZERO
@@ -153,7 +174,7 @@ func _process(delta: float) -> void:
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else SessionLaunch.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes
-		status.text = "Автосохранение выполнено." if SessionLaunch.save_game(_save_payload(),"ironman" if session.ironman else "auto") else "Ошибка автосохранения."
+		status.text = "Автосохранение выполнено." if SessionLaunch.autosave_game(_save_payload()) else SessionLaunch.last_error
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -215,9 +236,9 @@ func _update_hud() -> void:
 		var id: String = p["id"]
 		var s = session.group.get_state(id)
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
-		var task: String = "В пути" if session.actor_zone(id) == "road" else str(a.get("kind","Ожидание"))
-		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":"Холод" if s.body_temperature < 35.5 else ""})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
+		var task: String = _task_label(id,a)
+		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
 	hud.set_tutorial(session.onboarding.info())
 	var has_site: bool = false
 	for p in session.profiles:
@@ -225,6 +246,20 @@ func _update_hud() -> void:
 	switch_button.disabled = not has_site and zone == "home"
 	return_button.visible = zone == "site" and not modal_pause
 	return_button.disabled = not has_site
+
+func _task_label(id: String,active: Dictionary) -> String:
+	if not session.group.get_state(id).is_alive(): return "Погиб"
+	if session.actor_zone(id) == "road": return "В пути"
+	if active.is_empty(): return "Ожидание"
+	if active.get("phase") == "travel": return "Идёт к цели"
+	var action := str(active.get("action_id",""))
+	var verb := action.get_slice("|",2 if action.begins_with("site:") else 1)
+	if action.contains("move:") or action.contains("route:"): return "Перемещение"
+	if verb.begins_with("take:"): return "Собирает припасы"
+	if verb.begins_with("leave:"): return "Оставляет припасы"
+	if verb.begins_with("treat:"): return "Лечение"
+	if action.begins_with("npc:"): return "Разговор"
+	return str(LABELS.get(verb,"Выполняет действие"))
 
 func _toggle_tactical_pause() -> void:
 	if modal_pause: return
@@ -330,7 +365,7 @@ func _context(target: String,at: Vector2) -> void:
 func _pause() -> void:
 	if not modal_pause:
 		previous_pause = session.clock.tactical_paused
-		if not previous_pause: session.clock.toggle_tactical_pause()
+		session.clock.set_tactical_pause(true)
 		modal_pause = true
 	switch_button.hide()
 	return_button.hide()
@@ -339,7 +374,7 @@ func _pause() -> void:
 
 func _resume() -> void:
 	hud.close_window()
-	if modal_pause and session.clock.tactical_paused != previous_pause: session.clock.toggle_tactical_pause()
+	if modal_pause: session.clock.set_tactical_pause(previous_pause)
 	modal_pause = false
 	hud._hud.show()
 	switch_button.show()
@@ -398,8 +433,9 @@ func _menu() -> void:
 	_ask_transition("Сохранить Ironman и выйти?" if session.ironman else "Выйти в главное меню? Несохранённые изменения будут потеряны.",_exit_to_menu)
 
 func _exit_to_menu() -> void:
-	if session.ironman and not SessionLaunch.save_game(_save_payload(),"ironman"):
+	if session.ironman and not SessionLaunch.autosave_game(_save_payload()):
 		status.text = SessionLaunch.last_error
+		hud.show_pause(true,false,SessionLaunch.last_error)
 		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
 

@@ -28,6 +28,19 @@ func _initialize() -> void:
 	check(clock.elapsed_minutes == 1441,"campaign cap")
 	clock.advance_frame(1.0,1441)
 	check(clock.elapsed_minutes == 1441,"no overshoot")
+	clock.set_tactical_pause(true)
+	clock.set_tactical_pause(true)
+	check(clock.tactical_paused,"idempotent pause")
+	clock.set_tactical_pause(false)
+	check(not clock.tactical_paused,"explicit resume")
+	clock.elapsed_minutes = 450
+	check(clock.period() == "Рассвет","dawn boundary")
+	clock.elapsed_minutes = 510
+	check(clock.period() == "День","day boundary")
+	clock.elapsed_minutes = 990
+	check(clock.period() == "Сумерки","dusk boundary")
+	clock.elapsed_minutes = 1050
+	check(clock.period() == "Ночь","night boundary")
 	clock.free()
 	print("Clock tests: ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

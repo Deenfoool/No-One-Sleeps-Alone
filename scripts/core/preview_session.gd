@@ -42,6 +42,8 @@ var journal: Array = []
 var initialized: bool = false
 var ironman: bool = false
 var difficulty: String = Rules.DEFAULT
+var campaign_id: String = ""
+signal critical_alert(message: String)
 var onboarding := Onboarding.new()
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
@@ -54,6 +56,8 @@ var encounters := Encounters.new()
 func setup(data: Dictionary) -> bool:
 	if initialized or not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
 	difficulty = str(data.get("difficulty",Rules.DEFAULT))
+	campaign_id = Rules.campaign_identity(data)
+	critical.enabled = bool(data.get("critical_pause_enabled",false))
 	onboarding = Onboarding.new(bool(data.get("tutorial_enabled",false)))
 	seed_value = data["seed"]
 	ironman = bool(data.get("ironman",false))
@@ -203,12 +207,29 @@ func _travel(id: String,token: String,target: String) -> void:
 
 func _on_survivor_updated(id: String) -> void:
 	var s = group.get_state(id)
-	var flags: Array = group._needs.critical_flags(s)
-	if group._contexts[id].perceived_threat >= 0.65: flags.append("danger")
-	for flag in critical.observe(id,flags):
-		_record_life(id,flag)
-		_log(id+": "+flag)
-		if critical.enabled and not clock.tactical_paused: clock.toggle_tactical_pause()
+	for flag in critical.observe(id,critical_flags(id)):
+		var name := id
+		for p in profiles:
+			if p["id"] == id:
+				name = str(p["first_name"])
+				break
+		var message := name+": "+Critical.label(flag)
+		_record_life(id,Critical.label(flag))
+		_log(message)
+		if critical.enabled: clock.set_tactical_pause(true)
+		critical_alert.emit(message)
+
+func critical_flags(id: String) -> Array:
+	var state = group.get_state(id)
+	if state == null: return []
+	var flags: Array = group._needs.critical_flags(state)
+	if state.is_alive() and group._contexts.has(id) and group._contexts[id].perceived_threat >= 0.65: flags.append("danger")
+	return flags
+
+func critical_summary(id: String) -> String:
+	var lines: Array[String] = []
+	for flag in critical_flags(id): lines.append(Critical.label(flag))
+	return ", ".join(lines)
 
 func _record_life(id: String,message: String) -> void:
 	if not life_log.has(id): life_log[id] = []
@@ -386,7 +407,7 @@ func restore(data: Dictionary) -> bool:
 	return index == history.size()
 
 func save_data() -> Dictionary:
-	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","ironman":ironman,"difficulty":difficulty,"minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
+	return {"version":2,"seed":seed_value,"profiles":profiles.duplicate(true),"house":"preview_house","ironman":ironman,"difficulty":difficulty,"campaign_id":campaign_id,"minute":clock.elapsed_minutes,"speed":clock.speed,"state":Snapshot.capture(self)}
 
 func _log(message: String) -> void:
 	journal.append({"time":"День %d %02d:%02d" % [clock.day(),clock.hour(),clock.minute()],"text":message})

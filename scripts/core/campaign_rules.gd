@@ -35,3 +35,17 @@ static func remaining_minutes(elapsed: int) -> int:
 
 static func remaining_days(elapsed: int) -> int:
 	return ceili(float(remaining_minutes(elapsed))/1440.0)
+
+# Legacy checkpoints lack an identity; derive a stable one from seed and roster.
+static func valid_campaign_id(id: Variant) -> bool:
+	if not id is String or id.length() != 64: return false
+	for ch in id:
+		if not "0123456789abcdef".contains(ch): return false
+	return true
+
+static func campaign_identity(data: Dictionary) -> String:
+	if valid_campaign_id(data.get("campaign_id")): return str(data["campaign_id"])
+	var parts: Array[String] = [str(data.get("seed",0)),str(data.get("house",""))]
+	for p in data.get("profiles",[]):
+		parts.append(str(p.get("id","")))
+	return "|".join(parts).sha256_text()
