@@ -404,7 +404,7 @@ func show_personal_inventory(actor: String,info: Dictionary,message: String = ""
 			row.add_child(UI.button("Передать: "+str(peer["name"]),_personal_command.bind(actor,"transfer",item,1,str(peer["id"]))))
 	v.add_child(UI.label("ЗАПАСЫ УБЕЖИЩА",20,UI.AMBER))
 	if not bool(info["storage_access"]):
-		v.add_child(UI.wrap_label("Для обмена со складом подведите персонажа к стеллажу.",UI.MUTED))
+		v.add_child(UI.wrap_label("Для обмена со складом подведите персонажа к стеллажу (ПКМ по полу рядом с ним).",UI.MUTED))
 	else:
 		for item in info["stock"]:
 			var row := HBoxContainer.new()

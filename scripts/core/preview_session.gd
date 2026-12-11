@@ -90,6 +90,9 @@ func setup(data: Dictionary) -> bool:
 	loc.site.environment.add_room("room",5.0,0.5,0.5)
 	var shelf_stock := Rules.site_stock(difficulty,{"meal":8})
 	var box_stock := Rules.site_stock(difficulty,{"wood":6,"medicine":3})
+	# One finite set of equipment in the existing location, not generated on each visit.
+	box_stock["knife"] = 1
+	box_stock["insulated_coat"] = 1
 	for contents in [shelf_stock,box_stock]:
 		for item in contents: loc.supplies.add(item,int(contents[item]))
 	loc.add_container("shop_shelf","room","shop_shelf",shelf_stock)
