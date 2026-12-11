@@ -653,7 +653,7 @@ func _faction_offers(id: String) -> Array:
 	var result := []
 	for faction in factions.records:
 		if not _faction_at(id,faction) or not factions.records[faction]["known"]: continue
-		for verb in ["gift","trade","accept","deliver","cancel","pact","aid","support_meal","support_water"]:
+		for verb in ["gift","trade","accept","deliver","cancel","pact","aid_meal","aid_water","support_meal","support_water"]:
 			var o := Offer.new()
 			o.id = "faction:"+faction+":"+verb
 			o.target_id = "shop_box"
@@ -662,11 +662,28 @@ func _faction_offers(id: String) -> Array:
 			o.autonomous = false
 			o.duration_minutes = 5
 			o.travel_minutes = 12
-			if verb in ["aid","support_meal","support_water"]:
+			if verb in ["aid_meal","aid_water","support_meal","support_water"]:
 				o.enabled = external.can_support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
 				if external.support_item(factions,faction,verb).is_empty(): continue
 			else: o.enabled = factions.available(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 			result.append(o)
+	return result
+
+func _visit_offers(id: String) -> Array:
+	var result := []
+	var visit := external.public_visit()
+	if visit.is_empty() or group._contexts[id].perceived_threat >= 0.25: return result
+	for verb in ["aid","refuse"]:
+		var o := Offer.new()
+		o.id = "home:visitor:"+str(visit["id"])+":"+verb
+		o.target_id = "exit"
+		o.slot_id = "home:visitor"
+		o.kind = "interact"
+		o.autonomous = false
+		o.duration_minutes = 5
+		o.travel_minutes = 12
+		o.enabled = external.visit_available(factions,verb,inventories[id])
+		result.append(o)
 	return result
 
 func _refresh(id: String) -> void:
@@ -683,6 +700,7 @@ func _refresh(id: String) -> void:
 		offers.append_array(_social_offers(id))
 		offers.append_array(_build_offers(id))
 		offers.append_array(_defense_offers(id))
+		offers.append_array(_visit_offers(id))
 		group.ai.set_offers(id,offers)
 	elif zone == "site":
 		world.site_actions.set_access(id,{"shop_shelf":{"travel":12},"shop_box":{"travel":12}})
@@ -781,7 +799,7 @@ func _result(id: String,token: String,action: String) -> void:
 		var verb := action.get_slice(":",2)
 		var ok := false
 		if _faction_at(id,faction) and world.site_actions.position(id).get("point","") == "shop_box":
-			if verb in ["aid","support_meal","support_water"]: ok = external.support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
+			if verb in ["aid_meal","aid_water","support_meal","support_water"]: ok = external.support(factions,faction,verb,inventories[id],world.expeditions.reserved_weight(id))
 			else: ok = factions.execute(faction,verb,inventories[id],clock.elapsed_minutes,world.expeditions.reserved_weight(id))
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		return
@@ -798,7 +816,12 @@ func _result(id: String,token: String,action: String) -> void:
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return
 		var ok := false
 		if actor_zone(id) == "home":
-			if action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01
+			if action.begins_with("home:visitor:"):
+				var visit_id := action.get_slice(":",2)
+				var verb := action.get_slice(":",3)
+				ok = positions[id].distance_to(EXIT) < 0.01 and group._contexts[id].perceived_threat < 0.25 and external.visit_decide(factions,visit_id,verb,inventories[id])
+				if ok: _moral_choice(id,visit_id,verb)
+			elif action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01
 			elif action == "home:retreat": ok = positions[id].distance_to(point("home","grid_3_1")) < 0.01
 			elif action.begins_with("home:defend:"): ok = defense.site.site.combat.defend(id,action.trim_prefix("home:defend:"),home.shelter)
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
@@ -903,6 +926,9 @@ func _tick(_minute: int) -> void:
 	_defense_tick(_minute)
 	factions.step(_minute)
 	external.step(_minute,factions,world.expeditions)
+	var residents := _home_actors()
+	var unsafe: bool = int(defense.info()["inside"]) > 0 or int(defense.info()["nearby"]) > 0
+	external.step_visitors(factions,world.expeditions,not residents.is_empty(),home.shelter.wind,home.shelter.daylight,unsafe)
 	_social_tick(_minute)
 	for p in profiles: _refresh(p["id"])
 	_check_reserves()

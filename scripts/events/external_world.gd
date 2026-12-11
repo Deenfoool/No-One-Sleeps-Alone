@@ -13,6 +13,9 @@ const AID_COST := {"medicine":1,"bandage":1}
 var people: Dictionary = {}
 var settlements: Dictionary = {}
 var current_minute: int = 0
+var visitor: Dictionary = {}
+var visit_serial: int = 0
+var last_visit: Dictionary = {}
 signal news(message: String)
 
 func setup(seed_value: int) -> void:
@@ -107,9 +110,10 @@ func support_item(factions: Factions,id: String,verb: String) -> String:
 	var r: Dictionary = factions.records[id]
 	var e: Dictionary = settlements[id]
 	if not r["known"] or int(r["trust"]) <= FactionCatalog.HOSTILE_TRUST: return ""
-	if verb == "aid":
+	if verb == "aid" or verb.begins_with("aid_"):
 		if current_minute-int(e["last_aid"]) < 720: return ""
-		return _need(r)
+		var needed := _need(r)
+		return needed if verb == "aid" or verb == "aid_"+needed else ""
 	if verb.begins_with("support_") and r["pact"] and current_minute-int(e["last_support"]) >= 1440:
 		var item := verb.trim_prefix("support_")
 		if item in ["meal","water"] and int(r["stock"].get(item,0)) >= 4: return item
@@ -118,22 +122,22 @@ func support_item(factions: Factions,id: String,verb: String) -> String:
 func can_support(factions: Factions,id: String,verb: String,pack,reserved: int) -> bool:
 	var item := support_item(factions,id,verb)
 	if item.is_empty() or pack == null: return false
-	var cost: Dictionary = {item:2} if verb == "aid" else {}
-	var output: Dictionary = {} if verb == "aid" else {item:2}
+	var cost: Dictionary = {item:2} if verb.begins_with("aid") else {}
+	var output: Dictionary = {} if verb.begins_with("aid") else {item:2}
 	return factions._exchange_possible(factions.records[id],pack,cost,output,reserved)
 
 func support(factions: Factions,id: String,verb: String,pack,reserved: int) -> bool:
 	if not can_support(factions,id,verb,pack,reserved): return false
 	var item := support_item(factions,id,verb)
 	var r: Dictionary = factions.records[id]
-	var cost: Dictionary = {item:2} if verb == "aid" else {}
-	var output: Dictionary = {} if verb == "aid" else {item:2}
+	var cost: Dictionary = {item:2} if verb.begins_with("aid") else {}
+	var output: Dictionary = {} if verb.begins_with("aid") else {item:2}
 	if not factions._exchange(r,pack,cost,output,reserved): return false
-	if verb == "aid":
+	if verb.begins_with("aid"):
 		settlements[id]["last_aid"] = current_minute
 		factions.trust_change(r,8)
 	else: settlements[id]["last_support"] = current_minute
-	news.emit(str(FactionCatalog.ENTRIES[id]["name"])+(": помощь принята." if verb == "aid" else ": союзники поделились запасами."))
+	news.emit(str(FactionCatalog.ENTRIES[id]["name"])+(": помощь принята." if verb.begins_with("aid") else ": союзники поделились запасами."))
 	return true
 
 func step(minute: int,factions: Factions,trips) -> void:
@@ -183,6 +187,68 @@ func step(minute: int,factions: Factions,trips) -> void:
 			e["job"] = {"location":location,"item":item,"due":minute+120}
 			break
 
+func step_visitors(factions: Factions,trips,residents: bool,wind: float,daylight: float,unsafe: bool) -> void:
+	# A faction sends one actual, persistent emissary record, never a new random stranger.
+	if not visitor.is_empty():
+		var id := str(visitor["faction"])
+		var verb := "aid_"+str(visitor["item"])
+		match visitor["phase"]:
+			"outbound":
+				if current_minute >= int(visitor["due"]):
+					if support_item(factions,id,verb).is_empty():
+						_leave_visit()
+					else:
+						visitor["phase"] = "waiting"
+						visitor["due"] = current_minute+120
+			"waiting":
+				if current_minute >= int(visitor["due"]) or support_item(factions,id,verb).is_empty():
+					if visitor["announced"]: news.emit("Посланник ушёл обратно.")
+					_leave_visit()
+				elif residents and not unsafe and not visitor["announced"]:
+					visitor["announced"] = true
+					news.emit(str(FactionCatalog.ENTRIES[id]["name"])+": посланник ждёт у выхода. Просит "+str(Items.ITEMS[visitor["item"]])+" × 2.")
+			"returning":
+				if current_minute >= int(visitor["due"]): visitor = {}
+		return
+	if current_minute % INTERVAL != 0 or daylight < 0.3 or wind > 0.7 or unsafe: return
+	var ids: Array = settlements.keys()
+	ids.sort()
+	for id in ids:
+		var r: Dictionary = factions.records[id]
+		if not r["known"] or int(r["trust"]) < FactionCatalog.TRADE_TRUST or int(settlements[id]["stability"]) <= 0 or current_minute-int(last_visit.get(id,-100000)) < 2880: continue
+		var item := support_item(factions,id,"aid")
+		if item.is_empty(): continue
+		var loc = trips.location(FactionCatalog.ENTRIES[id]["location"])
+		if loc == null or not _safe_site(trips,loc.id): continue
+		var travel := maxi(15,ceili(float(loc.travel_minutes)*(1.0+0.5*wind)))
+		visit_serial += 1
+		last_visit[id] = current_minute
+		visitor = {"id":"visit_%d" % visit_serial,"faction":id,"item":item,"phase":"outbound","due":current_minute+travel,"travel":travel,"announced":false}
+		break
+
+func _leave_visit() -> void:
+	visitor["phase"] = "returning"
+	visitor["due"] = current_minute+int(visitor["travel"])
+
+func visit_available(factions: Factions,verb: String,pack) -> bool:
+	if visitor.is_empty() or visitor["phase"] != "waiting" or not visitor["announced"] or current_minute >= int(visitor["due"]): return false
+	if verb == "refuse": return true
+	return verb == "aid" and can_support(factions,visitor["faction"],"aid_"+str(visitor["item"]),pack,0)
+
+func visit_decide(factions: Factions,id: String,verb: String,pack) -> bool:
+	if visitor.get("id","") != id or not visit_available(factions,verb,pack): return false
+	if verb == "aid" and not support(factions,visitor["faction"],"aid_"+str(visitor["item"]),pack,0): return false
+	news.emit("Посланник возвращается в своё убежище.")
+	_leave_visit()
+	return true
+
+func public_visit() -> Dictionary:
+	if visitor.is_empty() or visitor["phase"] != "waiting" or not visitor["announced"]: return {}
+	var r := visitor.duplicate(true)
+	r["name"] = FactionCatalog.ENTRIES[r["faction"]]["name"]
+	r["remaining"] = maxi(0,int(r["due"])-current_minute)
+	return r
+
 func public_people() -> Array:
 	var result := []
 	for id in people:
@@ -192,7 +258,7 @@ func public_people() -> Array:
 	return result
 
 func snapshot() -> Dictionary:
-	return {"minute":current_minute,"people":people.duplicate(true),"settlements":settlements.duplicate(true)}
+	return {"minute":current_minute,"people":people.duplicate(true),"settlements":settlements.duplicate(true),"visitor":visitor.duplicate(true),"visit_serial":visit_serial,"last_visit":last_visit.duplicate()}
 
 func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 	if not data is Dictionary or data.get("minute") != minute or not data.get("people") is Dictionary or not data.get("settlements") is Dictionary: return false
@@ -222,6 +288,18 @@ func restore(data: Variant,minute: int,profiles: Array,trips) -> bool:
 		var job = e.get("job")
 		if not job is Dictionary: return false
 		if not job.is_empty() and (job.get("item") not in ["meal","water"] or trips.location(str(job.get("location",""))) == null or typeof(job.get("due")) != TYPE_INT or job["due"] <= minute or job["due"] > minute+120): return false
+	var v = data.get("visitor",{})
+	var vs = data.get("visit_serial",0)
+	var lv = data.get("last_visit",{})
+	if not v is Dictionary or typeof(vs) != TYPE_INT or vs < 0 or not lv is Dictionary: return false
+	for id in lv:
+		if not settlements.has(id) or typeof(lv[id]) != TYPE_INT or lv[id] < 0 or lv[id] > minute: return false
+	if not v.is_empty():
+		if v.get("id") != "visit_%d" % vs or not lv.has(v.get("faction")) or v.get("item") not in ["meal","water"] or v.get("phase") not in ["outbound","waiting","returning"] or not v.get("announced") is bool: return false
+		if typeof(v.get("travel")) != TYPE_INT or v["travel"] < 15 or v["travel"] > 180 or typeof(v.get("due")) != TYPE_INT or v["due"] <= minute or v["due"] > minute+180: return false
+	visitor = v.duplicate(true)
+	visit_serial = vs
+	last_visit = lv.duplicate()
 	people = incoming.duplicate(true)
 	settlements = data["settlements"].duplicate(true)
 	current_minute = minute

@@ -404,9 +404,12 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 		var label := str(memory_titles.get(item.get("kind",""),"Воспоминание"))
 		v.add_child(UI.wrap_label("День %d · %s%s" % [floori(float(item["learned_minute"])/1440.0)+1,label,(" · "+subject) if not subject.is_empty() else ""]))
 
-func show_factions(contacts: Array,people: Array = []) -> void:
+func show_factions(contacts: Array,people: Array = [],visit: Dictionary = {}) -> void:
 	var v := _open_window("factions","КОНТАКТЫ И ДОГОВОРЁННОСТИ")
-	if contacts.is_empty() and people.is_empty(): v.add_child(UI.wrap_label("Пока нет известных групп. Исследуйте город.",UI.MUTED))
+	if not visit.is_empty():
+		v.add_child(UI.label("ПОСЛАННИК У УБЕЖИЩА",22,UI.AMBER))
+		v.add_child(UI.wrap_label("%s: %s × 2 · осталось %d мин. Выберите героя и нажмите ПКМ у выхода." % [visit["name"],Catalog.ITEMS.get(visit["item"],visit["item"]),visit["remaining"]]))
+	if contacts.is_empty() and people.is_empty() and visit.is_empty(): v.add_child(UI.wrap_label("Пока нет известных групп. Исследуйте город.",UI.MUTED))
 	for entry in contacts:
 		v.add_child(UI.label(str(entry["name"]),22,UI.AMBER))
 		v.add_child(UI.wrap_label("%s · Репутация %+d · Устойчивость %d%%" % [entry["opinion"],entry["trust"],entry.get("stability",75)]))
@@ -419,7 +422,7 @@ func show_factions(contacts: Array,people: Array = []) -> void:
 	for p in people:
 		v.add_child(UI.label(str(p["name"])+" · "+str(p["profession"]),20,UI.AMBER))
 		v.add_child(UI.wrap_label(str(p.get("location_name",""))+" · "+str({"waiting":"Нуждается в помощи","helped":"Получил помощь","escorting":"Следует с группой","joined":"В нашей группе","departed":"Ушёл","lost":"Пропал"}[p["phase"]])))
-		if p["phase"] in ["waiting","helped"]: v.add_child(UI.wrap_label("До ухода: %d ч" % ceili(float(p["remaining"])/60.0)))
+		if p["phase"] in ["waiting","helped"]: v.add_child(UI.wrap_label("Здоровье: %d%% · До ухода: %d ч" % [p["health"],ceili(float(p["remaining"])/60.0)]))
 	v.add_child(UI.button("Обновить",func(): factions_requested.emit()))
 
 func show_infrastructure(info: Dictionary,names: Dictionary) -> void:

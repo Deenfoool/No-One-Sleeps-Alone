@@ -314,7 +314,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	if verb.begins_with("take:"): return "Собирает припасы"
 	if verb.begins_with("leave:"): return "Оставляет припасы"
 	if verb.begins_with("treat:"): return "Лечение"
-	if action.begins_with("npc:") or action.begins_with("faction:") or action.begins_with("refugee:"): return "Переговоры"
+	if action.begins_with("npc:") or action.begins_with("faction:") or action.begins_with("refugee:") or action.begins_with("home:visitor:"): return "Переговоры"
 	return str(LABELS.get(verb,"Выполняет действие"))
 
 func _toggle_tactical_pause() -> void:
@@ -405,7 +405,7 @@ func _factions_menu() -> void:
 	for p in people:
 		var loc = session.world.expeditions.location(p["location"])
 		p["location_name"] = loc.title if loc != null else "Неизвестно"
-	hud.show_factions(entries,people)
+	hud.show_factions(entries,people,session.external.public_visit())
 
 func _infrastructure_menu() -> void:
 	var names := {}
@@ -487,7 +487,7 @@ func _context(target: String,at: Vector2) -> void:
 		if offer.target_id != expected: continue
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
-		if offer.id.begins_with("npc:") or offer.id.begins_with("faction:") or offer.id.begins_with("refugee:"): verb = offer.id
+		if offer.id.begins_with("npc:") or offer.id.begins_with("faction:") or offer.id.begins_with("refugee:") or offer.id.begins_with("home:visitor:"): verb = offer.id
 		if offer.id.begins_with("site:defend:") or offer.id.begins_with("home:defend:"): verb = "defend"
 		if offer.id == "home:watch": verb = "watch"
 		if offer.id.begins_with("build:work:"): verb = "build_work"
@@ -498,6 +498,9 @@ func _context(target: String,at: Vector2) -> void:
 		if verb.begins_with("treat:"): label = "Лечить травму"
 		if verb == "npc:trade": label = "Незнакомец: 2 порции за лекарство"
 		if verb == "npc:decline": label = "Отказаться от обмена"
+		if verb.begins_with("home:visitor:"):
+			var visit := session.external.public_visit()
+			label = "Посланник: "+("передать "+str(Items.ITEMS.get(visit.get("item",""),"припасы"))+" × 2" if verb.ends_with(":aid") else "Отказать")
 		if verb.begins_with("refugee:"):
 			var person: Dictionary = session.external.people[verb.get_slice(":",1)]
 			var operation := verb.get_slice(":",2)
@@ -506,10 +509,10 @@ func _context(target: String,at: Vector2) -> void:
 			var faction := verb.get_slice(":",1)
 			var operation := verb.get_slice(":",2)
 			var def := Session.FactionCatalog.entry(faction)
-			label = str(def["name"])+": "+str({"gift":"Подарок","trade":"Обмен","accept":"Принять просьбу","deliver":"Передать заказ","cancel":"Отказаться от обязательства","pact":"Договор о ненападении","aid":"Помочь с дефицитом","support_meal":"Попросить 2 порции","support_water":"Попросить 2 воды"}[operation])
+			label = str(def["name"])+": "+str({"gift":"Подарок","trade":"Обмен","accept":"Принять просьбу","deliver":"Передать заказ","cancel":"Отказаться от обязательства","pact":"Договор о ненападении","aid_meal":"Помочь с едой","aid_water":"Помочь с водой","support_meal":"Попросить 2 порции","support_water":"Попросить 2 воды"}[operation])
 			var costs: Dictionary = def["gift"] if operation == "gift" else (def["trade_cost"] if operation == "trade" else (def["request"] if operation in ["accept","deliver"] else {}))
 			var rewards: Dictionary = def["trade_reward"] if operation == "trade" else (def["reward"] if operation in ["accept","deliver"] else {})
-			if operation == "aid":
+			if operation.begins_with("aid_"):
 				var item := session.external.support_item(session.factions,faction,operation)
 				if not item.is_empty(): costs = {item:2}
 			var terms: Array[String] = []
@@ -538,7 +541,7 @@ func _context(target: String,at: Vector2) -> void:
 		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})
 	if actions.is_empty() and not objects.has(target): return
-	hud.show_context(id,objects[target][1] if objects.has(target) else "Заражённый",actions,at)
+	hud.show_context(id,objects[target][1] if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый"),actions,at)
 
 func _pause() -> void:
 	if not modal_pause:

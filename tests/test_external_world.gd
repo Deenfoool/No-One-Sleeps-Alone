@@ -31,6 +31,7 @@ func _initialize() -> void:
 	var trips := Trips.new()
 	var loc := Location.new()
 	loc.id = "safe"
+	loc.title = "Safe fixture"
 	loc.discovered = true
 	loc.site.environment.add_room("room")
 	loc.supplies.add("water",4)
@@ -48,6 +49,24 @@ func _initialize() -> void:
 	pack.stock.add("water",2)
 	check(a.support(factions,"north","aid",pack,0),"need-driven aid")
 	check(not a.support(factions,"north","aid",pack,0),"aid cooldown")
+	var visitor_site := Location.new()
+	visitor_site.id = "83a50cd9-66a5-42db-b519-b00b280bb5a4"
+	visitor_site.title = "North fixture"
+	visitor_site.discovered = true
+	trips.add_location(visitor_site)
+	factions.records["north"]["trust"] = 20
+	factions.records["north"]["stock"]["water"] = 1
+	a.step(1440,factions,trips)
+	a.step_visitors(factions,trips,true,0.0,1.0,false)
+	check(a.visitor.get("phase","") == "outbound","visitor travels")
+	if not a.visitor.is_empty():
+		var arrival := int(a.visitor["due"])
+		a.step(arrival,factions,trips)
+		a.step_visitors(factions,trips,true,0.0,1.0,false)
+		check(a.public_visit().get("phase","") == "waiting","visit is known on arrival")
+		var visit_id := str(a.visitor["id"])
+		check(a.visit_decide(factions,visit_id,"refuse",pack),"refuse visitor")
+		check(not a.visit_decide(factions,visit_id,"refuse",pack),"one decision")
 	print("External world: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
