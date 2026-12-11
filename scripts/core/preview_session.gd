@@ -2,6 +2,7 @@ extends Node
 ## Deterministic integration sandbox. Separate from final campaign and Blender geometry.
 const Snapshot = preload("res://scripts/saving/session_snapshot.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
+const Onboarding = preload("res://scripts/core/onboarding.gd")
 const Clock = preload("res://scripts/core/game_clock.gd")
 const Group = preload("res://scripts/core/survivor_simulation.gd")
 const Home = preload("res://scripts/core/shelter_runtime.gd")
@@ -41,6 +42,7 @@ var journal: Array = []
 var initialized: bool = false
 var ironman: bool = false
 var difficulty: String = Rules.DEFAULT
+var onboarding := Onboarding.new()
 const Critical = preload("res://scripts/core/critical_pause.gd")
 const Explain = preload("res://scripts/characters/ai/decision_text.gd")
 var critical := Critical.new()
@@ -52,6 +54,7 @@ var encounters := Encounters.new()
 func setup(data: Dictionary) -> bool:
 	if initialized or not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
 	difficulty = str(data.get("difficulty",Rules.DEFAULT))
+	onboarding = Onboarding.new(bool(data.get("tutorial_enabled",false)))
 	seed_value = data["seed"]
 	ironman = bool(data.get("ironman",false))
 	profiles.assign(data["profiles"])
@@ -213,6 +216,7 @@ func _record_life(id: String,message: String) -> void:
 	if life_log[id].size() > 200: life_log[id].pop_front()
 
 func _finished(id: String,token: String,action: String,reason: String) -> void:
+	onboarding.observe_action(action,reason,actor_zone(id) == "home")
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _record_life(id,action+" / "+Explain.reason(reason))
 	if destinations.get(id,{}).get("token","") == token: destinations.erase(id)
 	if reason == "completed" and not action.contains("move:") and not action.contains("route:"): _log(action+" / выполнено")
@@ -326,6 +330,7 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 			if not found: return false
 			if id in pending_departure.get("members",[]): _clear_departure()
 			if not group.ai.submit_order(id,cmd["action"],cmd["append"]): return false
+			if actor_zone(id) == "home" and str(cmd["action"]).contains("|"): onboarding.mark("order")
 			var trip: String = world.expeditions.trip_of(id)
 			pending_exits.erase(trip)
 		"cancel":

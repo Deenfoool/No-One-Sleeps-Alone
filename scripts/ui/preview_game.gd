@@ -74,7 +74,8 @@ func _ready() -> void:
 	hud.survivor_selected.connect(_select)
 	hud.camera_focus_requested.connect(_focus)
 	hud.speed_requested.connect(func(speed): session.clock.set_speed(speed); _update_hud())
-	hud.pause_requested.connect(func(): session.clock.toggle_tactical_pause(); _update_hud())
+	hud.pause_requested.connect(_toggle_tactical_pause)
+	hud.tutorial_skipped.connect(func(): session.onboarding.skip(); _update_hud())
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
@@ -202,7 +203,7 @@ func _rebuild() -> void:
 		pawns[p["id"]] = node
 
 func _hud_state_key() -> Array:
-	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate()]
+	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision]
 
 func _refresh_hud_if_changed() -> void:
 	if _hud_key != _hud_state_key(): _update_hud()
@@ -217,6 +218,7 @@ func _update_hud() -> void:
 		var task: String = "В пути" if session.actor_zone(id) == "road" else str(a.get("kind","Ожидание"))
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":"Холод" if s.body_temperature < 35.5 else ""})
 	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),"ПАУЗА" if session.clock.tactical_paused else "×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" else "Универсам «Тройка»"),selected)
+	hud.set_tutorial(session.onboarding.info())
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
@@ -224,8 +226,15 @@ func _update_hud() -> void:
 	return_button.visible = zone == "site" and not modal_pause
 	return_button.disabled = not has_site
 
+func _toggle_tactical_pause() -> void:
+	if modal_pause: return
+	session.clock.toggle_tactical_pause()
+	if not session.clock.tactical_paused: session.onboarding.mark("resume")
+	_update_hud()
+
 func _select(id: String,additive: bool) -> void:
 	if not session.group.get_state(id).is_alive(): return
+	session.onboarding.mark("select")
 	if additive:
 		if id in selected: selected.erase(id)
 		else: selected.append(id)
@@ -268,6 +277,7 @@ func _map() -> void:
 		var id: String = p["id"]
 		actors.append({"id":id,"name":p["first_name"],"available":session.actor_zone(id) == "home" and session.group.get_state(id).is_alive()})
 	hud.show_map(session.world.expeditions.known_locations(),actors)
+	session.onboarding.mark("map")
 
 func _depart(location: String,members: Array[String]) -> void:
 	if session.apply_command({"kind":"depart","location":location,"members":members}):
@@ -284,6 +294,7 @@ func _return_group() -> void:
 
 func _order(id: String,action: String,append: bool) -> void:
 	if action == "ui:inventory":
+		session.onboarding.mark("inventory")
 		hud.show_inventory(session.home.shelter.stock.snapshot())
 		return
 	var ok: bool = session.apply_command({"kind":"order","actor":id,"action":action,"append":append})
@@ -413,7 +424,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if modal_pause: return
 	if event.is_action_pressed("tactical_pause"):
-		session.clock.toggle_tactical_pause()
+		_toggle_tactical_pause()
 		return
 	for pair in [["speed_1",1],["speed_2",2],["speed_4",4]]:
 		if event.is_action_pressed(pair[0]): session.clock.set_speed(pair[1]); return

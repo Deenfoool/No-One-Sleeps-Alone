@@ -24,6 +24,7 @@ var _settings_tab: String = "video"
 var _capture_action: String = ""
 var ironman_selected: bool = false
 var difficulty_selected: String = Rules.DEFAULT
+var tutorial_selected: bool = true
 var _capture_button: Button
 var _quit_dialog: ConfirmationDialog
 var _delete_dialog: ConfirmationDialog
@@ -195,13 +196,14 @@ func _new_game() -> void:
 	roster = null
 	ironman_selected = false
 	difficulty_selected = Rules.DEFAULT
+	tutorial_selected = true
 	chosen_house = ""
 	selected = 0
 	SessionLaunch.last_error = ""
 	show_campaign()
 
 func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
-	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected,difficulty_selected):
+	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected,difficulty_selected,tutorial_selected):
 		show_confirm()
 		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
@@ -287,6 +289,11 @@ func show_campaign() -> void:
 	iron.button_pressed = ironman_selected
 	iron.toggled.connect(func(value): ironman_selected = value)
 	panel.add_child(iron)
+	var tutorial := CheckButton.new()
+	tutorial.text = "Подсказки в начале кампании"
+	tutorial.button_pressed = tutorial_selected
+	tutorial.toggled.connect(func(value): tutorial_selected = value)
+	panel.add_child(tutorial)
 	var error := UI.wrap_label("",UI.RED)
 	panel.add_child(error)
 	_gap(panel)
@@ -430,6 +437,7 @@ func show_confirm() -> void:
 	p.add_child(UI.label("Убежище: "+house_title,18,UI.MUTED))
 	p.add_child(UI.label("Сложность: "+str(Rules.preset(difficulty_selected)["title"]),18,UI.MUTED))
 	p.add_child(UI.label("Режим: "+("Железный человек" if ironman_selected else "Обычная кампания"),18,UI.MUTED))
+	p.add_child(UI.label("Подсказки: "+("включены" if tutorial_selected else "выключены"),18,UI.MUTED))
 	if not SessionLaunch.last_error.is_empty():
 		p.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED))
 		SessionLaunch.last_error = ""

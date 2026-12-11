@@ -12,11 +12,11 @@ var pending: Dictionary = {}
 var last_error: String = ""
 var last_notice: String = ""
 
-func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman: bool = false,difficulty: String = Rules.DEFAULT) -> bool:
+func new_game(seed_value: int,profiles: Array[Dictionary],house: String,ironman: bool = false,difficulty: String = Rules.DEFAULT,tutorial_enabled: bool = true) -> bool:
 	if ironman and store.exists("ironman"):
 		last_error = "Сначала завершите или удалите существующую кампанию Ironman."
 		return false
-	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman,"difficulty":difficulty}
+	var candidate := {"version":VERSION,"seed":seed_value,"profiles":profiles.duplicate(true),"house":house,"minute":0,"speed":1,"ironman":ironman,"difficulty":difficulty,"tutorial_enabled":tutorial_enabled}
 	if not valid(candidate):
 		last_error = "Не удалось создать кампанию: проверьте состав группы и убежище."
 		return false
@@ -29,6 +29,7 @@ func valid(data: Variant) -> bool:
 	if not data is Dictionary: return false
 	if not data.get("ironman",false) is bool: return false
 	if not Rules.valid_id(data.get("difficulty",Rules.DEFAULT)): return false
+	if not data.get("tutorial_enabled",false) is bool: return false
 	if data.has("slot") and bool(data.get("ironman",false)) != (data["slot"] == "ironman"): return false
 	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false

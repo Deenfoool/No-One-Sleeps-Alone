@@ -1,0 +1,63 @@
+extends SceneTree
+const Onboarding = preload("res://scripts/core/onboarding.gd")
+const Session = preload("res://scripts/core/preview_session.gd")
+const Roster = preload("res://scripts/characters/starting_roster.gd")
+const Launch = preload("res://scripts/core/session_launch.gd")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func run() -> void:
+	var tutorial := Onboarding.new(true)
+	check(tutorial.info()["done"] == 0,"initial step")
+	check(tutorial.mark("map") and not tutorial.mark("map"),"out-of-order and idempotent")
+	check(not tutorial.mark("unknown"),"unknown rejected")
+	check(not tutorial.observe_action("bed1|sleep|0","cancelled",true),"cancel does not complete")
+	check(not tutorial.observe_action("bed1|sleep|0","completed",false),"away does not complete")
+	check(not tutorial.observe_action("preview:move:exit","completed",true),"movement does not complete")
+	check(tutorial.observe_action("bed1|sleep|0","completed",true),"actual completion")
+	for id in ["select","inventory","order","resume"]: tutorial.mark(id)
+	check(tutorial.info().is_empty(),"completion")
+	var restored := Onboarding.new()
+	check(restored.restore(tutorial.snapshot()) and restored.snapshot() == tutorial.snapshot(),"roundtrip")
+	check(not restored.restore({"enabled":true,"done":{"bogus":true}}),"invalid step rejected")
+	var launch := Launch.new()
+	var roster := Roster.new(42)
+	check(launch.new_game(42,roster.snapshot(),"preview_house"),"new game")
+	var a := Session.new()
+	root.add_child(a)
+	check(a.restore(launch.pending),"start")
+	check(a.onboarding.enabled,"new game tutorial")
+	var id: String = roster.member(0).id
+	check(not a.apply_command({"kind":"order","actor":id,"action":"nonexistent","append":false}),"invalid order")
+	check(not a.onboarding.done.has("order"),"invalid order not counted")
+	check(a.apply_command({"kind":"order","actor":id,"action":"shelf|eat|0","append":false}),"valid order")
+	check(a.onboarding.done.has("order"),"accepted order counted")
+	a.onboarding.mark("select")
+	var b := Session.new()
+	root.add_child(b)
+	var saved := a.save_data()
+	check(b.restore(saved),"partial restore")
+	check(b.onboarding.snapshot() == a.onboarding.snapshot(),"partial progress preserved")
+	b.onboarding.skip()
+	check(not b.onboarding.enabled and b.onboarding.info().is_empty(),"skip")
+	var c := Session.new()
+	root.add_child(c)
+	check(c.restore(b.save_data()) and not c.onboarding.enabled,"skip persists")
+	saved["state"].erase("onboarding")
+	var old := Session.new()
+	root.add_child(old)
+	check(old.restore(saved) and not old.onboarding.enabled,"old save no forced tutorial")
+	old.free()
+	c.free()
+	b.free()
+	a.free()
+	launch.free()
+	print("Onboarding tests: failures=",failures)
+	quit(0 if failures == 0 else 1)

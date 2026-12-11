@@ -29,6 +29,7 @@ signal duty_changed(actor: String,job: String,priority: int)
 signal combat_mode_changed(actor: String,mode: String)
 signal reserve_changed(meals: int,wood: int,fuel: int)
 signal critical_pause_changed(enabled: bool)
+signal tutorial_skipped
 
 const HUD_HEIGHT := 210
 var _hud: PanelContainer
@@ -51,11 +52,41 @@ var _last_click_id: String = ""
 var _last_click_ms: int = -10000
 var _window_name: String = ""
 var _city_map: CityMap
+var _tutorial_panel: PanelContainer
+var _tutorial_title: Label
+var _tutorial_hint: Label
+var _tutorial_active: bool = false
 
 func _ready() -> void:
 	theme = UI.build()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hud()
+	_build_tutorial()
+
+func _build_tutorial() -> void:
+	_tutorial_panel = PanelContainer.new()
+	add_child(_tutorial_panel)
+	_tutorial_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_tutorial_panel.offset_left = -440
+	_tutorial_panel.offset_right = -16
+	_tutorial_panel.offset_top = 16
+	_tutorial_panel.offset_bottom = 16
+	_tutorial_panel.add_theme_stylebox_override("panel",UI.metal("panel",10))
+	var column := VBoxContainer.new()
+	_tutorial_panel.add_child(column)
+	_tutorial_title = UI.wrap_label("",UI.AMBER,20)
+	column.add_child(_tutorial_title)
+	_tutorial_hint = UI.wrap_label("",UI.TEXT,18)
+	column.add_child(_tutorial_hint)
+	column.add_child(UI.button("Скрыть обучение",func(): tutorial_skipped.emit()))
+	_tutorial_panel.hide()
+
+func set_tutorial(info: Dictionary) -> void:
+	_tutorial_active = not info.is_empty()
+	if _tutorial_active:
+		_tutorial_title.text = "%d/%d · %s" % [int(info["done"])+1,int(info["total"]),info["title"]]
+		_tutorial_hint.text = str(info["hint"])
+	_tutorial_panel.visible = _tutorial_active and not is_instance_valid(_overlay) and _hud.visible
 
 func _build_hud() -> void:
 	_hud = PanelContainer.new()
@@ -216,6 +247,7 @@ func close_window() -> void:
 	_window = null
 	_city_map = null
 	_window_name = ""
+	if is_instance_valid(_tutorial_panel): _tutorial_panel.visible = _tutorial_active and _hud.visible
 
 func _dismiss_window() -> void:
 	var was_pause: bool = _window_name == "pause"
@@ -228,6 +260,7 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	close_context()
 	close_window()
 	_window_name = id
+	if is_instance_valid(_tutorial_panel): _tutorial_panel.hide()
 	_overlay = PanelContainer.new()
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
