@@ -17,7 +17,7 @@ def run(binary, args, log, env, timeout, expect_test=False):
     print(">>>", " ".join(cmd), flush=True)
     try:
         p = subprocess.run(cmd, env=env, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True,
+                           stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout)
         output = p.stdout
         ok = p.returncode == 0 and not ERROR.search(output)
@@ -37,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
     parser.add_argument("--logs", default="test-logs")
+    parser.add_argument("--fixed-fps", type=int, default=0, help="Optional deterministic accelerated scene tests")
     args = parser.parse_args()
     logs = Path(args.logs).resolve()
     logs.mkdir(parents=True, exist_ok=True)
@@ -54,7 +55,8 @@ def main():
                 return 1
             failed = []
             for test in tests:
-                if not run(args.godot, ["--script", "res://tests/"+test.name],
+                timing = ["--fixed-fps", str(args.fixed_fps)] if args.fixed_fps > 0 else []
+                if not run(args.godot, [*timing, "--script", "res://tests/"+test.name],
                            logs/(test.stem+".log"), env, 180, expect_test=True):
                     failed.append(test.name)
             print(f"RESULT: {len(tests)-len(failed)}/{len(tests)} suites passed")

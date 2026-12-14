@@ -1,0 +1,23 @@
+{
+  "name": "female_0",
+  "gender": 0,
+  "age": 0.38,
+  "muscle": 0.45,
+  "weight": 0.44,
+  "height": 0.53,
+  "african": 0.06,
+  "asian": 0.12,
+  "caucasian": 0.82,
+  "hair": "bob02",
+  "hairTint": "#31251d",
+  "eyes": "brown",
+  "eyebrows": "eyebrow001",
+  "eyelashes": "eyelashes02",
+  "outfit": "none",
+  "top": "techwear_jacket",
+  "jacket": "none",
+  "bottom": "fatigue_pants",
+  "shoes": "combat_boots",
+  "accessories": [],
+  "facialHair": "none"
+}

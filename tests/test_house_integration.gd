@@ -1,0 +1,74 @@
+extends SceneTree
+const Routes=preload("res://scripts/house/house_routes.gd")
+const Session=preload("res://scripts/house/house_session.gd")
+const Roster=preload("res://scripts/characters/starting_roster.gd")
+const House=preload("res://scenes/world/locations/family_house.tscn")
+var failures:int=0
+func _initialize()->void:run.call_deferred()
+func check(ok:bool,label:String)->void:
+	if not ok:failures+=1;push_error(label)
+func run()->void:
+	print("HOUSE TEST setup")
+	var data:Dictionary={"version":2,"seed":1042,"house":"family_house","minute":0,"speed":1,"profiles":Roster.new(1042).snapshot()}
+	var session:=Session.new();check(session.restore(data),"house setup")
+	var from:=Vector3(-8,0,.75);var to:=Vector3(-8,3.3,.75)
+	print("HOUSE TEST routing")
+	var route:Array=session.routes.route(from,to)
+	check(not route.is_empty(),"route between floors")
+	var has_half_landing:bool=false
+	for p in route:
+		if absf(p.position.y-1.65)<.01:has_half_landing=true
+	check(has_half_landing,"route follows the stair landing")
+	var blocked:Dictionary={}
+	for d in session.manifest.doors:blocked[d.id]=true
+	check(session.routes.route(from,to,blocked).is_empty(),"barricades block route")
+	check(session.routes.room_at(Vector3(0,3.3,.75))=="bedroom1","central wing first bedroom boundary")
+	check(session.routes.room_at(Vector3(5,3.3,.75))=="bedroom2","open upper room has no phantom partition")
+	check(is_equal_approx(session.routes.nodes.ladder_bottom.position.x,7.95),"ladder follows revised Blender position")
+	print("HOUSE TEST save")
+	var saved:=session.save_data();var restored:=Session.new()
+	check(restored.restore(saved),"house snapshot roundtrip")
+	check(restored.positions3d==session.positions3d,"3D positions preserved")
+	var bad:=saved.duplicate(true);bad.house_state.positions[session.profiles[0].id]=Vector3(NAN,0,0)
+	var invalid:=Session.new();check(not invalid.restore(bad),"non-finite position rejected")
+	session.free();restored.free();invalid.free()
+	print("HOUSE TEST scene")
+	root.get_node("SessionLaunch").pending=data
+	var game=House.instantiate();root.add_child(game)
+	await process_frame
+	check(game._ready_ok,"scene initialized")
+	game.session.clock.set_tactical_pause(false)
+	check(game.doors.size()==11,"all independent doors imported")
+	var ids:Array=game.doors.keys()
+	game.doors[ids[0]].set_open(true,true)
+	check(game.doors[ids[0]].opened and not game.doors[ids[1]].opened,"opening one door leaves another closed")
+	game.doors[ids[0]].set_open(false,true)
+	var moving_door=game.doors[ids[0]]
+	moving_door.set_open(true);moving_door._process(.10)
+	var progress:float=moving_door.progress
+	game.session.clock.set_tactical_pause(true);moving_door._process(.25)
+	check(is_equal_approx(moving_door.progress,progress) and moving_door.player.speed_scale==0,"tactical pause freezes both door progress and animation")
+	game.session.clock.set_tactical_pause(false);game.session.clock.set_speed(4);moving_door._process(.10)
+	check(moving_door.progress>progress+.6 and moving_door.player.speed_scale==4,"door animation follows game speed")
+	game.session.clock.set_speed(1);moving_door.set_open(false,true)
+	var actor_id:String=game.session.profiles[0].id
+	game.pawns[actor_id].speed=14
+	print("HOUSE TEST motion")
+	check(game.session.request_move(actor_id,Vector3(7.7,3.3,-1.0),false),"upper floor command accepted")
+	var reached:bool=false
+	for i in range(2600):
+		await physics_frame
+		if game.pawns[actor_id].global_position.distance_to(Vector3(7.7,3.3,-1.0))<.32:reached=true;break
+	check(reached,"physical capsule reaches upper floor through doors and stairs")
+	if not reached:print("ACTOR_STOPPED_AT ",game.pawns[actor_id].global_position," route ",game.pawns[actor_id].route," state ",game.session.group.ai.snapshot(actor_id))
+	for goal in [Vector3(-1,-2.9,.75),Vector3(-1,6.6,.75)]:
+		check(game.session.request_move(actor_id,goal,false),"floor transition accepted")
+		var success:bool=false
+		for i in range(2600):
+			await physics_frame
+			if game.pawns[actor_id].global_position.distance_to(goal)<.32:success=true;break
+		check(success,"physical arrival at floor "+str(goal.y))
+		if not success:print("TRANSITION_STOPPED ",game.pawns[actor_id].position," ",game.pawns[actor_id].route)
+	game.free();await process_frame;await process_frame
+	print("House integration: failures=",failures)
+	quit(0 if failures==0 else 1)

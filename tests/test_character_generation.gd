@@ -20,13 +20,34 @@ func _initialize() -> void:
 			all_jobs[p.profession_id] = true
 			validate(p)
 	check(all_jobs.size() == Backgrounds.PROFESSIONS.size(), "profession coverage")
+	var seen := {}
+	for seed_value in 40:
+		var group := Roster.new(seed_value)
+		for slot in 4:
+			group.reroll(slot)
+			var active := {}
+			for person in group.snapshot():
+				var cast := int(person.appearance.get("cast_id",-1))
+				if cast < 0:
+					continue
+				check(not active.has(cast),"distinct archive identities")
+				check((person.sex == "female") == (cast == 2),"cast matches profile")
+				check(person.appearance.outfit_variant not in [1,5],"no cap intersections")
+				active[cast] = true
+				seen[cast] = true
+	check(seen.size()==4,"all archive identities reachable")
 	var roster := Roster.new(77)
 	var before := roster.snapshot()
 	check(roster.size() == 4, "default roster size")
+	var faces := {}
+	for member in before:
+		faces[[member.sex, member.appearance.face_variant]] = true
+	check(faces.size() == 4, "all starting survivors have distinct face presets")
 	check(roster.reroll(-1) == null and roster.reroll(4) == null, "invalid slots")
 	check(roster.snapshot() == before, "invalid reroll does not mutate")
 	var after := roster.reroll(1)
 	check(after.id != before[1]["id"], "reroll creates new identity")
+	check(after.appearance != before[1]["appearance"], "reroll assigns a new appearance")
 	for i in [0, 2, 3]:
 		check(roster.member(i).to_dict() == before[i], "other slots unchanged")
 	var detached := roster.snapshot()

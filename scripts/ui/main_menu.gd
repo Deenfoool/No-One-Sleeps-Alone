@@ -1,6 +1,8 @@
 extends Control
+@onready var _clock_service: Node = get_node("/root/GameClock")
+@onready var _launch_service: Node = get_node("/root/SessionLaunch")
+@onready var _controls_service: Node = get_node("/root/Controls")
 ## Player-facing campaign setup. Persistent house identifiers are retained for save compatibility.
-const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
@@ -40,7 +42,7 @@ signal settings_closed
 func _ready() -> void:
 	theme = UI.build()
 	# Menu time must never advance the campaign clock.
-	if not GameClock.tactical_paused: GameClock.toggle_tactical_pause()
+	if not _clock_service.tactical_paused: _clock_service.toggle_tactical_pause()
 	var bg := ColorRect.new()
 	bg.color = UI.BG
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -91,11 +93,11 @@ func _ready() -> void:
 	settings.read()
 	settings.apply()
 	_apply_visual_settings()
-	if not embedded_settings: Soundscape.set_context("menu",0.85)
+	if not embedded_settings: get_node("/root/Soundscape").set_context("menu",0.85)
 	if embedded_settings:
 		show_settings()
 	else:
-		available_houses = [{"id":"preview_house","title":"Дом на окраине","description":"Убежище группы. Отсюда вы сможете выходить в город за припасами."}]
+		available_houses = [{"id":"village_cottage","title":"Частный дом · печное отопление","description":"Одноэтажный авторский дом: кухня, гостиная, спальня, санузел, погреб и чердак."},{"id":"family_house","title":"Семейный дом · Blender","description":"Авторский дом с боковой камерой, независимыми дверями и переходами между этажами."},{"id":"preview_house","title":"Дом на окраине","description":"Убежище группы. Отсюда вы сможете выходить в город за припасами."}]
 		campaign_available = true
 		campaign_requested.connect(_launch)
 		show_main()
@@ -176,14 +178,14 @@ func show_main() -> void:
 	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
 	var first := _menu_button(menu,"НОВАЯ ИГРА",_new_game)
 	UI.accent(first)
-	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game,SessionLaunch.latest_slot().is_empty())
+	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game,_launch_service.latest_slot().is_empty())
 	_menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",show_load)
 	_menu_button(menu,"НАСТРОЙКИ",func(): _settings_from="main"; show_settings())
 	_menu_button(menu,"ОБ ИГРЕ",show_about)
 	_menu_button(menu,"ВЫХОД",func(): _quit_dialog.popup_centered())
-	if not SessionLaunch.last_error.is_empty():
-		menu.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED,14))
-		SessionLaunch.last_error = ""
+	if not _launch_service.last_error.is_empty():
+		menu.add_child(UI.wrap_label(_launch_service.last_error,UI.RED,14))
+		_launch_service.last_error = ""
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
@@ -199,29 +201,29 @@ func _new_game() -> void:
 	tutorial_selected = true
 	chosen_house = ""
 	selected = 0
-	SessionLaunch.last_error = ""
+	_launch_service.last_error = ""
 	show_campaign()
 
 func _launch(seed: int,profiles: Array[Dictionary],house: String) -> void:
-	if not SessionLaunch.new_game(seed,profiles,house,ironman_selected,difficulty_selected,tutorial_selected):
+	if not _launch_service.new_game(seed,profiles,house,ironman_selected,difficulty_selected,tutorial_selected):
 		show_confirm()
 		return
-	get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scenes/world/locations/village_cottage.tscn" if _launch_service.pending.get("house") == "village_cottage" else "res://scenes/world/locations/family_house.tscn" if _launch_service.pending.get("house") == "family_house" else "res://scenes/world/preview_game.tscn")
 
 func _continue_game() -> void:
 	_load_slot("")
 
 func _load_slot(slot: String) -> void:
-	if SessionLaunch.load_game(slot):
-		get_tree().change_scene_to_file.call_deferred("res://scenes/world/preview_game.tscn")
+	if _launch_service.load_game(slot):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/world/locations/village_cottage.tscn" if _launch_service.pending.get("house") == "village_cottage" else "res://scenes/world/locations/family_house.tscn" if _launch_service.pending.get("house") == "family_house" else "res://scenes/world/preview_game.tscn")
 	else: show_load()
 
 func show_load() -> void:
 	var v := _page("load")
 	_heading(v,"ЗАГРУЗИТЬ ИГРУ","Выберите сохранение.")
 	var panel := UI.panel(v)
-	if not SessionLaunch.last_error.is_empty():
-		panel.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED,15))
+	if not _launch_service.last_error.is_empty():
+		panel.add_child(UI.wrap_label(_launch_service.last_error,UI.RED,15))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -229,7 +231,7 @@ func show_load() -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	for info in SessionLaunch.slots():
+	for info in _launch_service.slots():
 		var id: String = info["id"]
 		var row := HBoxContainer.new()
 		list.add_child(row)
@@ -248,11 +250,11 @@ func show_load() -> void:
 
 func _ask_delete(slot: String) -> void:
 	_delete_id = slot
-	_delete_dialog.dialog_text = "Удалить «%s» и резервную копию? Это действие необратимо." % SessionLaunch.slot_label(slot)
+	_delete_dialog.dialog_text = "Удалить «%s» и резервную копию? Это действие необратимо." % _launch_service.slot_label(slot)
 	_delete_dialog.popup_centered()
 
 func _delete_confirmed() -> void:
-	SessionLaunch.last_error = "" if SessionLaunch.delete_slot(_delete_id) else "Не удалось удалить сохранение."
+	_launch_service.last_error = "" if _launch_service.delete_slot(_delete_id) else "Не удалось удалить сохранение."
 	_delete_id = ""
 	show_load()
 
@@ -327,8 +329,11 @@ func show_roster() -> void:
 		var p = roster.member(i)
 		var b := UI.button("%02d  %s\n%s" % [i+1,p.full_name(),p.profession_name],_select_member.bind(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.icon = Portraits.texture(str(p.appearance.get("portrait_id","")))
-		b.expand_icon = true
+		var portrait := preload("res://scripts/ui/avatar_portrait.gd").new()
+		left.add_child(portrait)
+		portrait.configure(p.to_dict(), i)
+		b.icon = portrait.get_texture()
+		b.expand_icon = false
 		b.custom_minimum_size.y = 64
 		b.add_theme_constant_override("icon_max_width",52)
 		if i == selected: UI.accent(b)
@@ -338,11 +343,12 @@ func show_roster() -> void:
 	center.custom_minimum_size.x = 245
 	center.add_child(UI.label(p.full_name(),24))
 	center.add_child(UI.wrap_label("%d лет  /  %s" % [p.age,p.profession_name],UI.AMBER))
-	var preview := PanelContainer.new()
+	var preview := preload("res://scripts/ui/avatar_preview.gd").new()
 	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.add_child(preview)
-	var portrait := Portraits.view(preview,str(p.appearance.get("portrait_id","")),Vector2(200,200))
-	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview.configure(p.to_dict(), selected)
+	const Clothes = preload("res://scripts/characters/civilian_models.gd")
+	center.add_child(UI.wrap_label(Clothes.LABELS[Clothes.outfit(p.to_dict())], UI.TEXT, 15))
 	center.add_child(UI.button("ПЕРЕБРОСИТЬ",func(): roster.reroll(selected); show_roster()))
 	var right := UI.panel(columns)
 	right.custom_minimum_size.x = 375
@@ -438,9 +444,9 @@ func show_confirm() -> void:
 	p.add_child(UI.label("Сложность: "+str(Rules.preset(difficulty_selected)["title"]),18,UI.MUTED))
 	p.add_child(UI.label("Режим: "+("Железный человек" if ironman_selected else "Обычная кампания"),18,UI.MUTED))
 	p.add_child(UI.label("Подсказки: "+("включены" if tutorial_selected else "выключены"),18,UI.MUTED))
-	if not SessionLaunch.last_error.is_empty():
-		p.add_child(UI.wrap_label(SessionLaunch.last_error,UI.RED))
-		SessionLaunch.last_error = ""
+	if not _launch_service.last_error.is_empty():
+		p.add_child(UI.wrap_label(_launch_service.last_error,UI.RED))
+		_launch_service.last_error = ""
 	_gap(p)
 	var b := UI.button("НАЧАТЬ КАМПАНИЮ",show_intro,not campaign_available)
 	UI.accent(b)
@@ -534,13 +540,13 @@ func show_settings() -> void:
 			var rows := VBoxContainer.new()
 			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(rows)
-			for action in Controls.defaults:
+			for action in _controls_service.defaults:
 				if action == "cancel_or_menu": continue
-				var b := UI.button(OS.get_keycode_string(Controls.binding(action)))
+				var b := UI.button(OS.get_keycode_string(_controls_service.binding(action)))
 				b.pressed.connect(_capture_key.bind(action,b))
 				_setting_row(rows,_binding_label(action),b)
 			rows.add_child(UI.wrap_label("ЛКМ — выбор. ПКМ — приказ или действия объекта. Shift + ПКМ — очередь приказов. Esc — закрыть окно или открыть меню.",UI.MUTED))
-			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): Controls.reset_bindings(); Controls.save_bindings(); show_settings()))
+			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): _controls_service.reset_bindings(); _controls_service.save_bindings(); show_settings()))
 		"game":
 			content.add_child(UI.wrap_label("Язык: русский.",UI.MUTED))
 	_gap(content)
@@ -617,10 +623,10 @@ func _input(event: InputEvent) -> void:
 		_capture_action = ""
 		return
 	if event.physical_keycode == KEY_ESCAPE:
-		_capture_button.text = OS.get_keycode_string(Controls.binding(_capture_action))
-	elif Controls.rebind(_capture_action,event.physical_keycode):
-		Controls.save_bindings()
-		_capture_button.text = OS.get_keycode_string(Controls.binding(_capture_action))
+		_capture_button.text = OS.get_keycode_string(_controls_service.binding(_capture_action))
+	elif _controls_service.rebind(_capture_action,event.physical_keycode):
+		_controls_service.save_bindings()
+		_capture_button.text = OS.get_keycode_string(_controls_service.binding(_capture_action))
 	else:
 		_capture_button.text = "Занята / запрещена"
 	_capture_action = ""

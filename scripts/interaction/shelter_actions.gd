@@ -131,6 +131,7 @@ func _actions(o: Obj, s: State) -> Array:
 					actions.append(_def("recipe:"+recipe_id,"work",r["minutes"],"light_work",false,true,r["skill"]))
 			if o.kind == "workbench": actions.append(_def("insulate","work",60,"heavy_work",false,true,"construction"))
 		"heater":
+			if not o.electric: actions.append(_def("refuel","work",6,"light_work"))
 			actions.append(_def("warm","warm",45,"rest",true))
 			actions.append(_def("switch_on","interact",1,"idle"))
 			actions.append(_def("switch_off","interact",1,"idle"))
@@ -172,6 +173,7 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 		"sleep","rest","escape": return true
 		"insulate": return o.kind == "workbench" and shelter.can_insulate(o.room_id)
 		"warm": return o.switched_on and (not o.electric or shelter.power_fraction(o.id) > 0.0) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
+		"refuel": return o.kind=="heater" and not o.electric and shelter.stock.amount("wood")>0 and int(shelter._burn.get(o.id,0))<=Shelter.MINUTES_PER_WOOD
 		"switch_on": return shelter.can_switch_on(o.id)
 		"switch_off": return o.switched_on
 		"open": return not o.opened and not o.barricaded
@@ -231,6 +233,10 @@ func _apply(o: Obj, s: State, verb: String) -> bool:
 			shelter.stock.add(item,1)
 			return false
 		"sleep","rest","warm","escape","radio_check": return true
+		"refuel":
+			if not shelter.stock.take("wood",1):return false
+			shelter._burn[o.id]=int(shelter._burn.get(o.id,0))+Shelter.MINUTES_PER_WOOD
+			return true
 		"switch_on": o.switched_on = true
 		"switch_off": o.switched_on = false
 		"open": o.opened = true

@@ -74,6 +74,6 @@ func erase(slot: String) -> bool:
 	if slot not in SLOTS: return false
 	var ok: bool = true
 	for suffix in [".bak",".tmp",""]:
-		var path := _path(slot)+suffix
+		var path: String = _path(slot)+str(suffix)
 		if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: ok = false
 	return ok

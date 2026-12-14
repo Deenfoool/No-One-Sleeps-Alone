@@ -1,0 +1,29 @@
+Cottage interior asset sources
+Poly Haven CC0: vintage_day_bed, old_bed_frame, WoodenTable_01, WoodenChair_01 (polyhaven.com)
+Window curtains CC0: https://mint.gg/free-3d-models/window-curtains
+Firewood pile CC0: https://grab3d.com/models/props/firewood-pile/
+Animated fire CC0: https://opengameart.org/content/animated-flame-fire-sprite-sheet (firesheet5x5.png)
+Carpet photograph: https://commons.wikimedia.org/wiki/File:Persian_Gorevan_Carpet,_circa_1900.jpg — public domain, PD-Art / PD-old-assumed
+Kitchen, washbasin, chandeliers: user's previous Family_house_CENTRAL_WINGS.blend
+Gas stove, bath, sideboard, armchair: user supplied assets.
+
+Harmony pass: wallpaper motif masks CC0 from https://freesvg.org/pale-flowers-in-a-wallpaper and https://freesvg.org/grayscale-flowery-wallpaper . These are free ornamental patterns adapted to the period palette, not scans of a named Soviet product.
+Kitchen props CC0 Poly Haven: https://polyhaven.com/a/pot_enamel_01 ; https://polyhaven.com/a/vintage_electric_kettle ; https://polyhaven.com/a/tea_set_01 .
+Historical visual references: https://radiotochki.net/blog/wallpaper/bumazhnye-oboi-v-sssr-istoriya-v-rulone-kotoruyu-pomnit-kazhdaya-stena.html .
+Gathered tulle, hatch hardware, tile geometry and skirting authored for this cottage.
+
+Soviet furnishing pass:
+Nikolai Kupreyanov, 1920, Books are a source of knowledge. Public domain / PD-Russia-expired: https://commons.wikimedia.org/wiki/File:Книги_—_источник_знания._Граждане,_берегите_библиотеки.jpg
+Dmitry Moor, 1920, Have you volunteered? Public domain: https://commons.wikimedia.org/wiki/File:Ты_записался_добровольцем_(Д._Моор,_1920).jpg
+El Lissitzky, 1919, Beat the Whites with the Red Wedge. Public domain: https://commons.wikimedia.org/wiki/File:Beat_the_Whites_with_the_Red_Wedge.jpg
+AltynAsyr, Turkmen carpet photograph, 20 April 2012. CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Туркменский_ковёр.JPG ; license https://creativecommons.org/licenses/by-sa/3.0/ . Photo used as rug texture with UV crop, new woven edges/fringes and geometry; adapted textile assets remain CC BY-SA 3.0. Not represented as a documented Soviet factory product.
+User supplied enamel_mugs_pack.glb: cupboard and coffee-table mugs. Original terms retained from supplied asset.
+TV, stand, radio, rotary phone, geranium, newspaper typography, stripe runner and other small objects: newly authored period-inspired props; not scans of specific Soviet manufactured models. Newspaper sheet is original undated prop typography, not reproduction of an issue.
+
+Owner rearrangement: Kazan icon image, mid-19th century, photograph Dmitry Makeev, Public Domain / PD-Art: https://commons.wikimedia.org/wiki/File:Icon_Our_Lady_of_Kazan._Mid_19th-century.jpg . Image packed without modifying source image. New icon shelf, three pussy-willow twigs, draped cloth geometry, supported flue route, desk and towel drying furniture authored for this cottage.
+
+Ready bedside cabinets: Painted Wooden Nightstand by Kirill Sannikov / Poly Haven, CC0. https://polyhaven.com/a/painted_wooden_nightstand . Full textured asset with separate drawer; scaled uniformly to 0.44m width; one independent drawer animation per copy.
+Trailing plant: Houseplant Set, Grab3D, CC0. https://grab3d.com/models/furniture/houseplant-set/ . Pothos extracted from combined mesh; vines adapted to hang over refrigerator edge.
+
+
+STOVE UPDATE: Tiled Stove by vinish.dev, CC BY 4.0. https://vinish.dev/free-3d-models/fireplaces ; https://creativecommons.org/licenses/by/4.0/ . Modified: bench removed, body adapted, whitewashed brick PBR, low clinker plinth, smaller cast-iron animated door and controlled fire. Textures: wall_bricks_plaster by Rob Tuytel and brick_floor, Poly Haven CC0, https://polyhaven.com/a/wall_bricks_plaster and https://polyhaven.com/a/brick_floor .

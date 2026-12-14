@@ -291,7 +291,9 @@ func activity(id: String) -> String:
 	var active: Dictionary = _agents[id]["active"]
 	if active.is_empty(): return "idle"
 	var offer: Offer = active["offer"]
-	if active["phase"] == "travel": return "run" if offer.kind == "escape" else "light_work"
+	if active["phase"] == "travel":
+		if offer.kind == "escape" or (offer.kind == "move" and offer.activity == "run"): return "run"
+		return "light_work"
 	if active["phase"] == "work": return offer.activity
 	return "idle"
 

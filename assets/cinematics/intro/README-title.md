@@ -1,0 +1,1 @@
+User-provided artwork: photo_2026-12-12_13-36-35.jpg, copied byte-for-byte to title_original.jpg. No external asset licence asserted. title_cutout.png is an imagegen background-removal result; only its alpha channel is used, original JPEG supplies all RGB. Both packed into v04 Blender compositor.

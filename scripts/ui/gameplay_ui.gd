@@ -5,6 +5,8 @@ const UI = preload("res://scripts/ui/survival_theme.gd")
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
+const ReferenceHud = preload("res://scripts/ui/reference_hud_view.gd")
+var _reference:Control
 const CityData = preload("res://scripts/ui/city_map_data.gd")
 const RES_SHORT := {"raw_food":"Сырьё","meal":"Еда","water":"Вода","wood":"Дрова","boards":"Доски","metal":"Металл","components":"Детали","cloth":"Ткань","medicine":"Лекарства","bandage":"Бинты","fuel":"Топливо","ammo":"Боезапас"}
 const NEEDS := [["health","Здоровье"],["satiety","Сытость"],["hydration","Гидратация"],["energy","Энергия"],["body_temperature","Температура тела"],["fear","Страх"],["morale","Мораль"],["pain","Боль"]]
@@ -41,7 +43,6 @@ signal comfort_requested(actor: String,target: String)
 signal personal_inventory_requested(actor: String)
 signal personal_inventory_command(actor: String,verb: String,item: String,quantity: int,target: String)
 
-const HUD_HEIGHT := 210
 var _hud: PanelContainer
 var _resource_scroll: ScrollContainer
 var _portrait_scroll: ScrollContainer
@@ -99,140 +100,24 @@ func set_tutorial(info: Dictionary) -> void:
 	_tutorial_panel.visible = _tutorial_active and not is_instance_valid(_overlay) and _hud.visible
 
 func _build_hud() -> void:
-	_hud = PanelContainer.new()
-	add_child(_hud)
-	_hud.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_hud.offset_top = -HUD_HEIGHT
-	_hud.add_theme_stylebox_override("panel",UI.metal("panel",10))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",10)
-	_hud.add_child(row)
-	_resource_scroll = ScrollContainer.new()
-	_resource_scroll.custom_minimum_size.x = 280
-	_resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	row.add_child(_resource_scroll)
-	_resources = GridContainer.new()
-	_resources.columns = 6
-	_resources.add_theme_constant_override("h_separation",6)
-	_resources.add_theme_constant_override("v_separation",3)
-	_resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_resource_scroll.add_child(_resources)
-	var center := VBoxContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(center)
-	_time = UI.label("—",24,UI.AMBER)
-	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_time.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	center.add_child(_time)
-	_portrait_scroll = ScrollContainer.new()
-	_portrait_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_portrait_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_portrait_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	center.add_child(_portrait_scroll)
-	_portraits = HBoxContainer.new()
-	_portraits.add_theme_constant_override("separation",6)
-	_portraits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_portraits.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_portrait_scroll.add_child(_portraits)
-	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 172
-	row.add_child(right)
-	_tasks = UI.wrap_label("Нет активных заданий",UI.MUTED,20)
-	_tasks.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_tasks)
-	for pair in [["Карта",func(): map_requested.emit()],["Стройка",func(): construction_requested.emit()],["Дом",func(): infrastructure_requested.emit()],["Контакты",func(): factions_requested.emit()],["Совет",func(): council_requested.emit()],["Журнал",func(): journal_requested.emit()],["Меню",func(): system_menu_requested.emit()]]:
-		var b := UI.button(pair[0],pair[1])
-		b.custom_minimum_size.y = 38
-		b.add_theme_font_size_override("font_size",20)
-		b.add_theme_stylebox_override("normal",UI.metal("normal",4))
-		right.add_child(b)
-	var time_controls := VBoxContainer.new()
-	time_controls.custom_minimum_size.x = 190
-	time_controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(time_controls)
-	_pause_button = UI.button("Ⅱ  Пауза",func(): pause_requested.emit())
-	time_controls.add_child(_pause_button)
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation",4)
-	time_controls.add_child(time_row)
-	for speed in [1,2,4]:
-		var b := UI.button("×%d" % speed,_speed.bind(speed))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_stylebox_override("normal",UI.metal("normal",4))
-		time_row.add_child(b)
-		_speed_buttons[speed] = b
-	resized.connect(_resize_hud)
-	_resize_hud()
+	_reference=ReferenceHud.new();add_child(_reference);_reference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_reference.bind(self)
+	_hud=_reference.panel;_resource_scroll=_reference.resource_scroll;_resources=_reference.resources
+	_portrait_scroll=_reference.portrait_scroll;_portraits=_reference.portraits
+	_time=_reference.time_label;_tasks=_reference.tasks_label;_pause_button=_reference.pause_button
+	_speed_buttons=_reference.speed_buttons;_actor_buttons=_reference.actor_buttons;_resource_values=_reference.resource_values
 
 func _resize_hud() -> void:
-	if not is_instance_valid(_resource_scroll): return
-	_resource_scroll.custom_minimum_size.x = clampf(size.x*0.235,280.0,450.0)
-	_resources.columns = 6
+	if is_instance_valid(_reference):_reference.layout()
 
 func _speed(speed: int) -> void:
 	speed_requested.emit(speed)
 
 func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: float,days_left: int,task_text: String,selected_ids: Array[String] = []) -> void:
-	_time.text = "%s   |   %+.0f °C   |   ДО ЭВАКУАЦИИ: %d ДН." % [clock_text,temperature,maxi(0,days_left)]
-	_tasks.text = task_text
-	_pause_button.text = "▶  Продолжить" if "ПАУЗА" in clock_text else "Ⅱ  Пауза"
-	for speed in _speed_buttons:
-		var b: Button = _speed_buttons[speed]
-		if ("×%d" % speed) in clock_text: UI.accent(b)
-		else: b.add_theme_stylebox_override("normal",UI.metal("normal",4))
-	_selected = selected_ids.duplicate()
-	for id in RES_SHORT:
-		if not stock.has(id) and not _resource_values.has(id): continue
-		if not _resource_values.has(id):
-			var cell := VBoxContainer.new()
-			cell.custom_minimum_size.x = 65
-			cell.add_theme_constant_override("separation",1)
-			cell.mouse_filter = Control.MOUSE_FILTER_STOP
-			var icon := Art.image(cell,"res://assets/ui/icons/resources/"+id+".svg")
-			icon.custom_minimum_size = Vector2(40,40)
-			if icon.texture == null: cell.add_child(UI.label(RES_SHORT[id],12,UI.MUTED))
-			cell.tooltip_text = str(Catalog.ITEMS.get(id,RES_SHORT[id]))
-			var amount := UI.label("0",26)
-			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cell.add_child(amount)
-			_resources.add_child(cell)
-			_resource_values[id] = amount
-		_resource_values[id].text = str(stock.get(id,0))
-	var ids: Array[String] = []
-	for a in actors: ids.append(str(a.get("id","")))
-	if ids != _last_roster:
-		_clear(_portraits)
-		_actor_buttons.clear()
-		_last_roster = ids
-		for a in actors:
-			var id: String = str(a.get("id",""))
-			if id.is_empty(): continue
-			var b := UI.button("",_select.bind(id))
-			b.custom_minimum_size = Vector2(208,136)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size",22)
-			b.add_theme_constant_override("icon_max_width",86)
-			b.clip_text = true
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			_portraits.add_child(b)
-			_actor_buttons[id] = b
-	for a in actors:
-		var id: String = str(a.get("id",""))
-		if not _actor_buttons.has(id): continue
-		var b: Button = _actor_buttons[id]
-		var health: float = float(a.get("health",0.0))
-		var portrait: Texture2D = a.get("portrait",null) as Texture2D
-		b.icon = portrait if portrait != null else Portraits.texture(str(a.get("portrait_id","")))
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-		b.text = "%s\nЗД %d%%\n%s" % [str(a.get("name",id)),roundi(health),str(a.get("task","—"))]
-		b.tooltip_text = b.text + ("\n" + str(a.get("critical","")) if not str(a.get("critical","")).is_empty() else "")
-		b.disabled = health <= 0.0
-		if id in _selected: UI.accent(b)
-		else: b.remove_theme_stylebox_override("normal")
+	_selected=selected_ids.duplicate()
+	_reference.update(stock,actors,clock_text,temperature,days_left,task_text,selected_ids)
+
+func show_notice(message:String)->void:
+	_reference.show_notice(message)
 
 func _select(id: String) -> void:
 	var now: int = Time.get_ticks_msec()
@@ -277,7 +162,7 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	_overlay.offset_left = 100
 	_overlay.offset_right = -100
 	_overlay.offset_top = 34
-	_overlay.offset_bottom = -HUD_HEIGHT-12
+	_overlay.offset_bottom = -_hud.size.y-44*_reference.scale_factor
 	var main := VBoxContainer.new()
 	_overlay.add_child(main)
 	var header := HBoxContainer.new()
@@ -302,7 +187,9 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],extra: Dictionary = {}) -> void:
 	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
 	var appearance: Dictionary = profile.get("appearance",{})
-	Portraits.view(v,str(appearance.get("portrait_id","")),Vector2(120,120))
+	var portrait := Portraits.view(v,str(appearance.get("portrait_id","")),Vector2(120,120))
+	if extra.get("portrait") is Texture2D:
+		portrait.texture = extra["portrait"]
 	v.add_child(UI.wrap_label("%s  /  %s лет" % [profile.get("profession_name",""),profile.get("age","—")],UI.AMBER))
 	for pair in NEEDS:
 		var value: float = float(state.get(pair[0],0.0))
@@ -723,6 +610,9 @@ func show_pause(can_save: bool = false,can_load: bool = false,message: String = 
 	v.add_child(UI.button("СОХРАНИТЬ",func(): save_requested.emit(),not can_save))
 	v.add_child(UI.button("ЗАГРУЗИТЬ",func(): load_requested.emit(),not can_load))
 	v.add_child(UI.button("НАСТРОЙКИ",func(): settings_requested.emit()))
+	var shelter_actions:=GridContainer.new();shelter_actions.columns=3;v.add_child(shelter_actions)
+	for pair in [["Дом",func(): infrastructure_requested.emit()],["Строительство",func(): construction_requested.emit()],["Контакты",func(): factions_requested.emit()],["Совет",func(): council_requested.emit()]]:
+		shelter_actions.add_child(UI.button(pair[0],pair[1]))
 	v.add_child(UI.button("ГЛАВНОЕ МЕНЮ",func(): main_menu_requested.emit()))
 
 func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "") -> void:

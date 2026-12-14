@@ -1,0 +1,23 @@
+{
+  "name": "male_3",
+  "gender": 1,
+  "age": 0.69,
+  "muscle": 0.45,
+  "weight": 0.58,
+  "height": 0.53,
+  "african": 0.08,
+  "asian": 0.05,
+  "caucasian": 0.87,
+  "hair": "short02",
+  "hairTint": "#796f63",
+  "eyes": "grey",
+  "eyebrows": "eyebrow001",
+  "eyelashes": "eyelashes02",
+  "outfit": "none",
+  "top": "silk_blouse",
+  "jacket": "overcoat",
+  "bottom": "suit_trousers",
+  "shoes": "combat_boots",
+  "accessories": [],
+  "facialHair": "stubble"
+}

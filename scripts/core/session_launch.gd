@@ -34,7 +34,7 @@ func valid(data: Variant) -> bool:
 	if not data.get("critical_pause_enabled",false) is bool: return false
 	if data.has("campaign_id") and not Rules.valid_campaign_id(data["campaign_id"]): return false
 	if data.has("slot") and bool(data.get("ironman",false)) != (data["slot"] == "ironman"): return false
-	if data.get("version") not in [1,VERSION] or data.get("house") != "preview_house": return false
+	if data.get("version") not in [1,VERSION] or data.get("house") not in ["preview_house","family_house","village_cottage"]: return false
 	if typeof(data.get("seed")) != TYPE_INT or typeof(data.get("minute")) != TYPE_INT: return false
 	if data["minute"] < 0 or data["minute"] > Rules.DURATION_MINUTES or data.get("speed") not in [1,2,4]: return false
 	var profiles = data.get("profiles")
@@ -52,8 +52,8 @@ func valid(data: Variant) -> bool:
 					if typeof(value) != TYPE_INT or value < 0 or value > 20: return false
 		for key in ["positive_traits","negative_traits","mixed_traits","health_conditions"]:
 			if not p.get(key) is Array: return false
-			for trait in p[key]:
-				if not trait is String: return false
+			for trait_id in p[key]:
+				if not trait_id is String: return false
 		if typeof(p.get("age")) != TYPE_INT or p["age"] < 18 or p["age"] > 65: return false
 		ids[p["id"]] = true
 	if data["version"] == VERSION:
@@ -156,7 +156,9 @@ func read_save() -> Dictionary:
 	return {} if data.is_empty() else data[0]["data"]
 
 func _restore_candidate(data: Dictionary) -> bool:
-	var candidate := Session.new()
+	var candidate: Node
+	if data.get("house") == "village_cottage": candidate = preload("res://scripts/house/cottage_session.gd").new()
+	else: candidate = preload("res://scripts/house/house_session.gd").new() if data.get("house") == "family_house" else Session.new()
 	var ok: bool = candidate.restore(data)
 	candidate.free()
 	return ok

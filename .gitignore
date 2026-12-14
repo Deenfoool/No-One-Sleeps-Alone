@@ -8,3 +8,7 @@ exports/
 Thumbs.db
 
 /test-logs/
+/work/
+
+# Python authoring tool cache
+__pycache__/

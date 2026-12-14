@@ -1,0 +1,225 @@
+extends "res://scripts/ui/preview_game.gd"
+const HouseSession=preload("res://scripts/house/house_session.gd")
+const Actor=preload("res://scripts/house/house_actor.gd")
+const HumanoidVisual=preload("res://scripts/characters/humanoid_visual.gd")
+const Door=preload("res://scripts/house/house_door.gd")
+const HOUSE=preload("res://assets/environment/house/family_house.glb")
+var imported:Node3D
+var lookup:Dictionary={}
+var doors:Dictionary={}
+var lamp_nodes:Dictionary={}
+var camera_goal:=Vector3(-4,12,52)
+var _home_ready:bool=false
+
+func _ready()->void:
+	for unused in [session.clock,session.group,session.home,session.weather,session.world]:unused.free()
+	session.free()
+	session=_create_house_session()
+	if _launch_service.pending.is_empty() and "--house-test" in OS.get_cmdline_user_args():
+		var roster=preload("res://scripts/characters/starting_roster.gd").new(1042)
+		_launch_service.new_game(1042,roster.snapshot(),"family_house")
+	var restored_view:bool=_launch_service.pending.has("view")
+	super._ready()
+	if not _ready_ok:return
+	if not restored_view:camera.position=camera_goal;camera.look_at(Vector3(-4,2,0))
+	else:camera_goal=camera.position
+	for child in get_children():
+		if child is WorldEnvironment:child.environment.ambient_light_energy=.4
+		if child is DirectionalLight3D:child.light_energy=.7
+	
+	switch_button.text="ДОМ BLENDER / МАГАЗИН"
+	status.text="Дом Blender · ПКМ по комнате — идти; ПКМ по двери — действия"
+	_home_ready=true
+
+func _box_collision(parent:Node3D,center:Vector3,size:Vector3,layer:int=2)->StaticBody3D:
+	var body:=StaticBody3D.new();body.collision_layer=layer;body.collision_mask=0;parent.add_child(body);body.position=center
+	var shape:=CollisionShape3D.new();var cube:=BoxShape3D.new();cube.size=size;shape.shape=cube;body.add_child(shape)
+	return body
+
+func _collect(n:Node)->void:
+	lookup[str(n.name)]=n
+	for child in n.get_children():_collect(child)
+
+func _rebuild()->void:
+	if zone!="home":super._rebuild();return
+	for child in scenery.get_children():scenery.remove_child(child);child.queue_free()
+	pawns.clear();lookup.clear();doors.clear();lamp_nodes.clear()
+	imported=_house_scene().instantiate();scenery.add_child(imported);_collect(imported)
+	var h=session as HouseSession
+	for id in h.manifest.roles:
+		if not lookup.has(id):continue
+		var node=lookup[id];var data:Dictionary=h.manifest.roles[id]
+		if data.cutaway and node is GeometryInstance3D:node.visible=false
+		if node is MeshInstance3D and data.role in ["wall","floor"]:
+			var body:=StaticBody3D.new();body.collision_layer=1 if data.role=="floor" else 2;body.collision_mask=0;node.add_child(body)
+			var col:=CollisionShape3D.new();col.shape=node.mesh.create_trimesh_shape();body.add_child(col)
+		# Yard and outbuilding floors remain physical even though their authored role is detail.
+		if node is MeshInstance3D and (str(data.source).contains("Двор_слева") or str(data.source).contains("Проезд_справа") or str(data.source).contains("Дорожка")):
+			var body:=StaticBody3D.new();body.collision_layer=1;body.collision_mask=0;node.add_child(body)
+			var col:=CollisionShape3D.new();col.shape=node.mesh.create_trimesh_shape();body.add_child(col)
+	for data in h.manifest.doors:
+		var d:=Door.new();scenery.add_child(d);d.bind(scenery,data,lookup);d.clock=h.clock;doors[data.id]=d
+		var p:=Vector3(data.position[0],data.position[1],data.position[2])
+		if str(data.label).contains("рольставня"):
+			d.collider=_box_collision(scenery,Vector3(22.89,1.67,.25),Vector3(.1,3.35,3.8),6)
+		elif lookup.has(data.node):
+			var leaf=lookup[data.node]
+			if leaf is MeshInstance3D:
+				var bounds:AABB=leaf.get_aabb()
+				d.collider=_box_collision(leaf,bounds.get_center(),bounds.size.max(Vector3(.07,.07,.07)),6)
+			else:d.collider=_box_collision(scenery,Vector3(-15.7,1,3.2),Vector3(1.1,2,.08),6)
+		if d.collider:d.collider.set_meta("object_id",data.id)
+		var obj=h.home.shelter.get_object(data.id)
+		d.set_open(obj.opened,true)
+	_build_transitions()
+	# Attic ladder: a reserved transition, not a walkable vertical navmesh surface.
+	for i in range(h.manifest.lights.size()):
+		var data:Dictionary=h.manifest.lights[i];var lamp:=OmniLight3D.new();scenery.add_child(lamp)
+		lamp.position=Vector3(data.position[0],data.position[1],data.position[2]);lamp.light_energy=data.energy*.65;lamp.omni_range=7
+		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp_nodes["lamp_"+str(i)]=lamp
+	for p in h.profiles:
+		var actor:=Actor.new();actor.name="Survivor_"+str(p.id);scenery.add_child(actor)
+		actor.position=h.positions3d[p.id];actor.clock=h.clock;actor.door_ready=_door_ready
+		actor.collision_layer=8;actor.collision_mask=3;actor.floor_snap_length=.35;actor.safe_margin=.01
+		var collision:=CollisionShape3D.new();var cap:=CapsuleShape3D.new();cap.radius=.22;cap.height=1.65;collision.shape=cap;collision.position.y=.825;actor.add_child(collision)
+		var visual:=HumanoidVisual.new();visual.name="HumanoidVisual";actor.add_child(visual)
+		visual.bind(actor,p,pawns.size())
+		cap.height=visual.height_m;collision.position.y=visual.height_m/2
+		_tag(actor,p.first_name,Vector3(0,visual.height_m+.22,0))
+		var label=actor.get_child(actor.get_child_count()-1)
+		label.font_size=22;label.pixel_size=.008
+		actor.arrived.connect(_actor_arrived.bind(p.id));pawns[p.id]=actor
+	_room_targets()
+
+func _ramp(a:Vector3,b:Vector3,width:float)->void:
+	var vertices:=PackedVector3Array([a+Vector3(0,0,-width/2),b+Vector3(0,0,-width/2),b+Vector3(0,0,width/2),a+Vector3(0,0,width/2)])
+	var hull:=ConvexPolygonShape3D.new();var vs:=vertices.duplicate()
+	for v in vertices:vs.append(v-Vector3(0,.15,0))
+	hull.points=vs;var body:=StaticBody3D.new();body.collision_layer=1;body.collision_mask=0;scenery.add_child(body)
+	var shape:=CollisionShape3D.new();shape.shape=hull;body.add_child(shape)
+
+func _room_targets()->void:
+	for row in [[-2.9,[-2.5,7.2,13.0]],[0.0,[-13.0,-2.5,4.0,7.2,13.0]],[3.3,[-3.2,1.0,7.2,13.0]],[6.6,[-3.2,13.0]]]:
+		var y:float=row[0];var cuts:Array=row[1]
+		for i in range(cuts.size()-1):
+			var left:float=cuts[i];var right:float=cuts[i+1]
+			var pick:=_box_collision(scenery,Vector3((left+right)/2,y+1.25,3.3),Vector3(right-left-.12,2.4,.02),16)
+			pick.set_meta("floor_y",y);pick.set_meta("hall",left>=7.0)
+	for row in [[-34.0,-13.0,0.0,3.32],[13.0,23.0,0.0,3.55]]:
+		var pick:=_box_collision(scenery,Vector3((row[0]+row[1])/2,row[2]+1.2,row[3]),Vector3(row[1]-row[0],2.35,.02),16);pick.set_meta("floor_y",row[2]);pick.set_meta("hall",false)
+
+func _door_ready(id:String)->bool:
+	var obj=session.home.shelter.get_object(id)
+	if obj==null or obj.barricaded:return false
+	if not obj.opened:obj.opened=true
+	var d:Door=doors.get(id)
+	if d==null:return false
+	d.set_open(true)
+	return d.progress>.85
+
+func _actor_arrived(success:bool,id:String)->void:
+	var h=session as HouseSession
+	h.positions3d[id]=pawns[id].global_position;h.report_physical_arrival(id,success)
+	status.text="Пешка прибыла." if success else "Путь заблокирован."
+
+func _physics_process(_delta:float)->void:
+	if not _home_ready or zone!="home":return
+	var h=session as HouseSession
+	for id in pawns:
+		var actor:Actor=pawns[id];h.positions3d[id]=actor.global_position;h.positions[id]=Vector2(actor.position.x,actor.position.z)
+		actor.get_node("HumanoidVisual").injured = h.group.get_state(id).health < 65
+		actor.visible=h.actor_zone(id)=="home" and h.group.get_state(id).is_alive()
+		h.home.actions.set_location(id,h.routes.room_at(actor.global_position))
+		if h.travel3d.has(id):
+			if not h.travel3d[id].issued:actor.follow(h.travel3d[id].path);h.travel3d[id].issued=true
+		elif not actor.route.is_empty():actor.stop()
+
+func _process(delta:float)->void:
+	if not _ready_ok:return
+	if zone!="home":super._process(delta);return
+	if session.clock.elapsed_minutes<43200:session.clock.advance_frame(delta,43200)
+	if not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible:
+		var direction:=Vector3(Input.get_action_strength("camera_right")-Input.get_action_strength("camera_left"),Input.get_action_strength("camera_up")-Input.get_action_strength("camera_down"),0)
+		camera_goal+=direction*delta*maxf(5,camera.position.z*.25)
+		camera_goal.x=clampf(camera_goal.x,-35,26);camera_goal.y=clampf(camera_goal.y,-1,20)
+		camera.position=camera.position.lerp(camera_goal,1-exp(-8*delta))
+	for id in doors:
+		var o=session.home.shelter.get_object(id)
+		if o!=null:doors[id].set_open(o.opened)
+	for id in lamp_nodes:
+		var o=session.home.shelter.get_object(id)
+		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.powered
+	_refresh_hud_if_changed()
+	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute>=_launch_service.AUTOSAVE_MINUTES:
+		_last_autosave_minute=session.clock.elapsed_minutes;_launch_service.save_game(_save_payload(),"ironman" if session.ironman else "auto")
+
+func _focus(id:String)->void:
+	if zone!="home":super._focus(id);return
+	var h=session as HouseSession
+	var p:Vector3=h.positions3d[id];camera_goal=Vector3(p.x,p.y+5,24);camera.position=camera_goal;camera.look_at(p+Vector3.UP)
+	_select(id,false)
+
+func _context(target:String,at:Vector2)->void:
+	if zone!="home":super._context(target,at);return
+	if selected.is_empty():return
+	var id:String=selected[0];var h=session as HouseSession
+	h._refresh(id)
+	var options:Array=[]
+	for offer in h.group.ai.available_offers(id):
+		if offer.target_id!=target:continue
+		var verb:String=offer.id.get_slice("|",1)
+		options.append({"id":offer.id,"label":{"open":"Открыть","close":"Закрыть","switch_on":"Включить","switch_off":"Выключить","repair":"Ремонт","barricade":"Забаррикадировать"}.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable})
+	hud.show_context(id,h.object_labels.get(target,target),options,at)
+
+func _unhandled_input(event:InputEvent)->void:
+	if zone!="home" or not event is InputEventMouseButton:super._unhandled_input(event);return
+	if not _ready_ok or modal_pause or is_instance_valid(settings_menu) or _confirm.visible or is_instance_valid(hud._overlay):return
+	if not event.pressed:return
+	if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		camera.fov=clampf(camera.fov+(-3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 3),24,70);return
+	var at:Vector2=event.position
+	for id in pawns:
+		if camera.unproject_position(pawns[id].global_position+Vector3(0,.8,0)).distance_to(at)<22:
+			if event.button_index==MOUSE_BUTTON_LEFT:_select(id,event.ctrl_pressed)
+			elif event.button_index==MOUSE_BUTTON_RIGHT:_dossier(id)
+			return
+	if event.button_index!=MOUSE_BUTTON_RIGHT:return
+	# Thin doors are easier to select by their actual projected interaction positions.
+	var h=session as HouseSession
+	for d in h.manifest.doors:
+		var p:=Vector3(d.position[0],d.position[1]+1,d.position[2])
+		if camera.unproject_position(p).distance_to(at)<18:_context(d.id,at);return
+	for id in lamp_nodes:
+		if camera.unproject_position(lamp_nodes[id].global_position).distance_to(at)<14:_context(id,at);return
+	var ray:=PhysicsRayQueryParameters3D.create(camera.project_ray_origin(at),camera.project_ray_origin(at)+camera.project_ray_normal(at)*300,1|4|16)
+	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():return
+	var obj=hit.collider
+	if obj.has_meta("object_id"):_context(obj.get_meta("object_id"),at);return
+	var p:Vector3=hit.position
+	if obj.has_meta("floor_y"):
+		p.y=float(obj.get_meta("floor_y"));p.z=.75
+		if obj.get_meta("hall",false):p.x=7.7
+	else:p.y+=.02
+	_move_selected(p,event)
+	status.text="Приказ перемещения принят."
+
+func _depart(_location:String,_members:Array[String])->void:
+	status.text="Вылазки доступны в техническом полигоне; эта сцена проверяет дом и переходы между этажами."
+
+func _create_house_session()->Node:
+	return HouseSession.new()
+
+func _house_scene()->PackedScene:
+	return HOUSE
+
+func _build_transitions()->void:
+	# Smooth collision ramps below the visible steps avoid a capsule catching on each riser.
+	for floor_data in [[-2.9,2.9],[0.0,3.3]]:
+		var y:float=floor_data[0];var rise:float=floor_data[1]
+		_ramp(Vector3(8.1,y,1.925),Vector3(11.9,y+rise/2,1.925),1.35)
+		_ramp(Vector3(11.9,y+rise/2,.125),Vector3(8.1,y+rise,.125),1.35)
+		_box_collision(scenery,Vector3(12.275,y+rise/2-.09,1.025),Vector3(.75,.18,3.15),1)
+
+func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
+	for id in selected:session.request_move(id,p,event.shift_pressed)

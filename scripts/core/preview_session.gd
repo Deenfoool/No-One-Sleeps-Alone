@@ -151,6 +151,8 @@ func setup(data: Dictionary) -> bool:
 	group.after_world_tick.connect(_tick)
 	group.survivor_updated.connect(_on_survivor_updated)
 	for i in range(profiles.size()): _register_profile(profiles[i],i)
+	# Queries for group/council offers require the complete roster, not a half-registered group.
+	for p in profiles: _refresh(p["id"])
 	var ids: Array[String] = []
 	for i in range(mini(4,profiles.size())): ids.append(profiles[i]["id"])
 	group.social.apply_intro_memories(ids,0)
@@ -189,7 +191,7 @@ func _register_profile(p: Dictionary,i: int,health: int = 65) -> void:
 	home.external_offer_actors[s.survivor_id] = true
 	positions[s.survivor_id] = Vector2(-1.5+i,0) if i < 4 else EXIT
 	group.ai.configure(s.survivor_id,true)
-	_refresh(s.survivor_id)
+	if group._states.size() == profiles.size(): _refresh(s.survivor_id)
 	
 func _complete_recruitment(trip_id: String) -> void:
 	if world.expeditions.trip(trip_id).get("phase","") != "returned": return
@@ -318,7 +320,7 @@ func _home_actors() -> Dictionary:
 	var result := {}
 	for p in profiles:
 		var id := str(p["id"])
-		if actor_zone(id) == "home" and group.get_state(id).is_alive() and positions.has(id): result[id] = positions[id]
+		if group.get_state(id) != null and actor_zone(id) == "home" and group.get_state(id).is_alive() and positions.has(id): result[id] = positions[id]
 	return result
 
 func _defense_warning(message: String) -> void:
@@ -913,7 +915,7 @@ func _council_gatherable() -> bool:
 	var count := 0
 	for p in profiles:
 		var id := str(p["id"])
-		if not group.get_state(id).is_alive(): continue
+		if group.get_state(id) == null or not group.get_state(id).is_alive(): continue
 		if actor_zone(id) != "home" or not group.ai.enabled(id) or group._contexts[id].perceived_threat >= 0.25: return false
 		count += 1
 	return count >= 2
@@ -923,7 +925,7 @@ func gather_council() -> bool:
 	var members: Array[String] = []
 	for p in profiles:
 		var id := str(p["id"])
-		if not group.get_state(id).is_alive(): continue
+		if group.get_state(id) == null or not group.get_state(id).is_alive(): continue
 		_refresh(id)
 		var found := false
 		for o in group.ai.available_offers(id):

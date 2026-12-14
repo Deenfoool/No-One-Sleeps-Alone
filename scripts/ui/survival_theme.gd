@@ -53,8 +53,8 @@ static func metal(kind: String = "normal",padding: int = 12) -> StyleBoxTexture:
 		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
 			s.set_texture_margin(side,8)
 			s.set_content_margin(side,padding)
-		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		_styles[key] = s
 	return _styles[key]
 

@@ -1,0 +1,134 @@
+extends "res://scripts/core/preview_session.gd"
+const Routes=preload("res://scripts/house/house_routes.gd")
+var manifest:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/house/house_manifest.json"))
+var routes:=Routes.new()
+var points:Dictionary={}
+var positions3d:Dictionary={}
+var travel3d:Dictionary={}
+var object_points:Dictionary={}
+var object_labels:Dictionary={}
+var _point_serial:int=0
+
+func setup(data:Dictionary)->bool:
+	if not super.setup(data):return false
+	home.shelter._objects.clear();home.shelter._rooms.clear()
+	for room in ["room","living","kitchen","utility","hall_l1","bedroom1","bedroom2","bathroom","hall_l2","basement","basement_hall","attic","garage","shed","yard"]:
+		home.shelter.add_room(room,10.0,.8,.55)
+	routes.build(manifest.doors)
+	for d in manifest.doors:
+		var obj:=Obj.new();obj.id=d.id;obj.kind="door"
+		var p:=Vector3(d.position[0],d.position[1],d.position[2]);var y:float=0
+		for f in Routes.FLOORS:
+			if absf(p.y-f)<absf(p.y-y):y=f
+		p.y=y
+		obj.room_id=routes.room_at(p);home.shelter.add_object(obj)
+		var r:String=obj.room_id
+		var a:=p-Vector3(.85,0,0)
+		if str(d.label).contains("калитка"):a=Vector3(-15.7,0,2.4)
+		if str(d.label).contains("Сарай"):a=Vector3(-30.5,.12,2.6)
+		obj.room_id=routes.room_at(a)
+		object_points[d.id]=a;object_labels[d.id]=d.label
+	for i in range(manifest.lights.size()):
+		var light:Dictionary=manifest.lights[i];var p:=Vector3(light.position[0],light.position[1],light.position[2]);var y:float=0
+		for f in Routes.FLOORS:
+			if f<=p.y+.01 and f>y:y=f
+		if p.y<0:y=-2.9
+		p.y=y
+		var obj:=Obj.new();obj.id="lamp_"+str(i);obj.kind="lamp";obj.room_id=routes.room_at(p);obj.switched_on=true;obj.electric=true
+		home.shelter.add_object(obj);object_labels[obj.id]="Свет · "+obj.room_id
+		# No path target is put in the stairwell void.
+		if obj.room_id.contains("hall"):p.x=7.7
+		object_points[obj.id]=p
+	home.shelter.grid_power=true
+	for i in range(profiles.size()):
+		var id:String=profiles[i].id;positions3d[id]=Vector3(-10+i*.9,.02,.7)
+		positions[id]=Vector2(positions3d[id].x,positions3d[id].z)
+		home.actions.set_location(id,"living");group.ai.configure(id,true,false);_refresh(id)
+	return true
+
+func _routes(where:String)->Array:
+	if where!="home":return super._routes(where)
+	var result:Array=[]
+	for id in points:
+		var offer:=Offer.new();offer.id="preview:move:"+id;offer.target_id=id;offer.kind="move";offer.autonomous=false;offer.duration_minutes=1;offer.travel_minutes=45;result.append(offer)
+	return result
+
+func point(where:String,target:String)->Variant:
+	if where!="home":return super.point(where,target)
+	var p:Vector3
+	if points.has(target):p=points[target]
+	elif object_points.has(target):p=object_points[target]
+	else:return null
+	return Vector2(p.x,p.z)
+
+func _refresh(id:String)->void:
+	if actor_zone(id)!="home":super._refresh(id);return
+	if group.get_state(id)==null:return
+	var known:Dictionary={}
+	for target in object_points:known[target]={"travel":45}
+	home.actions.set_access(id,known)
+	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));group.ai.set_offers(id,offers)
+
+func request_move(id:String,p:Vector3,append:bool)->bool:
+	if not p.is_finite() or not positions3d.has(id):return false
+	_point_serial+=1
+	var target:String="walk_"+str(_point_serial);points[target]=p;_refresh(id)
+	return apply_command({"kind":"order","actor":id,"action":"preview:move:"+target,"append":append})
+
+func _travel(id:String,token:String,target:String)->void:
+	if actor_zone(id)!="home":super._travel(id,token,target);return
+	var p:Vector3
+	if points.has(target):p=points[target]
+	elif object_points.has(target):p=object_points[target]
+	else:group.ai.report_arrival(id,token,false);return
+	var blocked:Dictionary={}
+	for d in manifest.doors:
+		var obj=home.shelter.get_object(d.id)
+		blocked[d.id]=obj.barricaded
+	var path:Array=routes.route(positions3d[id],p,blocked)
+	if path.is_empty():group.ai.report_arrival(id,token,false);return
+	travel3d[id]={"token":token,"target":target,"point":p,"path":path,"issued":false}
+
+func _finished(id:String,token:String,action:String,reason:String)->void:
+	super._finished(id,token,action,reason)
+	if travel3d.get(id,{}).get("token")==token:travel3d.erase(id)
+
+func report_physical_arrival(id:String,success:bool)->void:
+	if not travel3d.has(id):return
+	var d:Dictionary=travel3d[id];travel3d.erase(id)
+	success=success and positions3d[id].distance_to(d.point)<.32
+	if success:
+		home.actions.set_location(id,routes.room_at(positions3d[id]))
+	group.ai.report_arrival(id,d.token,success)
+
+func _result(id:String,token:String,action:String)->void:
+	if action.begins_with("preview:move:"):
+		var target:String=action.trim_prefix("preview:move:")
+		group.ai.report_result(id,token,points.has(target) and positions3d[id].distance_to(points[target])<.32,"position_changed")
+	else:super._result(id,token,action)
+
+func _tick(minute:int)->void:
+	# Base session still owns needs, AI, events and duties; no grid destinations are created.
+	super._tick(minute)
+
+func save_data()->Dictionary:
+	var data:=super.save_data();data.house="family_house"
+	data["house_state"]={"positions":positions3d.duplicate(),"points":points.duplicate(),"travel":travel3d.duplicate(true),"serial":_point_serial}
+	return data
+
+func restore(data:Dictionary)->bool:
+	if not super.restore(data):return false
+	if data.has("state"):
+		var h=data.get("house_state")
+		if not h is Dictionary or not h.get("positions") is Dictionary or not h.get("points") is Dictionary or not h.get("travel") is Dictionary:return false
+		for p in profiles:
+			if not h.positions.get(p.id) is Vector3 or not h.positions[p.id].is_finite():return false
+		for key in h.points:
+			if not h.points[key] is Vector3 or not h.points[key].is_finite():return false
+		for id in h.travel:
+			var d=h.travel[id]
+			if not positions3d.has(id) or not d is Dictionary or not d.get("point") is Vector3 or not d.get("path") is Array:return false
+		positions3d=h.positions.duplicate();points=h.points.duplicate();travel3d=h.travel.duplicate(true);_point_serial=int(h.get("serial",0))
+		for id in travel3d:travel3d[id].issued=false
+		for p in profiles:_refresh(p.id)
+	return true

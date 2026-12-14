@@ -1,4 +1,5 @@
 extends Node3D
+@onready var _launch_service: Node = get_node("/root/SessionLaunch")
 ## Temporary real 3D test scene. Production Blender scenes replace this adapter.
 const Session = preload("res://scripts/core/preview_session.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
@@ -30,12 +31,12 @@ var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
 var _displayed_site: String = ""
-const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","watch":"Дежурить у окна","open":"Открыть","close":"Закрыть","barricade":"Укрепить досками","unbarricade":"Снять баррикаду","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","refuel":"Подложить дрова","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","watch":"Дежурить у окна","open":"Открыть","close":"Закрыть","barricade":"Укрепить досками","unbarricade":"Снять баррикаду","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
-	var data: Dictionary = SessionLaunch.pending.duplicate(true)
-	SessionLaunch.pending.clear()
-	if not SessionLaunch.valid(data):
+	var data: Dictionary = _launch_service.pending.duplicate(true)
+	_launch_service.pending.clear()
+	if not _launch_service.valid(data):
 		_fail("Нет корректных данных сессии.")
 		return
 	add_child(session)
@@ -139,18 +140,18 @@ func _ready() -> void:
 	_rebuild()
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
-	Soundscape.set_context(zone,session.weather.weather.wind)
+	get_node("/root/Soundscape").set_context(zone,session.weather.weather.wind)
 	get_tree().set_auto_accept_quit(false)
 	if data.get("version") == 2 and not data.has("state"):
-		if not SessionLaunch.autosave_game(_save_payload()):
+		if not _launch_service.autosave_game(_save_payload()):
 			if session.ironman:
 				_ready_ok = false
-				_fail(SessionLaunch.last_error)
+				_fail(_launch_service.last_error)
 				return
-			status.text = SessionLaunch.last_error
-	if not SessionLaunch.last_notice.is_empty():
-		status.text = SessionLaunch.last_notice
-		SessionLaunch.last_notice = ""
+			status.text = _launch_service.last_error
+	if not _launch_service.last_notice.is_empty():
+		status.text = _launch_service.last_notice
+		_launch_service.last_notice = ""
 	_update_hud()
 
 func _exit_tree() -> void:
@@ -163,19 +164,19 @@ func _notification(what: int) -> void:
 	_ask_transition("Сохранить кампанию и выйти?" if session.ironman else "Закрыть игру? Несохранённые изменения будут потеряны.",_exit_application)
 
 func _exit_application() -> void:
-	if session.ironman and not SessionLaunch.autosave_game(_save_payload()):
-		status.text = SessionLaunch.last_error
-		hud.show_pause(true,false,SessionLaunch.last_error)
+	if session.ironman and not _launch_service.autosave_game(_save_payload()):
+		status.text = _launch_service.last_error
+		hud.show_pause(true,false,_launch_service.last_error)
 		return
 	get_tree().quit()
 
 func _fail(message: String) -> void:
-	SessionLaunch.last_error = message
+	_launch_service.last_error = message
 	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
 
 func _process(delta: float) -> void:
 	if not _ready_ok: return
-	Soundscape.set_context(zone,session.weather.weather.wind)
+	get_node("/root/Soundscape").set_context(zone,session.weather.weather.wind)
 	if Rules.remaining_minutes(session.clock.elapsed_minutes) > 0:
 		if hud._window_name not in ["dialogue","council"]: session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
 	else:
@@ -201,9 +202,9 @@ func _process(delta: float) -> void:
 		node.position = Vector3(pos.x,0.6,pos.y)
 	_sync_infected_markers()
 	_refresh_hud_if_changed()
-	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else SessionLaunch.AUTOSAVE_MINUTES):
+	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else _launch_service.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes
-		status.text = "Автосохранение выполнено." if SessionLaunch.autosave_game(_save_payload()) else SessionLaunch.last_error
+		status.text = "Автосохранение выполнено." if _launch_service.autosave_game(_save_payload()) else _launch_service.last_error
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -277,6 +278,18 @@ func _hud_state_key() -> Array:
 func _refresh_hud_if_changed() -> void:
 	if _hud_key != _hud_state_key(): _update_hud()
 
+const AvatarPortrait = preload("res://scripts/ui/avatar_portrait.gd")
+var _avatar_portraits: Dictionary = {}
+
+func _avatar_portrait(profile: Dictionary) -> Texture2D:
+	var id := str(profile["id"])
+	if not _avatar_portraits.has(id):
+		var viewport := AvatarPortrait.new()
+		add_child(viewport)
+		viewport.configure(profile, session.profiles.find(profile))
+		_avatar_portraits[id] = viewport
+	return _avatar_portraits[id].get_texture()
+
 func _update_hud() -> void:
 	_hud_key = _hud_state_key()
 	var actors: Array = []
@@ -285,7 +298,7 @@ func _update_hud() -> void:
 		var s = session.group.get_state(id)
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
 		var task: String = _task_label(id,a)
-		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
+		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
 	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
 	hud.set_tutorial(session.onboarding.info())
 	var has_site: bool = false
@@ -365,7 +378,7 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
 			return
 
 func _personal_inventory(id: String,message: String = "") -> void:
@@ -621,7 +634,7 @@ func _pause() -> void:
 	switch_button.hide()
 	return_button.hide()
 	hud._hud.hide()
-	hud.show_pause(true,not session.ironman and not SessionLaunch.latest_slot().is_empty())
+	hud.show_pause(true,not session.ironman and not _launch_service.latest_slot().is_empty())
 
 func _resume() -> void:
 	hud.close_window()
@@ -642,19 +655,19 @@ func _save() -> void:
 	if session.ironman:
 		_write_slot("ironman")
 		return
-	hud.show_save_slots(SessionLaunch.slots(),true)
+	hud.show_save_slots(_launch_service.slots(),true)
 
 func _choose_save(slot: String) -> void:
-	if SessionLaunch.slot_info(slot)["exists"]:
-		_ask_transition("Перезаписать «%s»?" % SessionLaunch.slot_label(slot),_write_slot.bind(slot))
+	if _launch_service.slot_info(slot)["exists"]:
+		_ask_transition("Перезаписать «%s»?" % _launch_service.slot_label(slot),_write_slot.bind(slot))
 	else: _write_slot(slot)
 
 func _write_slot(slot: String) -> void:
-	var ok: bool = SessionLaunch.save_game(_save_payload(),slot)
-	var message: String = "Сохранение записано." if ok else SessionLaunch.last_error
+	var ok: bool = _launch_service.save_game(_save_payload(),slot)
+	var message: String = "Сохранение записано." if ok else _launch_service.last_error
 	status.text = message
 	if session.ironman: _pause()
-	else: hud.show_save_slots(SessionLaunch.slots(),true,message)
+	else: hud.show_save_slots(_launch_service.slots(),true,message)
 
 func _ask_transition(message: String,callback: Callable) -> void:
 	_pending_transition = callback
@@ -668,25 +681,26 @@ func _confirm_transition() -> void:
 
 func _load() -> void:
 	if session.ironman: return
-	hud.show_save_slots(SessionLaunch.slots(),false)
+	hud.show_save_slots(_launch_service.slots(),false)
 
 func _choose_load(slot: String) -> void:
 	if session.ironman: return
-	_ask_transition("Загрузить «%s»? Несохранённые изменения будут потеряны." % SessionLaunch.slot_label(slot),_load_confirmed.bind(slot))
+	_ask_transition("Загрузить «%s»? Несохранённые изменения будут потеряны." % _launch_service.slot_label(slot),_load_confirmed.bind(slot))
 
 func _load_confirmed(slot: String) -> void:
-	if SessionLaunch.load_game(slot): get_tree().reload_current_scene.call_deferred()
+	if _launch_service.load_game(slot):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/world/locations/family_house.tscn" if _launch_service.pending.get("house")=="family_house" else "res://scenes/world/preview_game.tscn")
 	else:
-		status.text = SessionLaunch.last_error
-		hud.show_save_slots(SessionLaunch.slots(),false,SessionLaunch.last_error)
+		status.text = _launch_service.last_error
+		hud.show_save_slots(_launch_service.slots(),false,_launch_service.last_error)
 
 func _menu() -> void:
 	_ask_transition("Сохранить Ironman и выйти?" if session.ironman else "Выйти в главное меню? Несохранённые изменения будут потеряны.",_exit_to_menu)
 
 func _exit_to_menu() -> void:
-	if session.ironman and not SessionLaunch.autosave_game(_save_payload()):
-		status.text = SessionLaunch.last_error
-		hud.show_pause(true,false,SessionLaunch.last_error)
+	if session.ironman and not _launch_service.autosave_game(_save_payload()):
+		status.text = _launch_service.last_error
+		hud.show_pause(true,false,_launch_service.last_error)
 		return
 	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/main_menu.tscn")
 
