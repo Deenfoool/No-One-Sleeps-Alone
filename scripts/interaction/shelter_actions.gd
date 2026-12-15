@@ -117,6 +117,7 @@ func _actions(o: Obj, s: State) -> Array:
 	var actions: Array = []
 	match o.kind:
 		"storage":
+			actions.append(_def("access_storage","interact",1,"idle",false,false))
 			actions.append(_def("eat","eat",8,"rest",true))
 			actions.append(_def("drink","drink",3,"rest",true))
 			actions.append(_def("drink_dirty","drink",3,"rest",false))
@@ -170,7 +171,7 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 		"eat": return s.satiety < 100.0 and shelter.stock.amount("meal") > 0
 		"drink": return s.hydration < 100.0 and shelter.stock.amount("water") > 0
 		"drink_dirty": return s.hydration < 100.0 and shelter.stock.amount("dirty_water") > 0
-		"sleep","rest","escape": return true
+		"sleep","rest","escape","access_storage": return true
 		"insulate": return o.kind == "workbench" and shelter.can_insulate(o.room_id)
 		"warm": return o.switched_on and (not o.electric or shelter.power_fraction(o.id) > 0.0) and float(shelter.room(o.room_id).get("temperature",-100.0)) >= 12.0
 		"refuel": return o.kind=="heater" and not o.electric and shelter.stock.amount("wood")>0 and int(shelter._burn.get(o.id,0))<=Shelter.MINUTES_PER_WOOD
@@ -184,6 +185,7 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 	return false
 
 signal radio_checked(actor_id: String, radio_id: String)
+signal storage_accessed(actor_id: String, storage_id: String)
 
 func execute_result(id: String, token: String, action_id: String) -> bool:
 	# Called synchronously by the world after the actor actually arrived and worked.
@@ -206,6 +208,7 @@ func execute_result(id: String, token: String, action_id: String) -> bool:
 	var success: bool = _apply(o,s,verb)
 	ai.report_result(id,token,success,"world_requirements_changed")
 	if success and verb == "radio_check": radio_checked.emit(id,o.id)
+	if success and verb == "access_storage": storage_accessed.emit(id,o.id)
 	return success
 
 func _apply(o: Obj, s: State, verb: String) -> bool:
@@ -232,7 +235,7 @@ func _apply(o: Obj, s: State, verb: String) -> bool:
 			if s.drink(verb == "drink_dirty"): return true
 			shelter.stock.add(item,1)
 			return false
-		"sleep","rest","warm","escape","radio_check": return true
+		"sleep","rest","warm","escape","radio_check","access_storage": return true
 		"refuel":
 			if not shelter.stock.take("wood",1):return false
 			shelter._burn[o.id]=int(shelter._burn.get(o.id,0))+Shelter.MINUTES_PER_WOOD

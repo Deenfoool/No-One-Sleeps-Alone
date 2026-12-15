@@ -21,6 +21,7 @@ var bulbs:Array[OmniLight3D]=[]
 var bounce:Array[OmniLight3D]=[]
 var pane:=StandardMaterial3D.new()
 var shades:Array[StandardMaterial3D]=[]
+var shade_fixtures:Array[int]=[]
 var last_minute:=-1
 var last_power:=-1.0
 var last_weather:Dictionary={}
@@ -113,6 +114,13 @@ func build(parent:Node3D,house:Node3D)->void:
 				var shade:StandardMaterial3D=m.duplicate()
 				mesh.set_surface_override_material(i,shade)
 				shades.append(shade)
+				var nearest:=0
+				var distance:=INF
+				var center:Vector3=mesh.global_transform*mesh.get_aabb().get_center()
+				for index in range(FIXTURES.size()):
+					var d:float=center.distance_squared_to(FIXTURES[index][0])
+					if d<distance:distance=d;nearest=index
+				shade_fixtures.append(nearest)
 
 func update(minutes:int,power:float,weather:Dictionary={},fixture_power:Dictionary={})->void:
 	power=clampf(power,0,1)
@@ -138,7 +146,8 @@ func update(minutes:int,power:float,weather:Dictionary={},fixture_power:Dictiona
 		var supplied:=clampf(float(fixture_power.get(i,power)),0,1)
 		bulbs[i].visible=supplied>.001
 		bulbs[i].light_energy=FIXTURES[i][1]*supplied*(1.0-.52*day)
-	for m in shades:m.emission_energy_multiplier=power*1.72
+	for i in range(shades.size()):
+		shades[i].emission_energy_multiplier=clampf(float(fixture_power.get(shade_fixtures[i],power)),0,1)*1.72
 	for light in bounce:light.light_energy=lerpf(.11,.50,day)*(1.0-.45*cloud)
 	pane.albedo_color=Color("405779").lerp(Color("adbfcd"),day)
 	pane.emission=Color("455f83").lerp(Color("bfd9ee"),day)

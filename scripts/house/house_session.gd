@@ -1,6 +1,8 @@
 extends "res://scripts/core/preview_session.gd"
 const Routes=preload("res://scripts/house/house_routes.gd")
 const Sockets=preload("res://scripts/house/construction_sockets.gd")
+const Fixtures=preload("res://scripts/house/authored_fixture_catalog.gd")
+var fixture_points: Dictionary = {}
 var build_sockets: Dictionary = {}
 var manifest:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/house/house_manifest.json"))
 var routes:=Routes.new()
@@ -35,6 +37,7 @@ func setup(data:Dictionary)->bool:
 		for f in Routes.FLOORS:
 			if f<=p.y+.01 and f>y:y=f
 		if p.y<0:y=-2.9
+		if absf(p.x)>13.0:y=0.0
 		p.y=y
 		var obj:=Obj.new();obj.id="lamp_"+str(i);obj.kind="lamp";obj.room_id=routes.room_at(p);obj.switched_on=true;obj.electric=true
 		home.shelter.add_object(obj);object_labels[obj.id]="Свет · "+obj.room_id
@@ -93,6 +96,9 @@ func _blocked_doors() -> Dictionary:
 	return blocked
 
 func apply_command(cmd: Dictionary,record: bool = true) -> bool:
+	if cmd.get("kind")=="order":
+		var actor:=str(cmd.get("actor",""))
+		if group.get_state(actor)!=null and actor_zone(actor)=="home":_refresh(actor)
 	if cmd.get("kind")=="depart":
 		for member in cmd.get("members",[]):
 			var id := str(member)
@@ -101,6 +107,55 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 				return false
 			_refresh(id)
 	return super.apply_command(cmd,record)
+
+func fixture_definitions() -> Dictionary:
+	return Fixtures.entries(str(manifest.get("location_id","family_house")))
+
+func _fixture_floor(bounds: AABB) -> float:
+	var center:=bounds.get_center()
+	if absf(center.x)>13.0:return .02
+	var best:float=0.0
+	for floor_y in Routes.FLOORS:
+		if absf(bounds.position.y-float(floor_y))<absf(bounds.position.y-best):best=float(floor_y)
+	return best+.02
+
+func fixture_approach(bounds: AABB) -> Variant:
+	if not bounds.position.is_finite() or not bounds.size.is_finite() or bounds.size.length()<.05:return null
+	var center:=bounds.get_center()
+	var y:=_fixture_floor(bounds)
+	var room:String=routes.room_at(Vector3(center.x,y,center.z))
+	if home.shelter.room(room).is_empty():return null
+	var candidates:Array[Vector3]=[
+		Vector3(center.x,y,bounds.end.z+.60),
+		Vector3(bounds.position.x-.60,y,center.z),
+		Vector3(bounds.end.x+.60,y,center.z),
+		Vector3(center.x,y,bounds.position.z-.60)]
+	for p in candidates:
+		if absf(p.z)>2.7 or routes.room_at(p)!=room:continue
+		if not routes.route(_home_exit_position(),p).is_empty():return p
+	return null
+
+func bind_authored_fixture(id: String,approach: Vector3) -> bool:
+	var definitions:=fixture_definitions()
+	if not definitions.has(id) or not approach.is_finite():return false
+	var def: Dictionary=definitions[id]
+	# Keep the saved work approach while an existing order is in flight.
+	if fixture_points.has(id):approach=fixture_points[id]
+	var room:String=routes.room_at(approach)
+	if home.shelter.room(room).is_empty() or routes.route(_home_exit_position(),approach).is_empty():return false
+	var obj=home.shelter.get_object(id)
+	if obj==null:
+		obj=Obj.new()
+		obj.id=id
+		obj.kind=def["kind"]
+		obj.room_id=room
+		# The radio is a portable receiver, not an always-on mains appliance.
+		if not home.shelter.add_object(obj):return false
+	elif obj.kind!=def["kind"] or obj.room_id!=room:return false
+	fixture_points[id]=approach
+	object_points[id]=approach
+	object_labels[id]=def["label"]
+	return true
 
 func _configure_build_sockets() -> void:
 	build_sockets=Sockets.for_house(str(manifest.get("location_id","family_house")))
@@ -183,9 +238,18 @@ func _refresh(id:String)->void:
 	if group.get_state(id)==null or not group.get_state(id).is_alive():return
 	_sync_build_targets()
 	var known:Dictionary={}
+	var blocked:=_blocked_doors()
 	for target in object_points:
-		if home.shelter.get_object(target)!=null:
-			known[target]={"travel":45}
+		if home.shelter.get_object(target)==null:continue
+		var path: Array=routes.route(positions3d[id],object_points[target],blocked) if positions3d.has(id) else []
+		var length:=0.0
+		if not path.is_empty():
+			var prior:Vector3=positions3d[id]
+			for step in path:
+				var next:Vector3=step["position"]
+				length+=prior.distance_to(next)
+				prior=next
+		known[target]={"travel":maxi(1,ceili(length/1.2)),"reachable":not path.is_empty()}
 	home.actions.set_access(id,known)
 	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));offers.append_array(_personal_offers(id))
 	for offer in _build_offers(id):
@@ -235,7 +299,7 @@ func _tick(minute:int)->void:
 
 func save_data()->Dictionary:
 	var data:=super.save_data();data.house="family_house"
-	data["house_state"]={"positions":positions3d.duplicate(),"points":points.duplicate(),"travel":travel3d.duplicate(true),"serial":_point_serial}
+	data["house_state"]={"positions":positions3d.duplicate(),"points":points.duplicate(),"travel":travel3d.duplicate(true),"serial":_point_serial,"fixtures":fixture_points.duplicate()}
 	return data
 
 func restore(data:Dictionary)->bool:
@@ -252,6 +316,10 @@ func restore(data:Dictionary)->bool:
 			if not positions3d.has(id) or not d is Dictionary or not d.get("point") is Vector3 or not d.get("path") is Array:return false
 		positions3d=h.positions.duplicate();points=h.points.duplicate();travel3d=h.travel.duplicate(true);_point_serial=int(h.get("serial",0))
 		points["exit"]=_home_exit_position()
+		var saved_fixtures = h.get("fixtures",{})
+		if not saved_fixtures is Dictionary:return false
+		for id in saved_fixtures:
+			if not saved_fixtures[id] is Vector3 or not bind_authored_fixture(str(id),saved_fixtures[id]):return false
 		for id in travel3d:travel3d[id].issued=false
 		_sync_build_targets()
 		for p in profiles:_refresh(p.id)

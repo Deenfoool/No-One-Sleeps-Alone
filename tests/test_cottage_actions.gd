@@ -16,11 +16,21 @@ func run()->void:
 	var session:=Session.new();check(session.restore(data),"new cottage initializes")
 	var id:String=session.profiles[0].id
 	check(session.home.shelter.get_object("cottage_bed_left").kind=="bed","authored bed registered")
+	for i in range(7):check(session.home.shelter.get_object("cottage_light_"+str(i)).kind=="lamp","logical cottage fixture "+str(i))
+	check(session.home.shelter.get_object("Fridge_Control_refrigerator_door_main")==null,"fridge leaf is not a structural door")
+	check(session.home.shelter.get_object("Window_Кухня_Наружная_Leaf_0").kind=="window","one logical window")
+	check(session.home.shelter.get_object("Window_Кухня_Внутренняя_Leaf_0")==null,"duplicate window excluded")
+	var access_offer:=false
+	for offer in session.group.ai.available_offers(id):
+		if offer.id=="cottage_fridge|access_storage|0":access_offer=not offer.autonomous and offer.reachable
+	check(access_offer,"storage access is a manual physical action")
+	session.home.shelter.get_object("cottage_light_2").switched_on=false
 	check(not session.request_move_mode(id,Vector3.ZERO,false,"fly"),"invalid locomotion rejected")
 	check(session.routes.route(Vector3(-6,.6,.5),Vector3(4,.6,.5),{"Partition_3_Door":true}).is_empty(),"blocked room remains unreachable")
 	check(session.request_move_mode(id,Vector3(-6,.6,.5),false,"crouch"),"crouch order accepted")
 	var saved:=session.save_data();var restored:=Session.new()
 	check(restored.restore(saved),"cottage checkpoint restores")
+	check(not restored.home.shelter.get_object("cottage_light_2").switched_on,"light switch state survives save")
 	check(restored.profiles[0].appearance == session.profiles[0].appearance, "custom appearance survives save and load")
 	check(restored.point_modes==session.point_modes,"locomotion queue survives checkpoint")
 	var bad:=saved.duplicate(true);bad.house_state.point_modes["walk_1"]="fly"
@@ -32,6 +42,9 @@ func run()->void:
 	var game=Scene.instantiate();root.add_child(game);await process_frame
 	check(game._ready_ok,"cottage scene initialized")
 	if not game._ready_ok:game.free();quit(1);return
+	game.session.home.shelter.get_object("cottage_light_2").switched_on=false
+	game._refresh_light()
+	check(not game.lighting.bulbs[2].visible,"actual room bulb follows logical switch")
 	for i in 4:
 		var profile=game.session.profiles[i]
 		var visual=game.pawns[profile.id].get_node("HumanoidVisual")

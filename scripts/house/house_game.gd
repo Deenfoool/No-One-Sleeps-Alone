@@ -1,6 +1,8 @@
 extends "res://scripts/ui/preview_game.gd"
 const HouseSession=preload("res://scripts/house/house_session.gd")
 const BuildVisual=preload("res://scripts/house/construction_visual.gd")
+const FixtureView=preload("res://scripts/house/authored_fixture_view.gd")
+var fixture_view: FixtureView
 var building_visual: BuildVisual
 const Actor=preload("res://scripts/house/house_actor.gd")
 const HumanoidVisual=preload("res://scripts/characters/humanoid_visual.gd")
@@ -110,7 +112,7 @@ func _build_home_scene()->void:
 			else:d.collider=_box_collision(scenery,Vector3(-15.7,1,3.2),Vector3(1.1,2,.08),6)
 		if d.collider:d.collider.set_meta("object_id",data.id)
 		var obj=h.home.shelter.get_object(data.id)
-		d.set_open(obj.opened,true)
+		d.set_open(obj!=null and obj.opened,true)
 	_build_transitions()
 	# Attic ladder: a reserved transition, not a walkable vertical navmesh surface.
 	for i in range(h.manifest.lights.size()):
@@ -119,6 +121,10 @@ func _build_home_scene()->void:
 		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp_nodes["lamp_"+str(i)]=lamp
 	for p in h.profiles: _spawn_home_actor(p,scenery,pawns)
 	_room_targets()
+	fixture_view=FixtureView.new()
+	fixture_view.name="AuthoredFurniture"
+	scenery.add_child(fixture_view)
+	fixture_view.build(h,lookup)
 	building_visual=BuildVisual.new()
 	building_visual.name="ConstructionFixtures"
 	scenery.add_child(building_visual)
@@ -219,7 +225,9 @@ func _physics_process(_delta:float)->void:
 			if not h.travel3d[id].issued:actor.follow(h.travel3d[id].path);h.travel3d[id].issued=true
 		elif not actor.route.is_empty():actor.stop()
 		actor.interaction=""
-		_apply_build_pose(actor,h.group.ai.snapshot(id).get("active",{}))
+		var task: Dictionary=h.group.ai.snapshot(id).get("active",{})
+		_apply_build_pose(actor,task)
+		_apply_fixture_pose(actor,task)
 
 func _process(delta:float)->void:
 	if not _ready_ok:return
@@ -237,7 +245,7 @@ func _process(delta:float)->void:
 		camera.position=camera.position.lerp(camera_goal,1-exp(-8*delta))
 	for id in lamp_nodes:
 		var o=session.home.shelter.get_object(id)
-		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.powered
+		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.power_fraction(id)>.001
 	_update_atmosphere()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute>=_launch_service.AUTOSAVE_MINUTES:
@@ -263,6 +271,27 @@ func _save_payload() -> Dictionary:
 				var p: Vector3 = _home_pawns[id].position
 				data.state.session.positions[id]=Vector2(p.x,p.z)
 	return data
+
+func _extra_fixture_picks() -> Dictionary:
+	return {}
+
+func _try_fixture_pick(at: Vector2) -> bool:
+	if zone!="home" or not is_instance_valid(fixture_view):return false
+	var id:=fixture_view.pick(camera,at,_extra_fixture_picks())
+	if id.is_empty():return false
+	_context(id,at)
+	return true
+
+func _apply_fixture_pose(actor: Actor,task: Dictionary) -> void:
+	var target:=str(task.get("target_id",""))
+	if task.get("phase","")!="work" or not session.fixture_points.has(target) or not is_instance_valid(fixture_view):return
+	var center: Vector3=fixture_view.picks.get(target,session.fixture_points[target])
+	var direction:=center-actor.global_position
+	if direction.length()>.05:actor.interaction_yaw=atan2(direction.x,direction.z)
+	actor.interaction="interact"
+	if task.get("kind","")=="rest":
+		actor.interaction="rest"
+		actor.interaction_position=actor.global_position
 
 func _try_build_pick(at: Vector2) -> bool:
 	if zone!="home" or not is_instance_valid(building_visual):return false
@@ -296,9 +325,13 @@ func _context(target:String,at:Vector2)->void:
 	for offer in h.group.ai.available_offers(id):
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
-		var caption: String="Продолжить строительство" if offer.id.begins_with("build:work:") else str(LABELS.get(verb,verb))
+		var caption: String="Продолжить строительство" if offer.id.begins_with("build:work:") else ("Обработать травму" if verb.begins_with("treat:") else str(LABELS.get(verb,verb)))
 		options.append({"id":offer.id,"label":caption,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
 	var title := str(h.object_labels.get(target,target))
+	var obj=h.home.shelter.get_object(target)
+	if obj!=null and obj.kind=="storage":
+		if h.storage_access(id):options.push_front({"id":"ui:personal_inventory","label":"Инвентарь и общие запасы","enabled":true})
+		options.append({"id":"ui:inventory","label":"Посмотреть общие запасы","enabled":true})
 	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
 
 func _unhandled_input(event:InputEvent)->void:
@@ -316,9 +349,11 @@ func _unhandled_input(event:InputEvent)->void:
 		return
 	if event.button_index!=MOUSE_BUTTON_RIGHT:return
 	if _try_build_pick(at):return
+	if _try_fixture_pick(at):return
 	# Thin doors are easier to select by their actual projected interaction positions.
 	var h=session as HouseSession
 	for d in h.manifest.doors:
+		if h.home.shelter.get_object(d.id)==null:continue
 		var p:=Vector3(d.position[0],d.position[1]+1,d.position[2])
 		if camera.unproject_position(p).distance_to(at)<18:_context(d.id,at);return
 	for id in lamp_nodes:
@@ -327,7 +362,7 @@ func _unhandled_input(event:InputEvent)->void:
 	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():return
 	var obj=hit.collider
-	if obj.has_meta("object_id"):_context(obj.get_meta("object_id"),at);return
+	if obj.has_meta("object_id") and session.home.shelter.get_object(str(obj.get_meta("object_id")))!=null:_context(obj.get_meta("object_id"),at);return
 	var p:Vector3=hit.position
 	if obj.has_meta("floor_y"):
 		p.y=float(obj.get_meta("floor_y"));p.z=.75

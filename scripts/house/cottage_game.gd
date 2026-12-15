@@ -41,6 +41,7 @@ func _unhandled_input(event:InputEvent)->void:
 			if not _pick_pawn(event.position).is_empty():
 				super._unhandled_input(event);return
 			if _try_build_pick(event.position):return
+			if _try_fixture_pick(event.position):return
 			if zone=="home":
 				var origin:=camera.project_ray_origin(event.position)
 				var ray:=camera.project_ray_normal(event.position)
@@ -50,12 +51,12 @@ func _unhandled_input(event:InputEvent)->void:
 						_move_selected(Vector3(hit.x,-1.64,.5),event);return
 					if hit.y>=3.29 and hit.y<=6.8-absf(hit.x-.35)*.38 and hit.x>=-7.8 and hit.x<=8:
 						_move_selected(Vector3(hit.x,3.435,.5),event);return
-			var closest:String="";var distance:float=36
-			for id in PICK_POINTS:
-				var d:float=camera.unproject_position(PICK_POINTS[id]).distance_to(event.position)
-				if d<distance:closest=id;distance=d
-			if not closest.is_empty():_context(closest,event.position);return
 	super._unhandled_input(event)
+
+func _extra_fixture_picks() -> Dictionary:
+	var result:=PICK_POINTS.duplicate()
+	for i in range(Lighting.FIXTURES.size()):result["cottage_light_"+str(i)]=Lighting.FIXTURES[i][0]
+	return result
 
 func _create_house_session()->Node:return CottageSession.new()
 
@@ -144,14 +145,34 @@ func _rebuild()->void:
 		camera.environment=lighting.environment
 		_refresh_light()
 
+func _sync_furniture_leaves() -> void:
+	var fridge_active:=false
+	for id in _home_pawns:
+		if session.actor_zone(id)!="home":continue
+		var task: Dictionary=session.group.ai.snapshot(id).get("active",{})
+		fridge_active=fridge_active or (task.get("phase")=="work" and task.get("target_id")=="cottage_fridge")
+	for id in doors:
+		if str(id)=="Fridge_Control_refrigerator_door_main":
+			doors[id].set_open(fridge_active)
+		elif str(id).begins_with("Window_") and session.home.shelter.get_object(id)==null:
+			var master:=str(id).replace("_Внутренняя_","_Наружная_").replace("_Leaf_1","_Leaf_0")
+			var window=session.home.shelter.get_object(master)
+			if window!=null:doors[id].set_open(window.opened)
+
 func _refresh_light()->void:
 	var shelter=session.home.shelter
 	var power:=float(shelter.power_state.get("fraction",1.0 if shelter.grid_power or shelter.powered else 0.0))
-	lighting.update(session.clock.elapsed_minutes,power,session.weather.weather.snapshot())
+	var supplies: Dictionary={}
+	for i in range(Lighting.FIXTURES.size()):
+		var id: String="cottage_light_"+str(i)
+		var obj=shelter.get_object(id)
+		supplies[i]=shelter.power_fraction(id) if obj!=null and obj.switched_on else 0.0
+	lighting.update(session.clock.elapsed_minutes,power,session.weather.weather.snapshot(),supplies)
 
 func _process(delta:float)->void:
 	super._process(delta)
 	if is_instance_valid(_home_scene):_extend_ladder()
+	if _ready_ok and is_instance_valid(_home_scene):_sync_furniture_leaves()
 	if _ready_ok and zone=="home" and lighting:
 		_refresh_light()
 		if zoom_goal>0:
@@ -250,17 +271,7 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."
 
 func _context(target:String,at:Vector2)->void:
-	if zone!="home" or session.build_sockets.has(target):super._context(target,at);return
-	if selected.is_empty():return
-	var id:String=selected[0]
-	if session.actor_zone(id)!="home" or not session.group.get_state(id).is_alive():return
-	session._refresh(id);var options:Array=[]
-	for offer in session.group.ai.available_offers(id):
-		if offer.target_id!=target:continue
-		var verb:String=offer.id.get_slice("|",1)
-		options.append({"id":offer.id,"label":LABELS.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
-	var title := str(session.object_labels.get(target,target))
-	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
+	super._context(target,at)
 
 func _physics_process(delta:float)->void:
 	super._physics_process(delta)
@@ -282,6 +293,7 @@ func _physics_process(delta:float)->void:
 					var handle:Vector3=stove_handle.global_transform*stove_handle.get_aabb().get_center() if is_instance_valid(stove_handle) else Vector3(1.35,1.1,-1.97)
 					actor.interaction_plan={"kind":"fuel","token":task.token,"wood":Vector3(.96,1.01,-2.38),"handle":handle-Vector3(.07,0,0)}
 		_apply_build_pose(actor,task)
+		_apply_fixture_pose(actor,task)
 		if not session.group.get_state(id).is_alive():actor.interaction="death"
 		session.presentation_states[id]=actor.get_node("HumanoidVisual").domestic.snapshot()
 	if doors.has("Stove_Firebox_Door"):

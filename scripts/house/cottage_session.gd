@@ -1,5 +1,6 @@
 extends "res://scripts/house/house_session.gd"
 const CottageRoutes=preload("res://scripts/house/cottage_routes.gd")
+const CottageLighting=preload("res://scripts/house/cottage_lighting.gd")
 const FIXTURES={
 	"cottage_cooker":{"kind":"stove","label":"Кухня · приготовить еду","point":Vector3(-5.10,.60,-2.35),"face":PI/2},
 	"cottage_fridge":{"kind":"storage","label":"Холодильник · продукты","point":Vector3(-7.12,.60,-1.7),"face":PI},
@@ -18,18 +19,65 @@ func setup(data:Dictionary)->bool:
 	if not super.setup(data):return false
 	home.shelter._objects.clear();home.shelter._rooms.clear();object_points.clear();object_labels.clear()
 	for room in ["porch","kitchen","living","bedroom","bathroom","cellar","attic","outside","room"]:home.shelter.add_room(room,10,.8,.55)
-	for d in manifest.doors:
-		var obj:=Obj.new();obj.id=d.id;obj.kind="door"
-		var p:=Vector3(d.position[0],.60,d.position[2]);p.x-=.4
-		obj.room_id=routes.room_at(p);home.shelter.add_object(obj);object_points[obj.id]=p;object_labels[obj.id]=d.label
+	_sync_structural_objects()
 	for id in FIXTURES:
 		var f:Dictionary=FIXTURES[id];var obj:=Obj.new();obj.id=id;obj.kind=f.kind;obj.room_id=routes.room_at(f.point)
 		home.shelter.add_object(obj);object_points[id]=f.point;object_labels[id]=f.label
+	_register_lights()
 	_configure_build_sockets()
 	for i in range(profiles.size()):
 		var id:String=profiles[i].id;positions3d[id]=Vector3(-3.3+i*.65,.62,.5);positions[id]=Vector2(positions3d[id].x,.5)
 		home.actions.set_location(id,"living");_refresh(id)
 	return true
+
+func _fixture_floor(bounds: AABB) -> float:
+	var best:=.60
+	for y in [-1.64,.60,3.435]:
+		if absf(bounds.position.y-y)<absf(bounds.position.y-best):best=y
+	return best
+
+func structural_kind(id: String) -> String:
+	if id.begins_with("Partition_") or id in ["Entrance_Left_Door","Cellar_Hatch","Attic_Hatch"]:return "door"
+	if id.begins_with("Window_") and id.ends_with("_Наружная_Leaf_0"):return "window"
+	return ""
+
+func _sync_structural_objects() -> void:
+	for d in manifest.doors:
+		var id:=str(d.id)
+		var kind:=structural_kind(id)
+		if kind.is_empty():
+			# Imported cupboard/oven/fridge leaves are animated props, not exterior openings.
+			home.shelter._objects.erase(id)
+			home.shelter._burn.erase(id)
+			object_points.erase(id)
+			object_labels.erase(id)
+			continue
+		var p:=Vector3(d.position[0],.60,d.position[2])
+		if kind=="window":p.z=.5
+		else:p.x-=.4
+		var room:String=routes.room_at(p)
+		var obj=home.shelter.get_object(id)
+		if obj==null:
+			obj=Obj.new();obj.id=id;obj.kind=kind;obj.room_id=room
+			home.shelter.add_object(obj)
+		else:
+			obj.kind=kind;obj.room_id=room
+		object_points[id]=p
+		object_labels[id]="Окно · "+id.split("_")[1] if kind=="window" else str(d.label)
+
+func _register_lights() -> void:
+	for i in range(CottageLighting.FIXTURES.size()):
+		var id: String="cottage_light_"+str(i)
+		var center:Vector3=CottageLighting.FIXTURES[i][0]
+		var p:=Vector3(center.x,-1.64 if i==5 else (3.435 if i==6 else .60),.5)
+		var room:String=routes.room_at(p)
+		var obj=home.shelter.get_object(id)
+		if obj==null:
+			obj=Obj.new();obj.id=id;obj.kind="lamp";obj.room_id=room
+			obj.electric=true;obj.switched_on=true
+			home.shelter.add_object(obj)
+		object_points[id]=p
+		object_labels[id]="Свет · "+str(["Прихожая","Кухня","Гостиная","Спальня","Санузел","Погреб","Чердак"][i])
 
 func _home_exit_position() -> Vector3:
 	# Indoor threshold in the clear porch corridor. Road travel begins here.
@@ -88,6 +136,9 @@ func restore(data:Dictionary)->bool:
 		if p.kind=="bed" and (not p.plan.get("side_yaw") is float or not is_finite(p.plan.side_yaw)):return false
 		if p.get("clip") not in ["sleep","rest","sit_enter","sit_exit","idle","kneel"] or p.elapsed<0 or p.cycle<0 or p.clip_time<0:return false
 	if not super.restore(data):return false
+	_sync_structural_objects()
+	_register_lights()
+	for p in profiles:_refresh(str(p.id))
 	for id in saved:
 		if not positions3d.has(id):return false
 	presentation_states=saved.duplicate(true)

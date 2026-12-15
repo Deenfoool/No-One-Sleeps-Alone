@@ -12,7 +12,11 @@ func run()->void:
 	var data:Dictionary={"version":2,"seed":1042,"house":"family_house","minute":0,"speed":1,"profiles":Roster.new(1042).snapshot()}
 	var session:=Session.new();check(session.restore(data),"house setup")
 	var first_id: String = session.profiles[0].id
-	check(not session.storage_access(first_id),"house without authored storage returns false, not a null point error")
+	check(not session.storage_access(first_id),"unbound storage returns false, not a null point error")
+	var fixture_approach = session.fixture_approach(AABB(Vector3(-6,0,-1.7),Vector3(.8,1.8,.7)))
+	check(fixture_approach is Vector3 and session.bind_authored_fixture("family_fridge",fixture_approach),"bind fridge from actual mesh bounds")
+	check(session.home.shelter.get_object("family_fridge")!=null,"real fixture registered")
+	check(not session.bind_authored_fixture("unregistered",Vector3.ZERO),"unknown fixture rejected")
 	check(session.expedition_blocker().is_empty() and session.construction_blocker().is_empty(),"house exposes expedition exit and building sockets")
 	check(not session.routes.route(session.positions3d[first_id],session._home_exit_position()).is_empty(),"authored exit is reachable in route graph")
 	check(not session._actor_at_exit(first_id,"home"),"actor does not teleport to exit")

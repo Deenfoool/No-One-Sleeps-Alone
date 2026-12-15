@@ -37,7 +37,7 @@ var _last_autosave_minute: int = 0
 var _hud_key: Array = []
 var _construction_revision: int = -1
 var _displayed_site: String = ""
-const LABELS := {"eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","refuel":"Подложить дрова","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","watch":"Дежурить у окна","open":"Открыть","close":"Закрыть","barricade":"Укрепить досками","unbarricade":"Снять баррикаду","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
+const LABELS := {"access_storage":"Открыть личный инвентарь у склада","eat":"Поесть","drink":"Попить","drink_dirty":"Пить грязную воду (болезнь!)","recipe:melt_snow":"Растопить снег","recipe:boil_water":"Очистить воду","sleep":"Спать","rest":"Отдыхать","warm":"Погреться","refuel":"Подложить дрова","switch_on":"Включить","switch_off":"Выключить","repair":"Отремонтировать","watch":"Дежурить у окна","open":"Открыть","close":"Закрыть","barricade":"Укрепить досками","unbarricade":"Снять баррикаду","insulate":"Утеплить помещение","radio_check":"Проверить эфир","recipe:cook_meals":"Приготовить еду","recipe:saw_boards":"Распилить доски","recipe:split_firewood":"Нарубить дрова","recipe:make_bandage":"Сделать бинт","recipe:salvage_components":"Разобрать металл","search":"Обыскать"}
 
 func _ready() -> void:
 	var data: Dictionary = _launch_service.pending.duplicate(true)
@@ -109,6 +109,7 @@ func _ready() -> void:
 	hud.journal_requested.connect(func(): hud.show_journal(session.journal.duplicate(true)))
 	hud.action_requested.connect(_order)
 	session.conversation_ready.connect(_conversation_ready)
+	session.home.actions.storage_accessed.connect(_storage_arrived)
 	session.conversation_outcome.connect(_show_conversation_outcome)
 	hud.expedition_requested.connect(_depart)
 	hud.resume_requested.connect(_resume)
@@ -515,6 +516,13 @@ func _dossier(id: String) -> void:
 				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
 			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
 			return
+
+func _storage_arrived(id: String,_storage_id: String) -> void:
+	if not session.storage_access(id):return
+	if zone=="home" and id in selected and not modal_pause and not is_instance_valid(hud._overlay):
+		_personal_inventory(id,"Доступ к общим запасам открыт.")
+	else:
+		hud.show_notice("Персонаж у склада. Запасы доступны из личного инвентаря.")
 
 func _personal_inventory(id: String,message: String = "") -> void:
 	if id.ends_with(":back"):
