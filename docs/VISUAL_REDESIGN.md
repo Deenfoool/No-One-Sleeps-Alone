@@ -120,3 +120,7 @@ Follow-up: the semantic preflight identifies a verified temporary recovery file,
 - Static inspection found no missing literal preload/load paths in eight inspected integration scripts, but no engine executable or GitHub Actions run available. These are source fixes, not a confirmed compile or runtime pass.
 
 Validation tooling: resource/LFS preflight, engine script load stage, per-suite isolated user data, selective runs, JSON summary and diagnostic logs. CI now runs resource preflight before installing Godot. See docs/GODOT_VALIDATION.md. No engine run confirmed.
+
+## UI polish: typography and assets
+- Retain the bundled OFL Roboto Condensed and Oswald fonts. Consistent import/runtime MSDF 64px/range 12 and mipmaps, request tabular figures for numerical labels, 44-unit minimum general button height, contrast and focus/tooltip refinements.
+- Vendored 26 Lucide v0.468.0 icons with ISC license and provenance. Original path geometry, explicit white stroke, 96px intrinsic SVG size for downsampling. HUD semantic icon lookup uses the subset with cache; custom boards/ammunition remain. New original graphite surface for next HUD layout. Tests added for font configuration and Cyrillic. Engine not run.

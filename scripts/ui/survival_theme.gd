@@ -1,6 +1,10 @@
 extends RefCounted
 ## One palette and theme shared by menu, HUD and in-game windows.
-const BG := Color("#141a1e")
+const BG := Color("#12181c")
+const SMALL := 16
+const BODY := 22
+const HEADING := 32
+const TARGET := 44
 const BODY_FONT = preload("res://assets/ui/fonts/RobotoCondensed.ttf")
 const TITLE_FONT = preload("res://assets/ui/fonts/Oswald.ttf")
 const CLICK = preload("res://assets/ui/audio/click.ogg")
@@ -8,8 +12,9 @@ const SWITCH = preload("res://assets/ui/audio/switch.ogg")
 static var _font: FontFile
 static var _heading_font: FontVariation
 static var _styles: Dictionary = {}
-const PANEL := Color("#222b30")
-const BORDER := Color("#39464d")
+static var _numeric_font: FontVariation
+const PANEL := Color("#222c32")
+const BORDER := Color("#46545c")
 const TEXT := Color("#e5e3db")
 const MUTED := Color("#a8b4b8")
 const RED := Color("#b9685e")
@@ -71,6 +76,8 @@ static func font() -> FontFile:
 		_font = BODY_FONT.duplicate() as FontFile
 		_font.multichannel_signed_distance_field = true
 		_font.msdf_size = 64
+		_font.msdf_pixel_range = 12
+		_font.generate_mipmaps = true
 	return _font
 
 static func heading_font() -> FontVariation:
@@ -78,10 +85,19 @@ static func heading_font() -> FontVariation:
 		var file := TITLE_FONT.duplicate() as FontFile
 		file.multichannel_signed_distance_field = true
 		file.msdf_size = 64
+		file.msdf_pixel_range = 12
+		file.generate_mipmaps = true
 		_heading_font = FontVariation.new()
 		_heading_font.base_font = file
 		_heading_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 600}
 	return _heading_font
+
+static func numeric_font() -> FontVariation:
+	if _numeric_font == null:
+		_numeric_font=FontVariation.new()
+		_numeric_font.base_font=font()
+		_numeric_font.opentype_features={TextServerManager.get_primary_interface().name_to_tag("tnum"):1}
+	return _numeric_font
 
 static func metal(kind: String = "normal",padding: int = 12) -> StyleBoxTexture:
 	var key := "%s:%d" % [kind,padding]
@@ -120,13 +136,15 @@ static func build() -> Theme:
 	for type in ["Button","CheckButton","OptionButton"]:
 		t.set_color("font_hover_color",type,Color.WHITE)
 		t.set_color("font_pressed_color",type,TEXT)
-		t.set_color("font_disabled_color",type,Color("#687075"))
+		t.set_color("font_disabled_color",type,Color("#89969b"))
 		t.set_stylebox("normal",type,control_style("normal"))
 		t.set_stylebox("hover",type,control_style("hover"))
 		t.set_stylebox("pressed",type,control_style("active"))
 		t.set_stylebox("hover_pressed",type,control_style("active"))
 		t.set_stylebox("disabled",type,control_style("disabled"))
 		var focus := style(Color.TRANSPARENT,AMBER,0)
+		focus.set_border_width_all(2)
+		focus.set_corner_radius_all(3)
 		t.set_stylebox("focus",type,focus)
 	t.set_stylebox("panel","PanelContainer",card_style())
 	t.set_stylebox("panel","Panel",window_style())
@@ -152,6 +170,10 @@ static func build() -> Theme:
 		t.set_stylebox("grabber_highlight",type,style(MUTED,Color.TRANSPARENT,4))
 		t.set_stylebox("grabber_pressed",type,style(AMBER,Color.TRANSPARENT,4))
 	t.set_color("font_color","PopupMenu",TEXT)
+	t.set_color("font_color","TooltipLabel",TEXT)
+	t.set_font_size("font_size","TooltipLabel",18)
+	t.set_stylebox("panel","TooltipPanel",window_style())
+	t.set_constant("h_separation","Button",10)
 	t.set_constant("separation","VBoxContainer",10)
 	t.set_constant("separation","HBoxContainer",12)
 	t.set_constant("margin_left","MarginContainer",16)
@@ -168,7 +190,8 @@ static func label(value: String,size: int = 18,color: Color = TEXT) -> Label:
 static func button(value: String,callback: Callable = Callable(),disabled: bool = false) -> Button:
 	var b := Button.new()
 	b.text = value
-	b.custom_minimum_size.y = 40
+	b.custom_minimum_size.y = TARGET
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.disabled = disabled
 	b.pressed.connect(func(): sound(CLICK))
 	if callback.is_valid(): b.pressed.connect(callback)
