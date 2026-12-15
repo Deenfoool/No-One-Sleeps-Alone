@@ -150,8 +150,8 @@ func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
 	v.add_child(heading)
 	if not subtitle.is_empty(): v.add_child(UI.wrap_label(subtitle,UI.MUTED))
 	var line := ColorRect.new()
-	line.color = UI.RED
-	line.custom_minimum_size.y = 2
+	line.color = UI.BORDER
+	line.custom_minimum_size.y = 1
 	v.add_child(line)
 
 func _gap(v: VBoxContainer) -> void:
@@ -162,9 +162,9 @@ func _gap(v: VBoxContainer) -> void:
 func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false) -> Button:
 	var b := UI.button(title,cb,disabled)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(440,58)
+	b.custom_minimum_size = Vector2(360,54)
 	b.add_theme_font_override("font",UI.heading_font())
-	b.add_theme_font_size_override("font_size",27)
+	b.add_theme_font_size_override("font_size",25)
 	b.mouse_entered.connect(func():
 		if not b.disabled: UI.sound(UI.SWITCH,-26.0))
 	v.add_child(b)

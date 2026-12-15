@@ -2,6 +2,7 @@ extends Control
 ## Presentation only. Controller supplies known information and validates all emitted requests.
 const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
+const DutyPanel = preload("res://scripts/ui/duty_panel.gd")
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
@@ -83,7 +84,7 @@ func _build_tutorial() -> void:
 	_tutorial_panel.offset_right = -16
 	_tutorial_panel.offset_top = 16
 	_tutorial_panel.offset_bottom = 16
-	_tutorial_panel.add_theme_stylebox_override("panel",UI.metal("panel",10))
+	_tutorial_panel.add_theme_stylebox_override("panel",UI.card_style())
 	var column := VBoxContainer.new()
 	_tutorial_panel.add_child(column)
 	_tutorial_title = UI.wrap_label("",UI.AMBER,20)
@@ -165,7 +166,8 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	_overlay.add_child(main)
 	var header := HBoxContainer.new()
 	main.add_child(header)
-	var heading := UI.label(title,24)
+	var heading := UI.label(title,28)
+	heading.add_theme_font_override("font",UI.heading_font())
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
 	var close := UI.button("×",_dismiss_window)
@@ -173,8 +175,8 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	close.tooltip_text="Закрыть · Esc"
 	header.add_child(close)
 	var line := ColorRect.new()
-	line.color = UI.RED
-	line.custom_minimum_size.y = 2
+	line.color = UI.BORDER
+	line.custom_minimum_size.y = 1
 	main.add_child(line)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -182,17 +184,19 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	main.add_child(scroll)
 	_window = VBoxContainer.new()
 	_window.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_window.add_theme_constant_override("separation",12)
 	scroll.add_child(_window)
 	return _window
 
 func _layout_window() -> void:
 	if not is_instance_valid(_overlay):return
-	var desired_width:float=920.0
-	var desired_height:float=660.0
+	var desired_width:float=880.0
+	var desired_height:float=620.0
 	match _window_name:
 		"pause":desired_width=440;desired_height=590
 		"map":desired_width=1120;desired_height=730
-		"inventory","journal","tasks":desired_width=720;desired_height=510
+		"inventory","journal","tasks":desired_width=740;desired_height=540
+		"dossier":desired_width=860;desired_height=650
 		"dialogue":desired_width=820;desired_height=620
 		"save_slots","load_slots":desired_width=760;desired_height=600
 	var usable_height:=maxf(220.0,size.y-_hud.size.y-44.0)
@@ -211,12 +215,24 @@ func _input(event:InputEvent)->void:
 		close_context()
 
 func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],extra: Dictionary = {}) -> void:
-	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
+	var root := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
+	var tabs := HBoxContainer.new()
+	root.add_child(tabs)
+	var v := VBoxContainer.new()
+	root.add_child(v)
 	var appearance: Dictionary = profile.get("appearance",{})
-	var portrait := Portraits.view(v,str(appearance.get("portrait_id","")),Vector2(120,120))
+	var hero := HBoxContainer.new()
+	v.add_child(hero)
+	var portrait := Portraits.view(hero,str(appearance.get("portrait_id","")),Vector2(100,100))
 	if extra.get("portrait") is Texture2D:
 		portrait.texture = extra["portrait"]
-	v.add_child(UI.wrap_label("%s  /  %s лет" % [profile.get("profession_name",""),profile.get("age","—")],UI.AMBER))
+	var identity := VBoxContainer.new()
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	identity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hero.add_child(identity)
+	identity.add_child(UI.label(str(profile.get("profession_name","Выживший")),22))
+	identity.add_child(UI.wrap_label("%s лет" % profile.get("age","—"),UI.MUTED))
+	UI.section(v,"Самочувствие")
 	for pair in NEEDS:
 		var value: float = float(state.get(pair[0],0.0))
 		var row := HBoxContainer.new()
@@ -259,22 +275,42 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 			v.add_child(UI.button("Поддержать · 10 мин",func(): comfort_requested.emit(str(profile["id"]),str(r["id"]))))
 	if extra.has("personal"):
 		v.add_child(UI.button("ЛИЧНЫЕ ВЕЩИ",func(): personal_inventory_requested.emit(str(profile.get("id","")))))
-	if not extra.is_empty(): add_dossier_policy(v,str(profile.get("id","")),extra)
+	if not extra.is_empty():
+		var assignments := VBoxContainer.new()
+		root.add_child(assignments)
+		add_dossier_policy(assignments,str(profile.get("id","")),extra)
+		var history := VBoxContainer.new()
+		root.add_child(history)
+		add_dossier_history(history,extra)
+		var pages: Array[Control] = [v,assignments,history]
+		var group := ButtonGroup.new()
+		for index in range(pages.size()):
+			var tab := UI.button(["Состояние","Назначения","Хроника"][index])
+			tab.name = "DossierTab"+str(index)
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tab.toggle_mode = true
+			tab.button_group = group
+			tab.button_pressed = index == 0
+			tab.pressed.connect(_switch_dossier_tab.bind(pages,index))
+			tabs.add_child(tab)
+		_switch_dossier_tab(pages,0)
+	else:
+		tabs.hide()
+
+func _switch_dossier_tab(pages: Array[Control],index: int) -> void:
+	for i in range(pages.size()): pages[i].visible = i == index
+	if is_instance_valid(_window):
+		var scroll := _window.get_parent() as ScrollContainer
+		if scroll != null: scroll.set_deferred("scroll_vertical",0)
 
 func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> void:
-	v.add_child(UI.label("РЕШЕНИЕ AI",20,UI.AMBER))
-	v.add_child(UI.wrap_label(str(extra.get("decision","—"))))
-	v.add_child(UI.label("ОБЯЗАННОСТИ",20,UI.AMBER))
-	var labels := {"cooking":"Готовка","heating":"Отопление","repair":"Ремонт","craft":"Изготовление бинтов","water":"Водоснабжение","guard":"Ночная охрана"}
-	for job in labels:
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		row.add_child(UI.label(labels[job]))
-		var select := OptionButton.new()
-		for value in ["Выкл.","1 — высокий","2","3","4 — низкий"]: select.add_item(value)
-		select.select(int(extra.get("priorities",{}).get(job,0)))
-		select.item_selected.connect(func(value): duty_changed.emit(actor,job,value))
-		row.add_child(select)
+	UI.section(v,"Текущее решение")
+	var decision := UI.panel(v)
+	decision.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	decision.add_child(UI.wrap_label(str(extra.get("decision","—")),UI.TEXT,18))
+	DutyPanel.build(v,extra,func(job: String,value: int): duty_changed.emit(actor,job,value))
+	UI.section(v,"Общие запасы убежища")
+	v.add_child(UI.wrap_label("Эти значения действуют для всей группы.",UI.MUTED,16))
 	var meals := SpinBox.new()
 	meals.min_value = 0
 	meals.max_value = 100
@@ -290,7 +326,10 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	for pair in [["Цель готовых порций",meals],["Резерв дров",wood],["Резерв горючего",fuel]]:
 		var row := HBoxContainer.new()
 		v.add_child(row)
-		row.add_child(UI.label(pair[0]))
+		var caption := UI.label(pair[0],18)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(caption)
+		pair[1].custom_minimum_size.x = 110
 		row.add_child(pair[1])
 	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
 	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
@@ -301,9 +340,13 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	water.value = int(extra.get("water_target",6))
 	var water_row := HBoxContainer.new()
 	v.add_child(water_row)
-	water_row.add_child(UI.label("Цель чистой воды"))
+	var water_label := UI.label("Цель чистой воды",18)
+	water_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	water_row.add_child(water_label)
+	water.custom_minimum_size.x = 110
 	water_row.add_child(water)
 	water.value_changed.connect(func(value): water_target_changed.emit(int(value)))
+	UI.section(v,"Поведение и безопасность")
 	var pause := CheckButton.new()
 	pause.text = "Автопауза при критических событиях"
 	pause.button_pressed = bool(extra.get("critical_enabled",false))
@@ -315,7 +358,11 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	mode.select(maxi(0,modes.find(extra.get("combat_mode","avoid"))))
 	mode.item_selected.connect(func(index): combat_mode_changed.emit(actor,modes[index]))
 	v.add_child(mode)
-	v.add_child(UI.label("ХРОНИКА",20,UI.AMBER))
+
+func add_dossier_history(v: VBoxContainer,extra: Dictionary) -> void:
+	UI.section(v,"События жизни")
+	if extra.get("life_log",[]).is_empty() and extra.get("memories",[]).is_empty():
+		v.add_child(UI.wrap_label("Пока нет записей.",UI.MUTED))
 	for item in extra.get("life_log",[]):
 		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
 	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","council_override":"Решение вопреки моему голосу","talk":"Личный разговор","apology":"Извинение после ссоры","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","external_promise_kept":"Выполненное обещание незнакомцу","external_promise_broken":"Нарушенное обещание незнакомцу","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
@@ -506,13 +553,25 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 	# Open from a physical storage interaction; no permanent HUD inventory shortcut.
 	var v := _open_window("inventory",title)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 3
 	v.add_child(grid)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for id in Catalog.ITEMS:
 		var cell := UI.panel(grid)
-		cell.custom_minimum_size.x = 180
-		cell.add_child(UI.label(str(Catalog.ITEMS[id]),15,UI.MUTED))
-		cell.add_child(UI.label(str(stock.get(id,0)),25))
+		cell.custom_minimum_size.y = 82
+		var row := HBoxContainer.new()
+		cell.add_child(row)
+		var path := "res://assets/ui/icons/resources/"+str(id)+".svg"
+		if ResourceLoader.exists(path):
+			var icon := TextureRect.new()
+			icon.texture = load(path) as Texture2D
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.custom_minimum_size = Vector2(32,32)
+			row.add_child(icon)
+		var count := UI.label(str(stock.get(id,0)),26,UI.TEXT if int(stock.get(id,0)) > 0 else UI.MUTED)
+		row.add_child(count)
+		cell.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.MUTED,16))
 	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
 
 func show_map(locations: Array,actors: Array,active: Dictionary = {}) -> void:

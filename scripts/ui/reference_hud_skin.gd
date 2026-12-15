@@ -4,8 +4,8 @@ const UI=preload("res://scripts/ui/survival_theme.gd")
 static var styles:Dictionary={}
 static func box(kind:String)->StyleBoxFlat:
 	if not styles.has(kind):
-		var fill:Color={"panel":Color(0.06,0.075,0.085,.94),"button":Color("#202628"),"button_hover":Color("#30393c"),"selected":Color("#3b3426")}.get(kind,Color("#202628"))
-		var edge:Color=UI.AMBER if kind=="selected" else Color("#41484a")
+		var fill:Color={"panel":Color(0.078,0.102,0.118,.96),"button":UI.PANEL,"button_hover":Color("#324149"),"selected":Color("#55432e")}.get(kind,UI.PANEL)
+		var edge:Color=UI.AMBER if kind=="selected" else UI.BORDER
 		var style:=UI.style(fill,edge,0)
 		style.set_corner_radius_all(3)
 		if kind=="selected":style.set_border_width_all(2)

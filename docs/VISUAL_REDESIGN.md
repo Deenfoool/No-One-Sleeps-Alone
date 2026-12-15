@@ -1,0 +1,23 @@
+# N.O.S.A. visual redesign
+
+## Direction
+Original visual language inspired by the information hierarchy of Frostpunk and the world-first interaction of This War of Mine. Do not copy their graphic assets. Keep the approved camera composition, live HUD and all existing simulation contracts.
+
+Palette: #141a1e background, #222b30 cards, #39464d dividers, #e5e3db text, #a8b4b8 secondary, #cfa36b selection, #87a9c5 cold, #b9685e danger, #8dab90 positive. Use warm accents sparingly, not on every title. Body labels use their specified font size, headings use the bundled heading family. Prefer purposeful artwork over repeated borders.
+
+## First implementation
+- Shared window, card, button, scrollbar and focus styles.
+- Character dossier: state, assignments and chronicle separated; direct 0–4 priority controls with six original vector icons; existing callbacks retained.
+- Inventory: compact resource cards and available resource icons; no item IDs or amounts changed.
+- Existing HUD geometry retained; palette aligned with windows.
+- Headless regression checks updated for the intentional styling contract and duty callbacks.
+
+## Next passes (not yet implemented)
+1. Review screenshots at 1920×1080, 1600×900, 1280×720. Fix clipping and typography before moving on.
+2. Produce distinct item artwork, equipment slots, building previews, specialized stove/workbench panels; separate personal inventories and production into dedicated views.
+3. Rebuild character creation, settings, city map, dialogue and event cards as individual composed scenes. Preserve input and save compatibility.
+4. Redesign HUD artwork after reviewing the approved reference against actual gameplay.
+5. Upgrade shelter materials/props, characters/wardrobe, animation transitions and lighting using reviewed assets with documented licenses.
+6. Visual regression screenshots from real scenes, plus gameplay tests; screenshots are a separate acceptance criterion from headless checks.
+
+Do not mark an interface or scene finished solely because it runs. Verify legibility, focus, layout, hierarchy and coherence in the actual game.

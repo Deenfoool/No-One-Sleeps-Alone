@@ -46,7 +46,7 @@ func run() -> void:
 	check(AudioServer.get_bus_send(AudioServer.get_bus_index("Wind")) == "Effects","wind routes to effects")
 	audio_settings.effects_volume = 0.8
 	audio_settings.apply_audio()
-	check(UI.build().get_stylebox("normal","Button") is StyleBoxTexture,"nine-slice button")
+	check(UI.build().get_stylebox("normal","Button") is StyleBoxFlat,"shared graphite button theme")
 	for state in ["normal","hover","active","disabled","panel","danger"]:
 		check(UI.metal(state).texture != null,"metal asset "+state)
 		var texture:Image=UI.metal(state).texture.get_image()
@@ -158,7 +158,19 @@ func run() -> void:
 	check(view.portraits.size.x>view.portrait_scroll.size.x and view.actor_buttons.size()==6,"large rosters scroll without hiding members")
 	check(view.resource_values.meal.text=="9","resource values refresh without rebuilding host aliases")
 	hud.show_inventory({"meal":3})
-	hud.show_dossier({"first_name":"Алексей","age":30},{"health":80.0})
+	hud.show_dossier({"id":"a","first_name":"Алексей","age":30},{"health":80.0},[],{"priorities":{"cooking":2}})
+	var duty_events: Array = []
+	hud.duty_changed.connect(func(actor,job,priority): duty_events.append([actor,job,priority]))
+	var duty_tab := hud._window.find_child("DossierTab1",true,false) as Button
+	check(duty_tab != null,"separate duties tab")
+	if duty_tab != null:
+		duty_tab.pressed.emit()
+		var old_priority := hud._window.find_child("Priority_cooking_2",true,false) as Button
+		var new_priority := hud._window.find_child("Priority_cooking_1",true,false) as Button
+		check(old_priority != null and old_priority.button_pressed,"saved priority reflected")
+		check(new_priority != null and new_priority.is_visible_in_tree(),"priority controls visible on duties tab")
+		if new_priority != null: new_priority.pressed.emit()
+		check(duty_events == [["a","cooking",1]],"direct priority emits original duty contract")
 	check(CityData.locations().size() == 12,"all authored locations")
 	for loc in CityData.locations():
 		var center := Vector2.ZERO
