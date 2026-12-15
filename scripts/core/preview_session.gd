@@ -1317,6 +1317,8 @@ func _tick(_minute: int) -> void:
 		members.assign(pending_departure["members"])
 		if _any_dead(members):
 			_clear_departure()
+			for member in members: group.ai.cancel_orders(member)
+			_log("Вылазка отменена: группа потеряла участника.")
 		elif _all_at_exit(members,"home"):
 			var refused := false
 			for actor in members:

@@ -150,7 +150,7 @@ func _refresh_light()->void:
 
 func _process(delta:float)->void:
 	super._process(delta)
-	if zone=="home":_extend_ladder()
+	if is_instance_valid(_home_scene):_extend_ladder()
 	if _ready_ok and zone=="home" and lighting:
 		_refresh_light()
 		if zoom_goal>0:

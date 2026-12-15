@@ -2,6 +2,8 @@ extends SceneTree
 const City = preload("res://scripts/world/city_locations.gd")
 const Session = preload("res://scripts/core/preview_session.gd")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
+const House = preload("res://scripts/house/house_session.gd")
+const Cottage = preload("res://scripts/house/cottage_session.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -61,5 +63,64 @@ func run() -> void:
 	c.free()
 	b.free()
 	a.free()
+	check_authored(House,"family_house")
+	check_authored(Cottage,"village_cottage")
 	print("City expedition tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
+
+# Exercise the common world handoff without pretending to test physical collision.
+# Physical arrival is injected at the authored anchor; the separate scene test covers routes.
+func check_authored(script: GDScript,house_id: String) -> void:
+	var a = script.new()
+	root.add_child(a)
+	var data := {"version":2,"seed":42,"profiles":Roster.new(42).snapshot(),"house":house_id,"minute":0,"speed":1}
+	if not a.restore(data):
+		check(false,house_id+" session setup")
+		a.free()
+		return
+	a.critical.enabled=false
+	var id: String = a.profiles[0].id
+	var state = a.group.get_state(id)
+	state.health=100;state.energy=90;state.satiety=90;state.hydration=90;state.body_temperature=36.8;state.fear=0
+	var target := City.SHOP_RUNTIME
+	var members: Array[String] = [id]
+	check(a.expedition_blocker().is_empty(),house_id+" exit enabled")
+	check(not a._actor_at_exit(id,"home"),house_id+" starts away from exit")
+	var accepted: bool = a.apply_command({"kind":"depart","location":target,"members":members})
+	check(accepted,house_id+" queues expedition")
+	if not accepted:
+		a.free()
+		return
+	a.clock.set_tactical_pause(false)
+	a.clock.advance(1.0)
+	check(a.actor_zone(id)=="home" and not a.pending_departure.is_empty(),house_id+" awaits physical arrival")
+	a.positions3d[id]=a._home_exit_position()
+	a.positions[id]=Vector2(a.positions3d[id].x,a.positions3d[id].z)
+	if a.travel3d.has(id):a.report_physical_arrival(id,true)
+	a.clock.advance(1.0)
+	check(a.actor_zone(id)=="road" and a.active_trip().get("phase","")=="outbound",house_id+" leaves only after reaching physical exit")
+	if a.active_trip().is_empty():
+		a.free()
+		return
+	var trip: String = a.active_trip()["id"]
+	var save: Dictionary = a.save_data()
+	var restored = script.new()
+	root.add_child(restored)
+	check(restored.restore(save),house_id+" outbound snapshot restores")
+	if restored.initialized:check(restored.actor_zone(id)=="road",house_id+" away zone persisted")
+	restored.free()
+	for i in range(120):
+		if a.actor_zone(id)=="site":break
+		a.clock.set_tactical_pause(false)
+		a.clock.advance(1.0)
+	check(a.actor_zone(id)=="site",house_id+" arrives at expedition")
+	if a.actor_zone(id)=="site":
+		check(a.apply_command({"kind":"exit","trip":trip}),house_id+" orders return")
+		for i in range(120):
+			if a.actor_zone(id)=="home":break
+			a.clock.set_tactical_pause(false)
+			a.clock.advance(1.0)
+		check(a.actor_zone(id)=="home",house_id+" returns")
+		check(a.positions3d[id].is_equal_approx(a._home_exit_position()),house_id+" returns at authored entrance")
+		check(a.home.actions.location(id)==a._home_entry_room(),house_id+" correct entrance room")
+	a.free()

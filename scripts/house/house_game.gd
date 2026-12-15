@@ -144,6 +144,7 @@ func _spawn_home_actor(p: Dictionary,parent: Node3D,target: Dictionary) -> void:
 	label.font_size=22;label.pixel_size=.008
 	actor.arrived.connect(_actor_arrived.bind(p.id));target[p.id]=actor
 	actor.visible=h.actor_zone(p.id)=="home" and h.group.get_state(p.id).is_alive()
+	if not actor.visible: actor.collision_layer=0
 	actor.set_physics_process(actor.visible)
 	visual.set_physics_process(actor.visible)
 
@@ -182,12 +183,14 @@ func _physics_process(_delta:float)->void:
 		if not _home_pawns.has(p.id):
 			_spawn_home_actor(p,_home_scene,_home_pawns)
 			_configure_new_home_actor(_home_pawns[p.id])
+			if zone=="home": _sync_selection_markers()
 	for id in _home_pawns:
 		var actor:Actor=_home_pawns[id]
 		var visual := actor.get_node("HumanoidVisual") as HumanoidVisual
 		var present:bool=h.actor_zone(id)=="home" and h.group.get_state(id).is_alive()
 		if not present:
 			actor.visible=false
+			actor.collision_layer=0
 			actor.set_physics_process(false)
 			visual.set_physics_process(false)
 			actor.route.clear()
@@ -198,6 +201,7 @@ func _physics_process(_delta:float)->void:
 			actor.route.clear()
 			actor.velocity=Vector3.ZERO
 			visual.reset_motion()
+			actor.collision_layer=8
 			actor.set_physics_process(true)
 			visual.set_physics_process(true)
 			actor.show()
@@ -246,6 +250,8 @@ func _save_payload() -> Dictionary:
 			if _home_pawns.has(id) and data.house_state.travel[id].issued and not _home_pawns[id].route.is_empty():
 				data.house_state.travel[id].path=_home_pawns[id].route.duplicate(true)
 				data.house_state.positions[id]=_home_pawns[id].position
+				var p: Vector3 = _home_pawns[id].position
+				data.state.session.positions[id]=Vector2(p.x,p.z)
 	return data
 
 func _context(target:String,at:Vector2)->void:
