@@ -62,7 +62,7 @@ func _create_house_session()->Node:return CottageSession.new()
 
 func _save_payload()->Dictionary:
 	for id in _home_pawns:
-		session.presentation_states[id]=_home_pawns[id].get_node("HumanoidVisual").domestic.snapshot()
+		(session as CottageSession).presentation_states[id]=_home_pawns[id].get_node("HumanoidVisual").domestic.snapshot()
 	var data:Dictionary=super._save_payload()
 	data.view["framing_version"]=ReferenceCamera.VERSION
 	return data
@@ -74,8 +74,8 @@ func _build_transitions()->void:
 	_box_collision(scenery,Vector3(.1,3.4125,-.65),Vector3(15.8,.025,5.5),1)
 	_box_collision(scenery,Vector3(-6.225,.549,-1.025),Vector3(1.1,.10,1.15),1)
 	ladder_sections.clear()
-	for key in session.manifest.roles:
-		var source:String=session.manifest.roles[key].source
+	for key in (session as CottageSession).manifest.roles:
+		var source:String=(session as CottageSession).manifest.roles[key].source
 		if source.begins_with("Attic_Ladder_Section_") and lookup.has(key):
 			ladder_sections[lookup[key]]=[lookup[key].global_transform,int(source.right(1))]
 
@@ -103,8 +103,10 @@ func _ready()->void:
 			camera.position=view.camera_position;camera.rotation=view.camera_rotation;camera.fov=clampf(view.fov,ReferenceCamera.MIN_FOV,ReferenceCamera.MAX_FOV)
 		else:ReferenceCamera.reset(camera)
 	camera_goal=camera.position
-	status.text="ПКМ по полу — шаг / бег / присяд; по мебели — действие. Space — пауза."
-	_last_feedback=status.text;status.hide()
+	if status.text.begins_with("Убежище") or status.text=="УБЕЖИЩЕ":status.text="ПКМ по полу — шаг / бег / присяд; по мебели — действие. Space — пауза."
+	_last_feedback=status.text
+	if not status.text.is_empty():hud.show_notice(status.text)
+	status.hide()
 	_update_hud()
 	if fresh and zone == "home":
 		# Presentation offsets never enter the saved view or the simulation.
@@ -127,7 +129,7 @@ func _focus(id:String)->void:
 	if zone!="home":
 		zone="home"
 		_rebuild()
-	camera_goal=ReferenceCamera.focus_position(session.positions3d[id])
+	camera_goal=ReferenceCamera.focus_position((session as CottageSession).positions3d[id])
 	zoom_goal=ReferenceCamera.FOV
 	_select(id,false)
 
@@ -213,9 +215,9 @@ func _room_targets()->void:
 		for mesh in pawn.get_node("HumanoidVisual").find_children("*","MeshInstance3D",true,false):
 			mesh.set_layer_mask_value(2,true)
 	fire_light=OmniLight3D.new();scenery.add_child(fire_light);fire_light.position=Vector3(1.3,1.1,-1.85);fire_light.light_color=Color("ff681d");fire_light.omni_range=2.35;fire_light.shadow_enabled=true;fire_light.light_size=.07
-	for key in session.manifest.roles:
-		if session.manifest.roles[key].source=="Stove_Door_Latch" and lookup.has(key):stove_handle=lookup[key]
-		if str(session.manifest.roles[key].source).begins_with("Stove_Animated_Fire") and lookup.has(key):
+	for key in (session as CottageSession).manifest.roles:
+		if (session as CottageSession).manifest.roles[key].source=="Stove_Door_Latch" and lookup.has(key):stove_handle=lookup[key]
+		if str((session as CottageSession).manifest.roles[key].source).begins_with("Stove_Animated_Fire") and lookup.has(key):
 			var mesh:MeshInstance3D=lookup[key];fire_meshes.append(mesh)
 			for surface in range(mesh.mesh.get_surface_count()):
 				var original:Material=mesh.get_active_material(surface)
@@ -225,7 +227,7 @@ func _room_targets()->void:
 	_build_domestic_props()
 	for id in pawns:
 		pawns[id].get_node("HumanoidVisual").domestic.handle_provider=_firebox_handle_target
-		pawns[id].get_node("HumanoidVisual").domestic.restore(session.presentation_states.get(id,{}))
+		pawns[id].get_node("HumanoidVisual").domestic.restore((session as CottageSession).presentation_states.get(id,{}))
 		if pawns[id].get_node("HumanoidVisual").domestic.door_open and doors.has("Stove_Firebox_Door"):
 			doors.Stove_Firebox_Door.presentation_open=true;doors.Stove_Firebox_Door.set_open(true,true)
 
@@ -260,7 +262,7 @@ func _build_domestic_props()->void:
 func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	if selected.is_empty():return
 	hud.close_context()
-	var level:String=session.routes.room_at(p)
+	var level:String=(session as CottageSession).routes.room_at(p)
 	var point:=Vector3(p.x,.60,.5)
 	if level in CottageSession.CottageRoutes.LEVELS:
 		var info:Dictionary=CottageSession.CottageRoutes.LEVELS[level]
@@ -270,7 +272,7 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	var accepted:bool=false
 	for id in selected:
 		if session.actor_zone(id)==zone and session.group.get_state(id).is_alive():
-			accepted=session.request_move_mode(id,point,event.shift_pressed,mode) or accepted
+			accepted=(session as CottageSession).request_move_mode(id,point,event.shift_pressed,mode) or accepted
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."
 
 func _context(target:String,at:Vector2)->void:
@@ -298,7 +300,7 @@ func _physics_process(delta:float)->void:
 		_apply_build_pose(actor,task)
 		_apply_fixture_pose(actor,task)
 		if not session.group.get_state(id).is_alive():actor.interaction="death"
-		session.presentation_states[id]=actor.get_node("HumanoidVisual").domestic.snapshot()
+		(session as CottageSession).presentation_states[id]=actor.get_node("HumanoidVisual").domestic.snapshot()
 	if doors.has("Stove_Firebox_Door"):
 		var held_open:bool=false
 		var carrying:=false

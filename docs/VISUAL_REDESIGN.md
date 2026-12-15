@@ -113,3 +113,8 @@ Follow-up: decorative leaves no longer get door colliders, the firebox still fol
 - Added interrupted-promotion, token corruption and in-flight 3D restore regression cases. No new save schema version; existing optional metadata remains compatible. Engine and filesystem fault-injection tests have not run in this environment; this is not a guarantee of crash consistency on every filesystem.
 
 Follow-up: the semantic preflight identifies a verified temporary recovery file, protects it from truncation, and rotates it into the backup after a new primary is committed. If that optional rotation fails, the temporary copy is retained. The regression scenario checks the old recovered state as backup after a successful new write.
+
+## Stabilization pass 7: static integration fixes
+- Explicit typed casts at authored-scene boundaries; the common session remains PreviewSession and derived scene code accesses HouseSession/CottageSession members through the appropriate type. Humanoid runtime distinguishes plain roster preview bodies from gameplay actors; foot modifier uses its actual script type and checks missing pelvis/leg bones.
+- Both home and expedition controllers now use the same guarded autosave entry point, including Ironman cadence and protection against overwriting another campaign. Family home respects the same campaign duration. Initial scene help no longer blindly overwrites save recovery feedback. Physical route dispatch marks issued before a potentially synchronous arrival callback.
+- Static inspection found no missing literal preload/load paths in eight inspected integration scripts, but no engine executable or GitHub Actions run available. These are source fixes, not a confirmed compile or runtime pass.

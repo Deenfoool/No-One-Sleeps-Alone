@@ -33,7 +33,8 @@ func _ready()->void:
 	else:camera_goal=camera.position
 	_update_atmosphere()
 	
-	status.text="Убежище · ПКМ по комнате — идти; ПКМ по двери — действия" if zone=="home" else "Экспедиция"
+	if status.text=="УБЕЖИЩЕ":
+		status.text="Убежище · ПКМ по комнате — идти; ПКМ по двери — действия" if zone=="home" else "Экспедиция"
 	_home_ready=true
 
 func _box_collision(parent:Node3D,center:Vector3,size:Vector3,layer:int=2)->StaticBody3D:
@@ -223,7 +224,10 @@ func _physics_process(_delta:float)->void:
 		visual.injured = h.group.get_state(id).health < 65
 		h.home.actions.set_location(id,h.routes.room_at(actor.global_position))
 		if h.travel3d.has(id):
-			if not h.travel3d[id].issued:actor.follow(h.travel3d[id].path);h.travel3d[id].issued=true
+			if not h.travel3d[id].issued:
+				# Arrival can emit synchronously (e.g. invalid/empty path); mark before dispatch.
+				h.travel3d[id].issued=true
+				actor.follow(h.travel3d[id].path)
 		elif not actor.route.is_empty():actor.stop()
 		actor.interaction=""
 		var task: Dictionary=h.group.ai.snapshot(id).get("active",{})
@@ -238,7 +242,11 @@ func _process(delta:float)->void:
 		if o!=null:doors[id].set_open(o.opened)
 	if zone!="home":super._process(delta);return
 	get_node("/root/Soundscape").set_context(zone,session.weather.weather.wind)
-	if session.clock.elapsed_minutes<43200 and hud._window_name not in ["dialogue","council"]:session.clock.advance_frame(delta,43200)
+	if Rules.remaining_minutes(session.clock.elapsed_minutes)>0:
+		if not session.clock.presentation_paused:session.clock.advance_frame(delta,Rules.DURATION_MINUTES)
+	else:
+		session.clock.set_tactical_pause(true)
+		status.text="Наступил срок эвакуации. Завершение кампании ещё недоступно."
 	if not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible:
 		var direction:=Vector3(Input.get_action_strength("camera_right")-Input.get_action_strength("camera_left"),Input.get_action_strength("camera_up")-Input.get_action_strength("camera_down"),0)
 		camera_goal+=direction*delta*maxf(5,camera.position.z*.25)
@@ -251,8 +259,7 @@ func _process(delta:float)->void:
 		lamp_nodes[id].light_energy=float(lamp_nodes[id].get_meta("nominal_energy",1.0))*supplied
 	_update_atmosphere()
 	_refresh_hud_if_changed()
-	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute>=_launch_service.AUTOSAVE_MINUTES:
-		_last_autosave_minute=session.clock.elapsed_minutes;_launch_service.save_game(_save_payload(),"ironman" if session.ironman else "auto")
+	_autosave_if_due()
 
 func _focus(id:String)->void:
 	var next: String = session.actor_zone(id)
@@ -287,8 +294,8 @@ func _try_fixture_pick(at: Vector2) -> bool:
 
 func _apply_fixture_pose(actor: Actor,task: Dictionary) -> void:
 	var target:=str(task.get("target_id",""))
-	if task.get("phase","")!="work" or not session.fixture_points.has(target) or not is_instance_valid(fixture_view):return
-	var center: Vector3=fixture_view.picks.get(target,session.fixture_points[target])
+	if task.get("phase","")!="work" or not (session as HouseSession).fixture_points.has(target) or not is_instance_valid(fixture_view):return
+	var center: Vector3=fixture_view.picks.get(target,(session as HouseSession).fixture_points[target])
 	var direction:=center-actor.global_position
 	if direction.length()>.05:actor.interaction_yaw=atan2(direction.x,direction.z)
 	actor.interaction="interact"
@@ -308,8 +315,8 @@ func _try_build_pick(at: Vector2) -> bool:
 
 func _apply_build_pose(actor: Actor,task: Dictionary) -> void:
 	var slot:=str(task.get("target_id",""))
-	if task.get("phase","")!="work" or not session.build_sockets.has(slot):return
-	var socket: Dictionary=session.build_sockets[slot]
+	if task.get("phase","")!="work" or not (session as HouseSession).build_sockets.has(slot):return
+	var socket: Dictionary=(session as HouseSession).build_sockets[slot]
 	var center: Vector3=socket["position"]
 	var direction:=center-actor.global_position
 	actor.interaction_yaw=atan2(direction.x,direction.z)
@@ -399,5 +406,5 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	var accepted:bool=false
 	for id in selected:
 		if session.actor_zone(id)=="home" and session.group.get_state(id).is_alive():
-			accepted=session.request_move(id,p,event.shift_pressed) or accepted
+			accepted=(session as HouseSession).request_move(id,p,event.shift_pressed) or accepted
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."

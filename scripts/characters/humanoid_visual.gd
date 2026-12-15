@@ -6,8 +6,11 @@ const DOMESTIC2=preload("res://assets/characters/quaternius/UAL2_Domestic.glb")
 const CLIMB=preload("res://assets/characters/quaternius/UAL2_Climb.glb")
 const Domestic=preload("res://scripts/characters/domestic_presentation.gd")
 const Motion=preload("res://scripts/characters/locomotion_policy.gd")
-var feet:SkeletonModifier3D
-var domestic:Node
+const FootContact=preload("res://scripts/characters/foot_contact_ik.gd")
+const Actor=preload("res://scripts/house/house_actor.gd")
+var feet:FootContact
+var domestic:Domestic
+# The roster preview accepts a plain CharacterBody3D; gameplay requires Actor.
 var actor:CharacterBody3D
 var model:Node3D
 var player:AnimationPlayer
@@ -86,7 +89,7 @@ func bind(body:CharacterBody3D,profile:Dictionary,_index:int=0, preview:bool=fal
 		set_physics_process(false)
 		return
 	if not external_motion:
-		feet=preload("res://scripts/characters/foot_contact_ik.gd").new()
+		feet=FootContact.new()
 		feet.name="FootContactIK";skeleton.add_child(feet)
 	if domestic_enabled:
 		domestic=Domestic.new();add_child(domestic);domestic.bind(self)
@@ -158,31 +161,32 @@ func reset_motion() -> void:
 		feet.surfaces.clear()
 
 func _physics_process(delta:float)->void:
-	if not _initialized or not is_instance_valid(actor):return
+	if not _initialized or not is_instance_valid(actor) or not actor is Actor:return
+	var body := actor as Actor
 	var displacement:Vector3=actor.global_position-_previous
 	var motion:Vector3=displacement/maxf(delta,.0001)
 	_previous=actor.global_position
 	if displacement.length()>2.8:
 		motion=Vector3.ZERO
 		reset_motion()
-	var paused:bool=actor.clock!=null and actor.clock.is_paused()
+	var paused:bool=body.clock!=null and body.clock.is_paused()
 	if paused:
 		player.speed_scale=0
 		return
-	var multiplier:float=float(actor.clock.speed) if actor.clock!=null else 1.0
+	var multiplier:float=float(body.clock.speed) if body.clock!=null else 1.0
 	if is_instance_valid(domestic) and domestic.update(delta*multiplier):
-		if is_instance_valid(feet): feet.sample(actor,"idle" if domestic.kind=="cook" else "domestic")
+		if is_instance_valid(feet): feet.sample(body,"idle" if domestic.kind=="cook" else "domestic")
 		_playback_rate=multiplier
 		player.speed_scale=multiplier
 		return
 	var horizontal:=Vector2(motion.x,motion.z).length()
-	var climbing:bool=not actor.route.is_empty() and actor.route[0].get("climb",false) and motion.length()>.05
+	var climbing:bool=not body.route.is_empty() and body.route[0].get("climb",false) and motion.length()>.05
 	var normal_speed:=horizontal/maxf(multiplier,1.0)
-	var next:String=Motion.gait(normal_speed,actor.movement_mode,state,injured)
+	var next:String=Motion.gait(normal_speed,body.movement_mode,state,injured)
 	var rate:float=multiplier
-	if not actor.interaction.is_empty():
-		next="use" if actor.interaction=="interact" else actor.interaction
-		rotation.y=lerp_angle(rotation.y,actor.interaction_yaw,1-exp(-10*delta*multiplier))
+	if not body.interaction.is_empty():
+		next="use" if body.interaction=="interact" else body.interaction
+		rotation.y=lerp_angle(rotation.y,body.interaction_yaw,1-exp(-10*delta*multiplier))
 	elif climbing:
 		next="climb"
 		rate=clampf(motion.length()/1.2,.6,6)
@@ -191,7 +195,7 @@ func _physics_process(delta:float)->void:
 		rate=clampf(horizontal/Motion.stride_speed(next),.18 if external_motion else .35,8.0)
 		rotation.y=lerp_angle(rotation.y,atan2(motion.x,motion.z),1-exp(-12*delta*multiplier))
 	var offset:=Vector3.ZERO
-	if actor.interaction in ["sleep","rest"]:offset=actor.interaction_position-actor.global_position
+	if body.interaction in ["sleep","rest"]:offset=body.interaction_position-actor.global_position
 	position=position.lerp(offset,1-exp(-7*delta*multiplier))
 	if not player.has_animation("locomotion/"+next):next="idle"
 	if next!=state:
@@ -201,5 +205,5 @@ func _physics_process(delta:float)->void:
 		_playback_rate=rate
 	else:
 		_playback_rate=lerpf(_playback_rate,rate,1-exp(-15*delta))
-	if is_instance_valid(feet): feet.sample(actor,state)
+	if is_instance_valid(feet): feet.sample(body,state)
 	player.speed_scale=_playback_rate

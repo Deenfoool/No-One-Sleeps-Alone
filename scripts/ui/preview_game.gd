@@ -238,9 +238,14 @@ func _process(delta: float) -> void:
 	_update_atmosphere()
 	_sync_selection_markers()
 	_refresh_hud_if_changed()
-	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else _launch_service.AUTOSAVE_MINUTES):
-		_last_autosave_minute = session.clock.elapsed_minutes
-		status.text = "Автосохранение выполнено." if _launch_service.autosave_game(_save_payload()) else _launch_service.last_error
+	_autosave_if_due()
+
+func _autosave_if_due() -> void:
+	if modal_pause or session.clock.presentation_paused: return
+	var interval: int = 10 if session.ironman else _launch_service.AUTOSAVE_MINUTES
+	if session.clock.elapsed_minutes-_last_autosave_minute < interval: return
+	_last_autosave_minute=session.clock.elapsed_minutes
+	status.text="Автосохранение выполнено." if _launch_service.autosave_game(_save_payload()) else _launch_service.last_error
 
 func _update_atmosphere() -> void:
 	if session.weather.weather==null: return
