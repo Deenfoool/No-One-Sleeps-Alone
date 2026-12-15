@@ -4,6 +4,10 @@ const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const DutyPanel = preload("res://scripts/ui/duty_panel.gd")
 const DutyMatrix=preload("res://scripts/ui/duty_matrix.gd")
+const DossierPanel=preload("res://scripts/ui/dossier_panel.gd")
+var _dossier_parts:Dictionary={}
+var _dossier_tab:int=0
+var _dossier_actor:String=""
 var _duty_matrix:DutyMatrix
 const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
 const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
@@ -167,6 +171,7 @@ func close_window() -> void:
 	_city_map = null
 	_expedition_panel = null
 	_duty_matrix=null
+	_dossier_parts.clear()
 	var had_window := not _window_name.is_empty()
 	_window_name = ""
 	if had_window: window_changed.emit("")
@@ -224,7 +229,7 @@ func _layout_window() -> void:
 		"pause":desired_width=440;desired_height=590
 		"map":desired_width=1440;desired_height=820
 		"inventory","journal","tasks":desired_width=740;desired_height=540
-		"dossier":desired_width=860;desired_height=650
+		"dossier":desired_width=970;desired_height=700
 		"duties":desired_width=1090;desired_height=690
 		"personal_inventory","construction":desired_width=930;desired_height=690
 		"dialogue","council":desired_width=940;desired_height=720
@@ -248,93 +253,49 @@ func _input(event:InputEvent)->void:
 		close_context()
 
 func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],extra: Dictionary = {}) -> void:
-	var root := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
-	var tabs := HBoxContainer.new()
-	root.add_child(tabs)
-	var v := VBoxContainer.new()
-	root.add_child(v)
-	var appearance: Dictionary = profile.get("appearance",{})
-	var hero := HBoxContainer.new()
-	v.add_child(hero)
-	var portrait := Portraits.view(hero,str(appearance.get("portrait_id","")),Vector2(100,100))
-	if extra.get("portrait") is Texture2D:
-		portrait.texture = extra["portrait"]
-	var identity := VBoxContainer.new()
-	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	identity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hero.add_child(identity)
-	identity.add_child(UI.label(str(profile.get("profession_name","Выживший")),22))
-	identity.add_child(UI.wrap_label("%s лет" % profile.get("age","—"),UI.MUTED))
-	UI.section(v,"Самочувствие")
-	for pair in NEEDS:
-		var value: float = float(state.get(pair[0],0.0))
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		var title := UI.label(pair[1],16)
-		title.custom_minimum_size.x = 210
-		row.add_child(title)
-		if pair[0] != "body_temperature":
-			var bar := ProgressBar.new()
-			bar.max_value = 100
-			bar.value = value
-			bar.show_percentage = false
-			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(bar)
-		row.add_child(UI.label("%.1f °C" % value if pair[0] == "body_temperature" else "%d / 100" % roundi(value),16))
-	var demand: Dictionary = extra.get("demand",{})
-	if not demand.is_empty() and demand.get("phase","calm") != "calm":
-		v.add_child(UI.label("НЕДОВОЛЬСТВО",20,UI.AMBER))
-		v.add_child(UI.wrap_label(str(extra.get("demand_text",""))+" · "+("Кризис" if demand["phase"] == "crisis" else "Предупреждение")+" · %d мин" % int(demand["minutes"]),UI.AMBER))
-	v.add_child(UI.label("СОСТОЯНИЯ",20,UI.AMBER))
-	var infection_minutes := int(state.get("n17_minutes",-1))
-	if infection_minutes >= 360:
-		v.add_child(UI.wrap_label("N-17: тяжёлое состояние" if infection_minutes >= 1440 else "Подозрение на N-17: выраженная слабость и тревога",UI.AMBER))
-	var conditions: Dictionary = state.get("conditions",{})
-	if conditions.is_empty(): v.add_child(UI.label("Нет зарегистрированных состояний",15,UI.MUTED))
-	for id in conditions:
-		var c: Dictionary = conditions[id]
-		v.add_child(UI.wrap_label("%s  /  %s" % [("Болезнь от грязной воды" if c.get("kind") == "water_illness" else c.get("kind",id)),"Лечение проведено" if c.get("treated",false) else "Требует внимания"]))
-	v.add_child(UI.label("БИОГРАФИЯ",20,UI.AMBER))
-	v.add_child(UI.wrap_label(str(profile.get("childhood",""))))
-	v.add_child(UI.wrap_label(str(profile.get("adulthood",""))))
-	v.add_child(UI.label("ОТНОШЕНИЯ",20,UI.AMBER))
-	var labels := {"neutral":"Нейтрально","trusts":"Доверяет","friend":"Дружба","close":"Близкий человек","dislikes":"Неприязнь","hostile":"Враждебность"}
-	for r in relations:
-		v.add_child(UI.wrap_label("%s / %s" % [r.get("name",""),labels.get(r.get("label","neutral"),"Нейтрально")]))
-		v.add_child(UI.wrap_label("Доверие %+.0f · Симпатия %+.0f · Привязанность %.0f" % [r.get("trust",0),r.get("affinity",0),r.get("attachment",0)],UI.MUTED))
-		if r.get("can_talk",false):
-			v.add_child(UI.button("Поговорить с "+str(r["name"]),_dialogue_action.bind(str(profile["id"]),"dialogue:group:"+str(r["id"]))))
-		if r.get("can_comfort",false):
-			v.add_child(UI.button("Поддержать · 10 мин",func(): comfort_requested.emit(str(profile["id"]),str(r["id"]))))
-	if extra.has("personal"):
-		v.add_child(UI.button("ЛИЧНЫЕ ВЕЩИ",func(): personal_inventory_requested.emit(str(profile.get("id","")))))
-	if not extra.is_empty():
-		var assignments := VBoxContainer.new()
-		root.add_child(assignments)
-		add_dossier_policy(assignments,str(profile.get("id","")),extra)
-		var history := VBoxContainer.new()
-		root.add_child(history)
-		add_dossier_history(history,extra)
-		var pages: Array[Control] = [v,assignments,history]
-		var group := ButtonGroup.new()
-		for index in range(pages.size()):
-			var tab := UI.button(["Состояние","Назначения","Хроника"][index])
-			tab.name = "DossierTab"+str(index)
-			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tab.toggle_mode = true
-			tab.button_group = group
-			tab.button_pressed = index == 0
-			tab.pressed.connect(_switch_dossier_tab.bind(pages,index))
-			tabs.add_child(tab)
-		_switch_dossier_tab(pages,0)
-	else:
-		tabs.hide()
+	var actor:=str(profile.get("id",""))
+	if actor!=_dossier_actor:_dossier_tab=0
+	_dossier_actor=actor
+	var root:=_open_window("dossier","ДОСЬЕ ПЕРСОНАЖА")
+	var head:=DossierPanel.header(root,profile,extra,func():personal_inventory_requested.emit(actor))
+	var tabs:=HBoxContainer.new();root.add_child(tabs)
+	var pages:Array[Control]=[]
+	for index in range(5):
+		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",8);root.add_child(page);pages.append(page)
+	var overview:=DossierPanel.overview(pages[0])
+	add_dossier_policy(pages[1],actor,extra)
+	DossierPanel.biography(pages[2],profile)
+	var relation_parts:=DossierPanel.relations(pages[3],relations,actor,_dialogue_action,func(a,b):comfort_requested.emit(a,b),func(id):dossier_requested.emit(id))
+	var history:=DossierPanel.history(pages[4],extra)
+	_dossier_parts={"head":head,"overview":overview,"relations":relation_parts,"history":history,"pages":pages}
+	var group:=ButtonGroup.new()
+	for index in range(pages.size()):
+		var tab:=UI.button(["Состояние","Назначения","Личность","Отношения","Хроника"][index])
+		tab.name="DossierTab"+str(index);tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tab.toggle_mode=true;tab.button_group=group;tab.button_pressed=index==_dossier_tab
+		tab.pressed.connect(_switch_dossier_tab.bind(pages,index));tabs.add_child(tab)
+	_switch_dossier_tab(pages,_dossier_tab)
+	refresh_dossier(actor,state,relations,extra)
+
+func refresh_dossier(actor:String,state:Dictionary,relations:Array,extra:Dictionary)->void:
+	if _window_name!="dossier" or actor!=_dossier_actor or _dossier_parts.is_empty():return
+	DossierPanel.refresh_overview(_dossier_parts["overview"],_dossier_parts["head"],state,extra)
+	# Rebuild only the relationship page if the membership changes.
+	var ids:Array=[]
+	for relation in relations:ids.append(str(relation["id"]))
+	if ids!=_dossier_parts["relations"].keys():
+		var page:Control=_dossier_parts["pages"][3]
+		for child in page.get_children():page.remove_child(child);child.queue_free()
+		_dossier_parts["relations"]=DossierPanel.relations(page,relations,actor,_dialogue_action,func(a,b):comfort_requested.emit(a,b),func(id):dossier_requested.emit(id))
+	DossierPanel.refresh_relations(_dossier_parts["relations"],relations)
+	DossierPanel.refresh_history(_dossier_parts["history"],extra)
 
 func _switch_dossier_tab(pages: Array[Control],index: int) -> void:
-	for i in range(pages.size()): pages[i].visible = i == index
+	_dossier_tab=index
+	for i in range(pages.size()):pages[i].visible=i==index
 	if is_instance_valid(_window):
-		var scroll := _window.get_parent() as ScrollContainer
-		if scroll != null: scroll.set_deferred("scroll_vertical",0)
+		var scroll:=_window.get_parent() as ScrollContainer
+		if scroll!=null:scroll.set_deferred("scroll_vertical",0)
 
 func show_duties(data: Dictionary) -> void:
 	var root:=_open_window("duties","НАЗНАЧЕНИЯ ГРУППЫ")
@@ -417,19 +378,6 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	mode.select(maxi(0,modes.find(extra.get("combat_mode","avoid"))))
 	mode.item_selected.connect(func(index): combat_mode_changed.emit(actor,modes[index]))
 	v.add_child(mode)
-
-func add_dossier_history(v: VBoxContainer,extra: Dictionary) -> void:
-	UI.section(v,"События жизни")
-	if extra.get("life_log",[]).is_empty() and extra.get("memories",[]).is_empty():
-		v.add_child(UI.wrap_label("Пока нет записей.",UI.MUTED))
-	for item in extra.get("life_log",[]):
-		v.add_child(UI.wrap_label("День %d · %s" % [floori(float(item["minute"])/1440.0)+1,item["text"]]))
-	var memory_titles := {"aid_stranger":"Помощь незнакомцу","refuse_stranger":"Отказ помочь незнакомцу","aid_stranger_scarce":"Помощь при нехватке запасов","refuse_stranger_scarce":"Отказ при нехватке запасов","council_override":"Решение вопреки моему голосу","talk":"Личный разговор","apology":"Извинение после ссоры","help":"Полученная помощь","rescue":"Спасение","shared_work":"Совместная работа","shared_food":"Обмен припасами","comfort":"Поддержка","insult":"Ссора","unfair_food":"Несправедливое распределение еды","betrayal":"Предательство","external_promise_kept":"Выполненное обещание незнакомцу","external_promise_broken":"Нарушенное обещание незнакомцу","promise_kept":"Выполненное обещание","promise_broken":"Нарушенное обещание","death":"Известие о гибели","intro_crash":"Авария эвакуационного автобуса","intro_sacrifice":"Самопожертвование","intro_shelter":"Прибытие в убежище"}
-	var names: Dictionary = extra.get("names",{})
-	for item in extra.get("memories",[]):
-		var subject := str(names.get(item.get("subject_id",""),""))
-		var label := str(memory_titles.get(item.get("kind",""),"Воспоминание"))
-		v.add_child(UI.wrap_label("День %d · %s%s" % [floori(float(item["learned_minute"])/1440.0)+1,label,(" · "+subject) if not subject.is_empty() else ""]))
 
 func _council_title(proposal: String,names: Dictionary) -> String:
 	if proposal.begins_with("elect:"): return "Выбрать ответственным: "+str(names.get(proposal.trim_prefix("elect:"),"Товарищ"))

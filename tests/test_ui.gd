@@ -205,6 +205,14 @@ func run() -> void:
 	hud.close_window()
 	hud.show_inventory({"meal":3})
 	hud.show_dossier({"id":"a","first_name":"Алексей","age":30},{"health":80.0},[],{"priorities":{"cooking":2}})
+	var dossier_model=preload("res://scripts/ui/dossier_model.gd")
+	check(dossier_model.vital("pain",80)["color"]==UI.RED and dossier_model.vital("health",80)["color"]==UI.GREEN,"pain and health have opposite severity")
+	var health_value:Label=hud._dossier_parts["overview"]["vitals"]["health"]["value"]
+	hud.refresh_dossier("a",{"health":42.0,"body_temperature":34.0},[],{"task":"Отдыхает"})
+	check(health_value.text=="42 / 100" and hud._dossier_parts["overview"]["vitals"]["health"]["value"]==health_value,"dossier live values preserve controls")
+	check(hud._window.find_child("DossierTab4",true,false)!=null,"separate history tab")
+	var timeline:Array=dossier_model.timeline({"life_log":[{"minute":12,"text":"Первое"}],"memories":[{"learned_minute":30,"kind":"comfort"}]})
+	check(timeline.size()==2 and timeline[0]["minute"]==30,"mixed history newest first")
 	var duty_events: Array = []
 	hud.duty_changed.connect(func(actor,job,priority): duty_events.append([actor,job,priority]))
 	var duty_tab := hud._window.find_child("DossierTab1",true,false) as Button

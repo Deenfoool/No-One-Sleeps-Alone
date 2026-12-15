@@ -408,6 +408,7 @@ func _update_hud() -> void:
 	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.is_paused() else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected,{"meal":session.home.actions.duties.meal_target,"water":session.home.actions.duties.water_target,"wood":session.home.actions.duties.wood_reserve,"fuel":session.home.actions.duties.fuel_reserve})
 	hud.set_tutorial(session.onboarding.info())
 	_refresh_duties()
+	_refresh_dossier()
 	if hud._window_name=="map":
 		var data := _map_data()
 		hud.refresh_map(data["locations"],data["actors"],data["active"],session.expedition_blocker())
@@ -631,7 +632,7 @@ func _duties_data() -> Dictionary:
 		actors.append({"id":id,"name":p["first_name"],"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"task":_task_label(id,active),"decision":decision,"location":{"home":"Убежище","site":"Вылазка","road":"В пути"}.get(place,place),"alive":state.is_alive(),"ai_enabled":ai.get("enabled",false) and place!="road","autonomous":ai.get("autonomous",false),"priorities":policy.priorities.get(id,{}).duplicate(),"jobs":jobs})
 	return {"actors":actors,"guard_supported":session.guard_supported(),"stock":session.home.shelter.stock.snapshot(),"targets":{"meal":policy.meal_target,"water":policy.water_target,"wood":policy.wood_reserve,"fuel":policy.fuel_reserve}}
 
-func _dossier(id: String) -> void:
+func _dossier_data(id: String) -> Dictionary:
 	for p in session.profiles:
 		if p["id"] == id:
 			var relations: Array = []
@@ -640,12 +641,22 @@ func _dossier(id: String) -> void:
 			for other in session.profiles:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
-				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
+				relations.append({"id":other["id"],"name":other["first_name"],"alive":session.group.get_state(other["id"]).is_alive(),"portrait":_avatar_portrait(other),"portrait_id":other.get("appearance",{}).get("portrait_id",""),"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
 			var ai_state: Dictionary=session.group.ai.snapshot(id)
 			var queue_labels:Array[String]=[]
 			for action in ai_state.get("queue",[]):queue_labels.append(_queued_action_label(str(action)))
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"ai_enabled":ai_state.get("enabled",false),"autonomous":ai_state.get("autonomous",true),"queue_labels":queue_labels,"guard_supported":session.guard_supported(),"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
-			return
+			return {"profile":p,"state":session.group.get_state(id).snapshot(),"relations":relations,"extra":{"task":_task_label(id,ai_state.get("active",{})),"location":{"home":"Убежище","road":"В пути","site":"Вылазка"}.get(session.actor_zone(id),""),"ai_enabled":ai_state.get("enabled",false),"autonomous":ai_state.get("autonomous",true),"queue_labels":queue_labels,"guard_supported":session.guard_supported(),"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true}}
+	return {}
+
+func _dossier(id:String)->void:
+	var data:=_dossier_data(id)
+	if not data.is_empty():hud.show_dossier(data["profile"],data["state"],data["relations"],data["extra"])
+
+func _refresh_dossier()->void:
+	if hud._window_name!="dossier":return
+	var id:String=hud._dossier_actor
+	var data:=_dossier_data(id)
+	if not data.is_empty():hud.refresh_dossier(id,data["state"],data["relations"],data["extra"])
 
 func _storage_arrived(id: String,_storage_id: String) -> void:
 	if not session.storage_access(id):return
