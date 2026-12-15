@@ -11,6 +11,9 @@ const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const BuildCatalog = preload("res://scripts/construction/build_catalog.gd")
 const Framing = preload("res://scripts/ui/shelter_camera.gd")
 const LocationDressing = preload("res://scripts/house/location_dressing.gd")
+const SimActor = preload("res://scripts/house/house_actor.gd")
+const SimVisual = preload("res://scripts/characters/humanoid_visual.gd")
+const VisualMotion = preload("res://scripts/characters/locomotion_policy.gd")
 var session := Session.new()
 var hud
 var camera := Camera3D.new()
@@ -197,11 +200,27 @@ func _process(delta: float) -> void:
 	if (zone == "home" and _construction_revision != session.construction.revision) or pawns.size() != session.profiles.size(): _rebuild()
 	for p in session.profiles:
 		var id: String = p["id"]
-		var node: Node3D = pawns[id]
-		node.visible = session.actor_zone(id) == zone and session.group.get_state(id).is_alive()
+		var node: SimActor = pawns[id]
+		var state = session.group.get_state(id)
+		var present: bool = session.actor_zone(id) == zone and state.is_alive()
 		var pos: Vector2 = session.positions[id]
-		node.position = Vector3(pos.x,0.6,pos.y)
-	_sync_infected_markers()
+		var visual := node.get_node("HumanoidVisual") as SimVisual
+		visual.injured = state.health<65
+		var mode := "run" if session.group.ai.activity(id)=="run" else "walk"
+		node.movement_mode = mode
+		var target := Vector3(pos.x,0,pos.y)
+		var active: Dictionary = session.group.ai.snapshot(id).get("active",{})
+		node.interaction = ""
+		if active.get("phase","")=="work" and node.position.distance_to(target)<.09:
+			var objects: Dictionary = session.site_objects() if zone=="site" else session.home_objects()
+			var object_id := str(active.get("target_id",""))
+			if objects.has(object_id):
+				var point: Vector2 = objects[object_id][2]
+				var direction := Vector2(point.x-node.position.x,point.y-node.position.z)
+				if direction.length()>.04: node.interaction_yaw=atan2(direction.x,direction.y)
+				node.interaction = "interact"
+		_present_sim_actor(node,target,present,delta,1.05 if mode=="run" else .85)
+	_sync_infected_markers(delta)
 	_sync_selection_markers()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else _launch_service.AUTOSAVE_MINUTES):
@@ -257,27 +276,64 @@ func _rebuild() -> void:
 	_box(scenery,Vector3(0,0.02,Session.EXIT.y),Vector3(1.5,0.04,0.8),Color("#849377"))
 	_tag(scenery,"ВЫХОД",Vector3(0,0.9,Session.EXIT.y))
 	for p in session.profiles:
-		var node := Node3D.new()
-		scenery.add_child(node)
-		_box(node,Vector3.ZERO,Vector3(0.42,1.2,0.42),Color("#97a9b5"))
-		_tag(node,p["first_name"],Vector3(0,0.95,0))
+		var pos: Vector2 = session.positions[p["id"]]
+		var node := _sim_actor(p,Vector3(pos.x,0,pos.y),str(p["first_name"]),true)
+		node.visible = session.actor_zone(p["id"])==zone and session.group.get_state(p["id"]).is_alive()
 		pawns[p["id"]] = node
 
-func _sync_infected_markers() -> void:
+func _sim_actor(profile: Dictionary,at: Vector3,label: String,domestic_enabled: bool) -> SimActor:
+	var node := SimActor.new()
+	node.clock = session.clock
+	node.collision_layer = 0
+	node.collision_mask = 0
+	scenery.add_child(node)
+	node.position = at
+	node.set_physics_process(false)
+	var visual := SimVisual.new()
+	visual.name = "HumanoidVisual"
+	node.add_child(visual)
+	visual.bind(node,profile,0,false,true,domestic_enabled)
+	_tag(node,label,Vector3(0,visual.height_m+.22,0))
+	return node
+
+func _present_sim_actor(node: SimActor,target: Vector3,present: bool,delta: float,stride: float) -> void:
+	var visual := node.get_node("HumanoidVisual") as SimVisual
+	var was_visible := node.visible
+	node.visible = present
+	if not present or not was_visible:
+		node.position = target
+		visual.reset_motion()
+		visual.player.speed_scale=0
+		if not present: return
+	var reading: bool = hud._window_name in ["dialogue","council"]
+	var paused: bool = session.clock.tactical_paused or reading
+	var rate: float = stride*float(session.clock.speed)*session.clock.minutes_per_real_second
+	node.position = VisualMotion.follow_position(node.position,target,delta,rate,paused)
+	if reading:
+		visual.reset_motion()
+		visual.player.speed_scale=0
+	else: visual._physics_process(delta)
+
+func _sync_infected_markers(delta: float = 0.0) -> void:
 	var visible: Dictionary = session.visible_infected(zone == "home")
 	for id in infected_markers.keys():
 		if not visible.has(id):
 			infected_markers[id].queue_free()
 			infected_markers.erase(id)
 	for id in visible:
-		if not infected_markers.has(id):
-			var marker := Node3D.new()
-			scenery.add_child(marker)
-			_box(marker,Vector3.ZERO,Vector3(0.42,1.2,0.42),Color("#8d504d"))
-			_tag(marker,"ЗАРАЖЁННЫЙ",Vector3(0,0.95,0))
-			infected_markers[id] = marker
 		var pos: Vector2 = visible[id]["position"]
-		infected_markers[id].position = Vector3(pos.x,0.6,pos.y)
+		var target := Vector3(pos.x,0,pos.y)
+		if not infected_markers.has(id):
+			var variant := posmod(hash(str(id)),4)
+			var profile := {"sex":"male" if variant%2==0 else "female","age":45,"appearance":{"face_variant":variant,"height_cm":168+variant*5,"outfit_variant":1+variant}}
+			var marker := _sim_actor(profile,target,"ЗАРАЖЁННЫЙ",false)
+			var visual := marker.get_node("HumanoidVisual") as SimVisual
+			visual.injured=true
+			var label := marker.get_child(marker.get_child_count()-1) as Label3D
+			if label!=null: label.modulate=Color("#d68b80")
+			infected_markers[id] = marker
+		var node: SimActor = infected_markers[id]
+		_present_sim_actor(node,target,true,delta,.85)
 
 func _hud_state_key() -> Array:
 	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size()]
@@ -858,7 +914,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index != MOUSE_BUTTON_RIGHT: return
 		for target in infected_markers:
 			var marker: Node3D = infected_markers[target]
-			if camera.unproject_position(marker.global_position).distance_to(at) < 32:
+			if camera.unproject_position(marker.global_position+Vector3.UP*.9).distance_to(at) < 32:
 				_context(target,at)
 				return
 		var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()

@@ -43,7 +43,7 @@ func _collect(n:Node)->void:
 func _rebuild()->void:
 	if zone!="home":super._rebuild();return
 	for child in scenery.get_children():scenery.remove_child(child);child.queue_free()
-	pawns.clear();lookup.clear();doors.clear();lamp_nodes.clear()
+	pawns.clear();infected_markers.clear();lookup.clear();doors.clear();lamp_nodes.clear()
 	imported=_house_scene().instantiate();scenery.add_child(imported);_collect(imported)
 	var h=session as HouseSession
 	for id in h.manifest.roles:

@@ -5,6 +5,7 @@ const DOMESTIC=preload("res://assets/characters/quaternius/UAL1_Domestic.glb")
 const DOMESTIC2=preload("res://assets/characters/quaternius/UAL2_Domestic.glb")
 const CLIMB=preload("res://assets/characters/quaternius/UAL2_Climb.glb")
 const Domestic=preload("res://scripts/characters/domestic_presentation.gd")
+const Motion=preload("res://scripts/characters/locomotion_policy.gd")
 var feet:SkeletonModifier3D
 var domestic:Node
 var actor:CharacterBody3D
@@ -16,10 +17,13 @@ var injured := false
 var height_m:float=1.8
 var _previous:=Vector3.ZERO
 var _initialized:bool=false
+var external_motion := false
+var _playback_rate := 1.0
 const Civilians = preload("res://scripts/characters/civilian_models.gd")
 
-func bind(body:CharacterBody3D,profile:Dictionary,_index:int=0, preview:bool=false)->void:
+func bind(body:CharacterBody3D,profile:Dictionary,_index:int=0, preview:bool=false, external:bool=false, domestic_enabled:bool=true)->void:
 	actor=body
+	external_motion=external
 	height_m=clampf(float(profile.get("appearance",{}).get("height_cm",175))/100.0,1.5,2.0)
 	model=Civilians.create(profile)
 	model.name="HumanoidModel";add_child(model)
@@ -81,9 +85,12 @@ func bind(body:CharacterBody3D,profile:Dictionary,_index:int=0, preview:bool=fal
 	if preview:
 		set_physics_process(false)
 		return
-	feet=preload("res://scripts/characters/foot_contact_ik.gd").new()
-	feet.name="FootContactIK";skeleton.add_child(feet)
-	domestic=Domestic.new();add_child(domestic);domestic.bind(self)
+	if not external_motion:
+		feet=preload("res://scripts/characters/foot_contact_ik.gd").new()
+		feet.name="FootContactIK";skeleton.add_child(feet)
+	if domestic_enabled:
+		domestic=Domestic.new();add_child(domestic);domestic.bind(self)
+	if external_motion: set_physics_process(false)
 
 func _retarget(animation:Animation,source:Skeleton3D,target:Skeleton3D)->void:
 	# Map rotations in rest-space so clothes stay on the generated skeleton.
@@ -143,47 +150,56 @@ func _rest_alignment(source: Skeleton3D, target: Skeleton3D, from: int, to: int)
 			alignment = Quaternion(target_direction.normalized(), source_direction.normalized())
 	return (a.basis.get_rotation_quaternion().inverse() * alignment * b.basis.get_rotation_quaternion()).normalized()
 
+func reset_motion() -> void:
+	_previous=actor.global_position
+	_playback_rate=1.0
+	if is_instance_valid(feet):
+		feet.anchors.clear()
+		feet.surfaces.clear()
+
 func _physics_process(delta:float)->void:
 	if not _initialized or not is_instance_valid(actor):return
-	var motion:Vector3=(actor.global_position-_previous)/maxf(delta,.0001)
+	var displacement:Vector3=actor.global_position-_previous
+	var motion:Vector3=displacement/maxf(delta,.0001)
 	_previous=actor.global_position
+	if displacement.length()>2.8:
+		motion=Vector3.ZERO
+		reset_motion()
 	var paused:bool=actor.clock!=null and actor.clock.tactical_paused
-	if paused:player.speed_scale=0;return
+	if paused:
+		player.speed_scale=0
+		return
 	var multiplier:float=float(actor.clock.speed) if actor.clock!=null else 1.0
-	if domestic.update(delta*multiplier):
-		feet.sample(actor,"idle" if domestic.kind=="cook" else "domestic")
+	if is_instance_valid(domestic) and domestic.update(delta*multiplier):
+		if is_instance_valid(feet): feet.sample(actor,"idle" if domestic.kind=="cook" else "domestic")
+		_playback_rate=multiplier
 		player.speed_scale=multiplier
 		return
 	var horizontal:=Vector2(motion.x,motion.z).length()
 	var climbing:bool=not actor.route.is_empty() and actor.route[0].get("climb",false) and motion.length()>.05
-	var next:String="crouch_idle" if actor.movement_mode=="crouch" else "idle"
-	var rate:float=1
+	var normal_speed:=horizontal/maxf(multiplier,1.0)
+	var next:String=Motion.gait(normal_speed,actor.movement_mode,state,injured)
+	var rate:float=multiplier
 	if not actor.interaction.is_empty():
 		next="use" if actor.interaction=="interact" else actor.interaction
-		rate=multiplier
-		rotation.y=lerp_angle(rotation.y,actor.interaction_yaw,1-exp(-10*delta))
+		rotation.y=lerp_angle(rotation.y,actor.interaction_yaw,1-exp(-10*delta*multiplier))
 	elif climbing:
-		next="climb";rate=clampf(motion.length()/1.2,.6,6)
-		rotation.y=lerp_angle(rotation.y,PI,1-exp(-12*delta))
-	elif horizontal>.08:
-		var normal_speed:float=horizontal/maxf(multiplier,1)
-		next="walk" if normal_speed<2.8 else "jog" if normal_speed<4.2 else "run"
-		if actor.movement_mode=="crouch":next="crouch_walk"
-		var authored_speed:float=.85 if next=="crouch_walk" else 1.6 if next=="walk" else 3.2 if next=="jog" else 5.2
-		rate=clampf(horizontal/authored_speed,.5,8)
-		rotation.y=lerp_angle(rotation.y,atan2(motion.x,motion.z),1-exp(-12*delta))
-	if injured and actor.interaction.is_empty() and not climbing:
-		if next=="idle":
-			next="hurt_idle"
-			rate=multiplier
-		elif next=="walk":
-			next="hurt_walk"
+		next="climb"
+		rate=clampf(motion.length()/1.2,.6,6)
+		rotation.y=lerp_angle(rotation.y,PI,1-exp(-12*delta*multiplier))
+	elif horizontal>Motion.MOVE_THRESHOLD*multiplier:
+		rate=clampf(horizontal/Motion.stride_speed(next),.35,8.0)
+		rotation.y=lerp_angle(rotation.y,atan2(motion.x,motion.z),1-exp(-12*delta*multiplier))
 	var offset:=Vector3.ZERO
 	if actor.interaction in ["sleep","rest"]:offset=actor.interaction_position-actor.global_position
-	position=position.lerp(offset,1-exp(-7*delta))
+	position=position.lerp(offset,1-exp(-7*delta*multiplier))
 	if not player.has_animation("locomotion/"+next):next="idle"
 	if next!=state:
-		state=next;player.play("locomotion/"+state,.16)
-	feet.sample(actor,state)
-	player.speed_scale=rate
-
+		var blend:float=Motion.blend_time(state,next)
+		state=next
+		player.play("locomotion/"+state,blend)
+		_playback_rate=rate
+	else:
+		_playback_rate=lerpf(_playback_rate,rate,1-exp(-15*delta))
+	if is_instance_valid(feet): feet.sample(actor,state)
+	player.speed_scale=_playback_rate

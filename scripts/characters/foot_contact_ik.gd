@@ -14,8 +14,13 @@ func sample(actor:CharacterBody3D,state:String)->void:
 		return
 	running=state in ["run","jog"]
 	var sk:=get_skeleton()
+	if sk==null:return
 	for side in ["l","r"]:
-		var at:=sk.to_global(sk.get_bone_global_pose(sk.find_bone("foot_"+side)).origin)
+		var foot_index:=sk.find_bone("foot_"+side)
+		if foot_index<0:
+			anchors.erase(side)
+			continue
+		var at:=sk.to_global(sk.get_bone_global_pose(foot_index).origin)
 		at.y=actor.global_position.y
 		var ray:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*.24,at-Vector3.UP*.26,1,[actor.get_rid()])
 		var hit:=actor.get_world_3d().direct_space_state.intersect_ray(ray)
@@ -33,16 +38,18 @@ func _process_modification()->void:
 	for side in surfaces:
 		var foot:=sk.find_bone("foot_"+side)
 		var ball:=sk.find_bone("ball_"+side)
+		if foot<0 or ball<0:continue
 		var heel:=sk.to_global(sk.get_bone_global_pose(foot).origin).y-.098*scale_y
 		var toe:=sk.to_global(sk.get_bone_global_pose(ball).origin).y-.024*scale_y
 		gaps[side]=minf(heel,toe)-surfaces[side]
 		lowest=minf(lowest,gaps[side])
+	if gaps.is_empty():return
 	# Retain a flight phase in sprint clips. Lower hips only within a leg's reach.
 	var correction:=clampf(lowest,-.055,.10)*(1.0-smoothstep(.095,.165,lowest) if running else 1.0)
 	var pelvis:=sk.find_bone("pelvis")
 	var parent:=sk.get_bone_global_pose(sk.get_bone_parent(pelvis))
 	sk.set_bone_pose_position(pelvis,sk.get_bone_pose_position(pelvis)-parent.basis.inverse()*Vector3.UP*correction/scale_y)
-	for side in surfaces:
+	for side in gaps:
 		var foot:=sk.find_bone("foot_"+side)
 		var pose:=sk.get_bone_global_pose(foot)
 		var point:=sk.to_global(pose.origin)

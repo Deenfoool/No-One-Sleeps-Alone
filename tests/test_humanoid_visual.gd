@@ -2,12 +2,19 @@ extends SceneTree
 const Visual=preload("res://scripts/characters/humanoid_visual.gd")
 const Actor=preload("res://scripts/house/house_actor.gd")
 const Clock=preload("res://scripts/core/game_clock.gd")
+const Motion=preload("res://scripts/characters/locomotion_policy.gd")
 var failures:int=0
 func _initialize()->void:run.call_deferred()
 func check(ok:bool,label:String)->void:
 	if not ok:failures+=1;push_error(label)
 func run()->void:
 	var clock:=Clock.new();clock.set_process(false);root.add_child(clock)
+	check(Motion.gait(2.85,"walk","walk",false)=="walk","gait hysteresis near boundary")
+	check(Motion.gait(2.85,"walk","jog",false)=="jog","gait stays jog across boundary")
+	check(Motion.gait(.7,"crouch","idle",false)=="crouch_walk","crouch animation takes precedence")
+	check(Motion.follow_position(Vector3.ZERO,Vector3.RIGHT,0.25,1.0,false).is_equal_approx(Vector3(.25,0,0)),"interpolates discrete position")
+	check(Motion.follow_position(Vector3.ZERO,Vector3.RIGHT,0.25,1.0,true)==Vector3.ZERO,"paused external motion frozen")
+	check(Motion.follow_position(Vector3.ZERO,Vector3(5,0,0),0.25,1.0,false)==Vector3(5,0,0),"zone transition snaps")
 	var actors:Array=[]
 	for i in range(2):
 		var actor:=Actor.new();actor.clock=clock;root.add_child(actor);actor.set_physics_process(false)
@@ -46,6 +53,13 @@ func run()->void:
 		clock.tactical_paused=false;visual._physics_process(.1)
 		check(visual.state=="idle","stationary actor returns to idle")
 	check(actors[0].get_child(0).player!=actors[1].get_child(0).player,"independent animation players")
+	var external:=Actor.new();external.clock=clock;root.add_child(external);external.set_physics_process(false)
+	var ext_visual:=Visual.new();external.add_child(ext_visual)
+	ext_visual.bind(external,{"sex":"male","appearance":{"height_cm":175}},0,false,true,false)
+	check(ext_visual.feet==null and ext_visual.domestic==null and not ext_visual.is_physics_processing(),"external marker has no redundant contact probes or domestic props")
+	external.position.x+=.1;ext_visual._physics_process(.1)
+	check(ext_visual.state=="walk","external marker animates measured displacement")
+	external.free()
 	for actor in actors:actor.free()
 	clock.free();await process_frame
 	print("Humanoid visuals: failures=",failures)

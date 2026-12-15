@@ -59,7 +59,8 @@ func _unhandled_input(event:InputEvent)->void:
 func _create_house_session()->Node:return CottageSession.new()
 
 func _save_payload()->Dictionary:
-	for id in pawns:session.presentation_states[id]=pawns[id].get_node("HumanoidVisual").domestic.snapshot()
+	if zone=="home":
+		for id in pawns:session.presentation_states[id]=pawns[id].get_node("HumanoidVisual").domestic.snapshot()
 	var data:Dictionary=super._save_payload()
 	if zone=="home" and data.has("house_state"):
 		for id in data.house_state.travel:
@@ -158,6 +159,7 @@ func _process(delta:float)->void:
 		_last_feedback=status.text;hud.show_notice(status.text)
 
 func _room_targets()->void:
+	fire_meshes.clear();fire_materials.clear();stove_handle=null;ready_log=null
 	for i in range(5):
 		var left:float=CottageSession.CottageRoutes.CUTS[i];var right:float=CottageSession.CottageRoutes.CUTS[i+1]
 		var pick:=_box_collision(scenery,Vector3((left+right)/2,1.8,2.1),Vector3(right-left-.15,2.4,.02),16)
@@ -250,7 +252,7 @@ func _context(target:String,at:Vector2)->void:
 
 func _physics_process(delta:float)->void:
 	super._physics_process(delta)
-	if not _home_ready:return
+	if not _home_ready or zone!="home":return
 	for id in pawns:
 		var actor:Actor=pawns[id];var task:Dictionary=session.group.ai.snapshot(id).get("active",{})
 		actor.interaction=""
