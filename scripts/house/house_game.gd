@@ -236,7 +236,9 @@ func _physics_process(_delta:float)->void:
 
 func _process(delta:float)->void:
 	if not _ready_ok:return
-	if is_instance_valid(building_visual):building_visual.sync(session.construction.sites,session.home.shelter)
+	if is_instance_valid(building_visual):
+		building_visual.sync(session.construction.sites,session.home.shelter)
+		building_visual.select_slot(str(hud._construction_selection.get("slot","")) if zone=="home" and hud._window_name=="construction" else "")
 	for id in doors:
 		var o=session.home.shelter.get_object(id)
 		if o!=null:doors[id].set_open(o.opened)
@@ -307,7 +309,7 @@ func _try_build_pick(at: Vector2) -> bool:
 	if zone!="home" or not is_instance_valid(building_visual):return false
 	var slot:=building_visual.pick(camera,at)
 	if slot.is_empty():return false
-	if not session.construction.sites.has(slot):
+	if not session.construction.sites.get(slot,{}).get("complete",false):
 		hud._construction_selection["slot"]=slot
 		_construction_menu()
 	else:_context(slot,at)

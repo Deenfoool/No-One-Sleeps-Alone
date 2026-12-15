@@ -32,4 +32,6 @@ func configure(blueprint:String)->void:
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=2.65
 	scene.add_child(camera);camera.position=Vector3(3.0,2.15,3.8)
 	camera.look_at(Vector3(0,.42,0));camera.current=true
+	resized.connect(func():
+		if is_instance_valid(viewport):viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE

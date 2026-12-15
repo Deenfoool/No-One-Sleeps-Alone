@@ -5,6 +5,8 @@ var sockets: Dictionary = {}
 var nodes: Dictionary = {}
 var signatures: Dictionary = {}
 var lamps: Dictionary = {}
+var selected_slot:String=""
+var selection_marker:Node3D
 
 func configure(defs: Dictionary) -> void:
 	sockets=defs.duplicate(true)
@@ -65,6 +67,25 @@ func sync(sites: Dictionary,shelter) -> void:
 		var light: OmniLight3D=lamps[slot]
 		var obj=shelter.get_object(slot)
 		light.light_energy=1.05*shelter.power_fraction(slot) if obj!=null and obj.switched_on else 0.0
+
+func select_slot(slot:String)->void:
+	var valid:String=slot if sockets.has(slot) else ""
+	if valid==selected_slot:return
+	selected_slot=valid
+	if is_instance_valid(selection_marker):
+		remove_child(selection_marker);selection_marker.queue_free();selection_marker=null
+	if valid.is_empty():return
+	selection_marker=Node3D.new();selection_marker.name="SelectedBuildSite";add_child(selection_marker)
+	selection_marker.position=sockets[valid]["position"]
+	var tint:=Color("#d6b485")
+	# Presentation-only corners; never add collision or reserve construction materials.
+	for x in [-.73,.73]:
+		for z in [-1.0,1.0]:
+			var horizontal:=_box(selection_marker,Vector3(x-signf(x)*.13,.052,z),Vector3(.28,.025,.035),tint)
+			var vertical:=_box(selection_marker,Vector3(x,.052,z-signf(z)*.13),Vector3(.035,.025,.28),tint)
+			for mesh in [horizontal,vertical]:
+				var mat:=mesh.material_override as StandardMaterial3D
+				mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 
 func _fixture(stage: Node3D,blueprint: String,slot: String) -> void:
 	var timber:=Color("#74614c")
