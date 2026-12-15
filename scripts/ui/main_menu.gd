@@ -4,6 +4,7 @@ extends Control
 @onready var _controls_service: Node = get_node("/root/Controls")
 ## Player-facing campaign setup. Persistent house identifiers are retained for save compatibility.
 const UI = preload("res://scripts/ui/survival_theme.gd")
+const Skin = preload("res://scripts/ui/menu_skin.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
@@ -20,6 +21,7 @@ var root_margin: MarginContainer
 var page_scroll: ScrollContainer
 var _background_fx: ShaderMaterial
 var _weather_fx: ShaderMaterial
+var _shade_fx: ShaderMaterial
 var _parallax := Vector2.ZERO
 var _settings_from: String = "main"
 var _settings_tab: String = "video"
@@ -62,9 +64,9 @@ func _ready() -> void:
 	weather.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://assets/ui/themes/menu_gradient.gdshader")
-	shade.material = material
+	_shade_fx = ShaderMaterial.new()
+	_shade_fx.shader = preload("res://assets/ui/themes/menu_gradient.gdshader")
+	shade.material = _shade_fx
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root_margin = MarginContainer.new()
@@ -132,43 +134,53 @@ func _page(id: String) -> VBoxContainer:
 	page_scroll.scroll_horizontal = 0
 	page = v
 	_layout_page()
-	if settings.menu_motion:
+	if is_instance_valid(_shade_fx):
+		_shade_fx.set_shader_parameter("page_dim",0.0 if id=="main" else 0.58)
+	if settings.menu_motion and not embedded_settings:
 		v.modulate.a = 0.0
 		v.create_tween().tween_property(v,"modulate:a",1.0,0.18)
 	return v
 
 func _layout_page() -> void:
-	if not is_instance_valid(root_margin):return
-	var target:float=1000.0 if page_name=="settings" else 1440.0 if page_name=="roster" else size.x
-	var margin:=roundi(maxf(32.0,(size.x-target)*.5))
+	if not is_instance_valid(root_margin): return
+	var target: float = 1120.0 if page_name=="settings" else (1440.0 if page_name=="roster" else 1060.0)
+	var margin := roundi(maxf(28.0,(size.x-target)*0.5))
+	if page_name in ["main","intro"]: margin = roundi(clampf(size.x*0.055,28.0,108.0))
 	root_margin.add_theme_constant_override("margin_left",margin)
 	root_margin.add_theme_constant_override("margin_right",margin)
+	var vertical := roundi(clampf(size.y*0.04,24.0,48.0))
+	root_margin.add_theme_constant_override("margin_top",vertical)
+	root_margin.add_theme_constant_override("margin_bottom",vertical)
+
 
 func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
-	var heading := UI.label(title,42)
+	var heading := UI.label(title,40)
 	heading.add_theme_font_override("font",UI.heading_font())
 	v.add_child(heading)
-	if not subtitle.is_empty(): v.add_child(UI.wrap_label(subtitle,UI.MUTED))
+	if not subtitle.is_empty(): v.add_child(UI.wrap_label(subtitle,UI.MUTED,19))
 	var line := ColorRect.new()
 	line.color = UI.BORDER
 	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(line)
+
 
 func _gap(v: VBoxContainer) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(spacer)
 
-func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false) -> Button:
+func _menu_button(v: VBoxContainer,title: String,cb: Callable,disabled: bool = false,primary: bool = false) -> Button:
 	var b := UI.button(title,cb,disabled)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(360,54)
+	b.custom_minimum_size = Vector2(340,52)
 	b.add_theme_font_override("font",UI.heading_font())
-	b.add_theme_font_size_override("font_size",25)
+	b.add_theme_font_size_override("font_size",27)
+	Skin.navigation(b,primary)
 	b.mouse_entered.connect(func():
 		if not b.disabled: UI.sound(UI.SWITCH,-26.0))
 	v.add_child(b)
 	return b
+
 
 func show_main() -> void:
 	var v := _page("main")
@@ -176,32 +188,42 @@ func show_main() -> void:
 	v.add_child(row)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var menu := VBoxContainer.new()
-	menu.custom_minimum_size.x = 460
-	menu.add_theme_constant_override("separation",8)
+	menu.name = "MainNavigation"
+	menu.custom_minimum_size.x = 430
+	menu.add_theme_constant_override("separation",5)
 	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(menu)
 	var logo := Art.image(menu,Art.LOGO)
-	logo.custom_minimum_size = Vector2(460,182)
+	logo.custom_minimum_size = Vector2(430,172)
 	if logo.texture == null:
-		menu.add_child(UI.label("NO ONE SLEEPS ALONE",29))
-	menu.add_child(UI.label("ВЫЖИВАНИЕ  /  N-17",13,UI.MUTED))
-	var first := _menu_button(menu,"НОВАЯ ИГРА",_new_game)
-	UI.accent(first)
-	_menu_button(menu,"ПРОДОЛЖИТЬ",_continue_game,_launch_service.latest_slot().is_empty())
-	_menu_button(menu,"ЗАГРУЗИТЬ ИГРУ",show_load)
-	_menu_button(menu,"НАСТРОЙКИ",func(): _settings_from="main"; show_settings())
-	_menu_button(menu,"ОБ ИГРЕ",show_about)
-	_menu_button(menu,"ВЫХОД",func(): _quit_dialog.popup_centered())
+		var fallback := UI.label("NO ONE SLEEPS ALONE",36)
+		fallback.add_theme_font_override("font",UI.heading_font())
+		menu.add_child(fallback)
+	menu.add_child(UI.label("ЭПИДЕМИЯ N-17  /  ЗИМА",16,UI.COLD))
+	menu.add_child(UI.wrap_label("Тридцать дней до последней эвакуации.",UI.MUTED,19))
+	var divider := ColorRect.new()
+	divider.color = UI.BORDER
+	divider.custom_minimum_size.y = 1
+	menu.add_child(divider)
+	var first := _menu_button(menu,"Новая игра",_new_game,false,true)
+	first.name = "MainNewGame"
+	var continue_button := _menu_button(menu,"Продолжить",_continue_game,_launch_service.latest_slot().is_empty())
+	continue_button.name = "MainContinue"
+	_menu_button(menu,"Загрузить игру",show_load).name = "MainLoad"
+	_menu_button(menu,"Настройки",func(): _settings_from="main"; show_settings()).name = "MainSettings"
+	_menu_button(menu,"Об игре",show_about).name = "MainAbout"
+	_menu_button(menu,"Выход",func(): _quit_dialog.popup_centered()).name = "MainExit"
 	if not _launch_service.last_error.is_empty():
-		menu.add_child(UI.wrap_label(_launch_service.last_error,UI.RED,14))
+		menu.add_child(UI.wrap_label(_launch_service.last_error,UI.RED,16))
 		_launch_service.last_error = ""
 	first.grab_focus()
 	var footer := HBoxContainer.new()
 	v.add_child(footer)
-	var version := UI.label("PRE-ALPHA 0.0.16",13,UI.MUTED)
+	var version := UI.label("PRE-ALPHA 0.0.16",14,UI.MUTED)
 	version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(version)
-	footer.add_child(UI.label("DEENFOOOL",13,UI.MUTED))
+	footer.add_child(UI.label("DEENFOOOL  /  N.O.S.A.",14,UI.MUTED))
+
 
 func _new_game() -> void:
 	roster = null
@@ -513,35 +535,42 @@ func _finish_intro() -> void:
 
 func show_settings() -> void:
 	var v := _page("settings")
-	_heading(v,"НАСТРОЙКИ","Изображение, звук, управление и внешний вид интерфейса.")
-	var tabs := HBoxContainer.new()
-	v.add_child(tabs)
-	for item in [["video","ГРАФИКА"],["audio","ЗВУК"],["controls","УПРАВЛЕНИЕ"],["game","ИНТЕРФЕЙС"]]:
-		var b := UI.button(item[1],_select_settings.bind(item[0]))
-		if _settings_tab == item[0]: UI.accent(b)
-		tabs.add_child(b)
-	var content := UI.panel(v)
-	(content.get_parent() as Control).size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	_heading(v,"Настройки","Настройте игру под свой экран, звук и управление.")
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation",20)
+	v.add_child(columns)
+	var sidebar := VBoxContainer.new()
+	sidebar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sidebar.add_theme_constant_override("separation",6)
+	columns.add_child(sidebar)
+	for item in [["video","Графика"],["audio","Звук"],["controls","Управление"],["game","Интерфейс"]]:
+		sidebar.add_child(Skin.settings_tab(item[0],item[1],_settings_tab==item[0],_select_settings.bind(item[0])))
+	var content := UI.panel(columns)
+	content.name = "SettingsContent"
+	var content_frame := content.get_parent() as PanelContainer
+	content_frame.add_theme_stylebox_override("panel",UI.window_style())
+	content_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	content.add_theme_constant_override("separation",14)
 	match _settings_tab:
 		"video":
-			content.add_child(UI.label("ЭКРАН",23,UI.AMBER))
+			UI.section(content,"Экран и изображение")
 			content.add_child(UI.wrap_label("Разрешение и режим отображения. Настройки применяются кнопкой ниже.",UI.MUTED))
 			var modes := OptionButton.new()
 			for size in Settings.RESOLUTIONS: modes.add_item("%d × %d" % [size.x,size.y])
 			modes.select(settings.resolution_index)
 			modes.item_selected.connect(func(i): settings.resolution_index=i)
-			_setting_row(content,"Разрешение окна",modes)
+			modes.name = "ResolutionChoice"
+			_setting_row(content,"Разрешение окна",modes,"Применяется в оконном режиме.")
 			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
 		"audio":
-			content.add_child(UI.label("ГРОМКОСТЬ",23,UI.AMBER))
+			UI.section(content,"Громкость")
 			content.add_child(UI.wrap_label("Изменения звука слышны сразу. Примените, чтобы сохранить.",UI.MUTED))
-			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value; settings.apply_audio())
-			_volume(content,"Громкость музыки",settings.music_volume,func(value): settings.music_volume=value; settings.apply_audio())
-			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value; settings.apply_audio())
+			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value; settings.apply_audio(),"MasterVolume","Все звуки игры.")
+			_volume(content,"Громкость музыки",settings.music_volume,func(value): settings.music_volume=value; settings.apply_audio(),"MusicVolume","Музыкальное сопровождение.")
+			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value; settings.apply_audio(),"EffectsVolume","Окружение, действия и звуки интерфейса.")
 		"controls":
-			content.add_child(UI.label("ГОРЯЧИЕ КЛАВИШИ",23,UI.AMBER))
+			UI.section(content,"Горячие клавиши")
 			content.add_child(UI.wrap_label("Нажмите на клавишу справа, чтобы переназначить действие.",UI.MUTED))
 			var scroll := ScrollContainer.new()
 			scroll.custom_minimum_size.y=clampf(size.y*.48,230,460)
@@ -554,11 +583,12 @@ func show_settings() -> void:
 				if action == "cancel_or_menu": continue
 				var b := UI.button(OS.get_keycode_string(_controls_service.binding(action)))
 				b.pressed.connect(_capture_key.bind(action,b))
+				b.name = "Binding_"+str(action)
 				_setting_row(rows,_binding_label(action),b)
 			rows.add_child(UI.wrap_label("ЛКМ — выбор, Ctrl + ЛКМ — группа. ПКМ по полу — идти, Ctrl + ПКМ — бежать, Alt + ПКМ — в присяде (частный дом). Shift + ПКМ — очередь. ПКМ по предмету — действия. Esc — закрыть окно.",UI.MUTED))
 			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): _controls_service.reset_bindings(); _controls_service.save_bindings(); show_settings()))
 		"game":
-			content.add_child(UI.label("ЧИТАЕМОСТЬ И АНИМАЦИЯ",23,UI.AMBER))
+			UI.section(content,"Читаемость и анимация")
 			content.add_child(UI.wrap_label("Размер элементов и движение декоративного фона меню.",UI.MUTED))
 			var scales := OptionButton.new()
 			var closest := 0
@@ -567,18 +597,26 @@ func show_settings() -> void:
 				if absf(Settings.UI_SCALES[i]-settings.ui_scale) < absf(Settings.UI_SCALES[closest]-settings.ui_scale): closest = i
 			scales.select(closest)
 			scales.item_selected.connect(func(i): settings.ui_scale = Settings.UI_SCALES[i])
-			_setting_row(content,"Масштаб интерфейса",scales)
+			scales.name = "InterfaceScale"
+			_setting_row(content,"Масштаб интерфейса",scales,"Размер текста и элементов.")
 			_toggle(content,"Анимации меню и снег",settings.menu_motion,func(value): settings.menu_motion=value)
 			content.add_child(UI.wrap_label("Язык интерфейса: русский.",UI.MUTED))
-	var result := UI.label("",15,UI.AMBER)
+	var result := UI.label("",16,UI.AMBER)
 	content.add_child(result)
 	var buttons := HBoxContainer.new()
-	v.add_child(buttons)
-	buttons.add_child(UI.button("НАЗАД",_settings_back))
-	var apply := UI.button("ПРИМЕНИТЬ",func():
+	content.add_child(buttons)
+	var back := UI.button("Назад",_settings_back)
+	back.name = "SettingsBack"
+	buttons.add_child(back)
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(space)
+	var apply := UI.button("Применить",func():
 		settings.apply()
 		_apply_visual_settings()
 		result.text = "Настройки сохранены." if settings.save() == OK else "Не удалось записать настройки.")
+	apply.name = "SettingsApply"
+	apply.custom_minimum_size.x = 180
 	UI.accent(apply)
 	buttons.add_child(apply)
 
@@ -586,15 +624,9 @@ func _select_settings(id: String) -> void:
 	_settings_tab = id
 	show_settings()
 
-func _setting_row(v: VBoxContainer,name: String,control: Control) -> void:
-	var row := HBoxContainer.new()
-	v.add_child(row)
-	row.custom_minimum_size.y=46
-	var title := UI.label(name,17)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(title)
-	control.custom_minimum_size.x = 225
-	row.add_child(control)
+func _setting_row(v: VBoxContainer,name: String,control: Control,detail: String = "") -> void:
+	Skin.setting_row(v,name,control,detail)
+
 
 func _toggle(v: VBoxContainer,name: String,value: bool,cb: Callable) -> void:
 	var toggle := CheckButton.new()
@@ -602,19 +634,23 @@ func _toggle(v: VBoxContainer,name: String,value: bool,cb: Callable) -> void:
 	toggle.toggled.connect(cb)
 	_setting_row(v,name,toggle)
 
-func _volume(v: VBoxContainer,name: String,value: float,cb: Callable) -> void:
+func _volume(v: VBoxContainer,name: String,value: float,cb: Callable,id: String = "",detail: String = "") -> void:
 	var row := HBoxContainer.new()
 	var slider := HSlider.new()
+	if not id.is_empty(): slider.name = id
 	slider.max_value = 1.0
 	slider.step = 0.01
 	slider.value = value
-	slider.custom_minimum_size.x = 190
+	slider.custom_minimum_size = Vector2(168,30)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var number := UI.label("%d%%" % roundi(value*100.0),15,UI.MUTED)
+	var number := UI.label("%d%%" % roundi(value*100.0),17,UI.TEXT)
+	number.custom_minimum_size.x = 48
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	slider.value_changed.connect(func(x): number.text="%d%%" % roundi(x*100.0); cb.call(x))
 	row.add_child(slider)
 	row.add_child(number)
-	_setting_row(v,name,row)
+	_setting_row(v,name,row,detail)
+
 
 func show_about() -> void:
 	var v := _page("about")

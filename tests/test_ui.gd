@@ -77,6 +77,7 @@ func run() -> void:
 	var menu = Menu.instantiate()
 	root.add_child(menu)
 	check(menu.page_name == "main","main")
+	check(menu.page.find_child("MainNewGame",true,false) is Button and menu.page.find_child("MainSettings",true,false) is Button,"main navigation exposes working entry points")
 	menu.show_campaign()
 	check(menu.page_name == "campaign","campaign page")
 	menu.difficulty_selected = "hard"
@@ -110,6 +111,17 @@ func run() -> void:
 	for id in ["video","audio","controls","game"]:
 		menu._select_settings(id)
 		check(menu.page_name == "settings","settings "+id)
+		check(menu.page.find_child("SettingsTab_"+id,true,false) is Button and menu.page.find_child("SettingsApply",true,false) is Button,"settings navigation and apply "+id)
+	menu._select_settings("audio")
+	var master := menu.page.find_child("MasterVolume",true,false) as HSlider
+	var music := menu.page.find_child("MusicVolume",true,false) as HSlider
+	var effects := menu.page.find_child("EffectsVolume",true,false) as HSlider
+	check(master != null and music != null and effects != null,"all three volume sliders exist")
+	if master != null:
+		var previous_master: float = menu.settings.master_volume
+		master.value = 0.42
+		check(is_equal_approx(menu.settings.master_volume,0.42),"master slider changes actual setting")
+		master.value = previous_master
 	menu.show_about()
 	menu.show_main()
 	root.remove_child(menu)

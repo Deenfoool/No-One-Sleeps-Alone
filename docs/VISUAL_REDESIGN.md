@@ -32,3 +32,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Contextual station panel for stove, workbench and heater. Production displays output, actual actor-specific duration, resource icons, stock versus cost and available orders. Heater displays switch state, room temperature, fuel burn reserve and existing commands. All commands go through the original action signal; Shift still appends.
 - Preview, family house and village cottage use the same station presentation when an authored object of a supported kind exists. No extra fixtures or recipe logic were added. The larger contextual panel remains above the HUD and closes after an order or outside click.
 - Added headless UI assertions for recipe stock gating, action IDs, and heater controls. Still requires engine execution and graphical review.
+
+## Fourth implementation: menu and settings
+- Main navigation now uses a restrained vertical rail, existing winter background/logo, and distinct selected/hover/focus states. The winter scene remains unobstructed on the right; non-main pages darken the art for readability.
+- Settings use four illustrated sidebar tabs and a separate parameter panel, with consistent labeled rows and apply/back controls. Existing resolution, fullscreen, VSync, live audio, key bindings, UI scale and menu motion remain connected to the same settings service. No unsupported graphics controls were added.
+- Main menu, settings and audio slider regression assertions added. Art and full layout still require in-engine visual review.
