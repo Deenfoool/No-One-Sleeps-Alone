@@ -165,7 +165,7 @@ func _physics_process(delta:float)->void:
 	if displacement.length()>2.8:
 		motion=Vector3.ZERO
 		reset_motion()
-	var paused:bool=actor.clock!=null and actor.clock.tactical_paused
+	var paused:bool=actor.clock!=null and actor.clock.is_paused()
 	if paused:
 		player.speed_scale=0
 		return

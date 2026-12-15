@@ -41,7 +41,7 @@ func stop() -> void:
 	route.clear();velocity=Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
-	if clock!=null and clock.tactical_paused:velocity=Vector3.ZERO;return
+	if clock!=null and clock.is_paused():velocity=Vector3.ZERO;return
 	if presentation_locked:velocity=Vector3.ZERO;return
 	if not route.is_empty():movement_mode=str(route[0].get("mode","walk"))
 	_update_stance()

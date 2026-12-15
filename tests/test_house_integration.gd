@@ -11,6 +11,9 @@ func run()->void:
 	print("HOUSE TEST setup")
 	var data:Dictionary={"version":2,"seed":1042,"house":"family_house","minute":0,"speed":1,"profiles":Roster.new(1042).snapshot()}
 	var session:=Session.new();check(session.restore(data),"house setup")
+	var first_id: String = session.profiles[0].id
+	check(not session.storage_access(first_id),"house without authored storage returns false, not a null point error")
+	check(not session.expedition_blocker().is_empty() and not session.construction_blocker().is_empty(),"house exposes missing physical integration")
 	var from:=Vector3(-8,0,.75);var to:=Vector3(-8,3.3,.75)
 	print("HOUSE TEST routing")
 	var route:Array=session.routes.route(from,to)
@@ -48,7 +51,13 @@ func run()->void:
 	var progress:float=moving_door.progress
 	game.session.clock.set_tactical_pause(true);moving_door._process(.25)
 	check(is_equal_approx(moving_door.progress,progress) and moving_door.player.speed_scale==0,"tactical pause freezes both door progress and animation")
-	game.session.clock.set_tactical_pause(false);game.session.clock.set_speed(4);moving_door._process(.10)
+	game.session.clock.set_tactical_pause(false)
+	game.hud.show_dialogue(str(game.session.profiles[0].id),"",{"title":"Test","pages":{"root":{"lines":["Проверка"],"choices":[]}}})
+	moving_door._process(.10)
+	check(game.session.clock.presentation_paused and moving_door.player.speed_scale==0 and is_equal_approx(moving_door.progress,progress),"dialogue freezes door presentation")
+	game.hud.close_window()
+	check(not game.session.clock.presentation_paused and not game.session.clock.tactical_paused,"closing dialogue restores unpaused clock")
+	game.session.clock.set_speed(4);moving_door._process(.10)
 	check(moving_door.progress>progress+.6 and moving_door.player.speed_scale==4,"door animation follows game speed")
 	game.session.clock.set_speed(1);moving_door.set_open(false,true)
 	var actor_id:String=game.session.profiles[0].id

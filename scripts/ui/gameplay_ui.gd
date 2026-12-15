@@ -26,6 +26,7 @@ signal speed_requested(speed: int)
 signal pause_requested
 signal system_menu_requested
 signal map_requested
+signal window_changed(id: String)
 signal infrastructure_requested
 signal construction_requested
 signal construction_command(verb: String,slot: String,blueprint: String)
@@ -153,7 +154,9 @@ func close_window() -> void:
 	_window = null
 	_city_map = null
 	_expedition_panel = null
+	var had_window := not _window_name.is_empty()
 	_window_name = ""
+	if had_window: window_changed.emit("")
 	if is_instance_valid(_tutorial_panel): _tutorial_panel.visible = _tutorial_active and _hud.visible
 
 func _dismiss_window() -> void:
@@ -190,12 +193,14 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	main.add_child(line)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# High UI scale / narrow windows must remain navigable even when a panel has a fixed minimum width.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	main.add_child(scroll)
 	_window = VBoxContainer.new()
 	_window.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_window.add_theme_constant_override("separation",12)
 	scroll.add_child(_window)
+	window_changed.emit(id)
 	return _window
 
 func _layout_window() -> void:
@@ -211,7 +216,9 @@ func _layout_window() -> void:
 		"dialogue","council":desired_width=940;desired_height=720
 		"factions":desired_width=880;desired_height=650
 		"save_slots","load_slots":desired_width=760;desired_height=600
-	var usable_height:=maxf(220.0,size.y-_hud.size.y-44.0)
+	var rail_height := _hud.size.y if is_instance_valid(_hud) and _hud.visible else 0.0
+	var plaque_height := 44.0*size.x/1672.0 if rail_height>0 else 0.0
+	var usable_height:=maxf(120.0,size.y-rail_height-plaque_height-32.0)
 	var w:=minf(desired_width,maxf(240.0,size.x-40.0))
 	var h:=minf(desired_height,usable_height)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -498,9 +505,9 @@ func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 		if device["electric"]: panel.add_child(UI.label("Потребление: %d Вт · питание %.0f%%" % [device["demand"],100.0*device["fraction"]],15))
 	v.add_child(UI.button("Обновить",func(): infrastructure_requested.emit()))
 
-func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "") -> void:
+func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "",blocker: String = "") -> void:
 	var v := _open_window("construction","Строительство")
-	ConstructionPanel.build(v,sites,entries,stock,actor,_construction_selection,func(verb: String,slot: String,blueprint: String): construction_command.emit(verb,slot,blueprint),func(): construction_requested.emit(),message)
+	ConstructionPanel.build(v,sites,entries,stock,actor,_construction_selection,func(verb: String,slot: String,blueprint: String): construction_command.emit(verb,slot,blueprint),func(): construction_requested.emit(),message,blocker)
 
 
 func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:
@@ -531,16 +538,17 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 		cell.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.MUTED,16))
 	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
 
-func show_map(locations: Array,actors: Array,active: Dictionary = {}) -> void:
+func show_map(locations: Array,actors: Array,active: Dictionary = {},blocker: String = "") -> void:
 	var v := _open_window("map","Карта города")
 	_expedition_panel = ExpeditionMapPanel.new()
 	_expedition_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(_expedition_panel)
-	_expedition_panel.build(locations,actors,active,_request_expedition,_selected,size.x)
+	_expedition_panel.build(locations,actors,active,_request_expedition,_selected,maxf(320.0,_overlay.size.x-52.0),blocker)
 	_city_map = _expedition_panel.map
 
-func refresh_map(locations: Array,actors: Array,active: Dictionary) -> void:
+func refresh_map(locations: Array,actors: Array,active: Dictionary,blocker: String = "") -> void:
 	if _window_name=="map" and is_instance_valid(_expedition_panel):
+		_expedition_panel.departure_blocker = blocker
 		_expedition_panel.update_data(locations,actors,active)
 
 func _request_expedition(id: String,members: Array[String]) -> void:
@@ -687,5 +695,5 @@ func _clamp_context() -> void:
 	_context.position = Vector2(clampf(_context.position.x,0.0,maxf(0.0,size.x-_context.size.x)),clampf(_context.position.y,0.0,maxf(0.0,bottom-_context.size.y)))
 
 func _request_action(actor: String,id: String) -> void:
-	action_requested.emit(actor,id,Input.is_key_pressed(KEY_SHIFT))
 	close_context()
+	action_requested.emit(actor,id,Input.is_key_pressed(KEY_SHIFT))

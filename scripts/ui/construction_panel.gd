@@ -14,9 +14,10 @@ static func _illustration(id: String) -> TextureRect:
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return result
 
-static func build(root: VBoxContainer,sites: Array,entries: Dictionary,stock: Dictionary,actor: String,state: Dictionary,command: Callable,refresh: Callable,message: String) -> void:
+static func build(root: VBoxContainer,sites: Array,entries: Dictionary,stock: Dictionary,actor: String,state: Dictionary,command: Callable,refresh: Callable,message: String,blocker: String = "") -> void:
 	root.add_child(UI.wrap_label("Исполнитель: "+(actor if not actor.is_empty() else "не выбран"),UI.TEXT,20))
 	if not message.is_empty(): root.add_child(UI.wrap_label(message,UI.AMBER,17))
+	if not blocker.is_empty(): root.add_child(UI.wrap_label(blocker,UI.AMBER,18))
 	UI.section(root,"Место строительства")
 	if sites.is_empty():
 		root.add_child(UI.wrap_label("В этом убежище нет доступных строительных мест.",UI.MUTED))
@@ -40,12 +41,12 @@ static func build(root: VBoxContainer,sites: Array,entries: Dictionary,stock: Di
 		button.button_group = group
 		button.button_pressed = slot == state["slot"]
 		button.tooltip_text = str(entry["title"])
-		button.pressed.connect(_select.bind(content,entry,entries,stock,actor,state,command))
+		button.pressed.connect(_select.bind(content,entry,entries,stock,actor,state,command,blocker))
 		slots.add_child(button)
-		if slot == state["slot"]: _select(content,entry,entries,stock,actor,state,command)
+		if slot == state["slot"]: _select(content,entry,entries,stock,actor,state,command,blocker)
 	root.add_child(UI.button("Обновить состояние",refresh))
 
-static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary,stock: Dictionary,actor: String,state: Dictionary,command: Callable) -> void:
+static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary,stock: Dictionary,actor: String,state: Dictionary,command: Callable,blocker: String = "") -> void:
 	for child in content.get_children():
 		content.remove_child(child)
 		child.queue_free()
@@ -63,7 +64,7 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 		card.add_child(bar)
 		card.add_child(UI.label("Готово" if site["complete"] else "%d / %d ед. работы" % [site["progress"],entry["total"]],18,UI.GREEN if site["complete"] else UI.TEXT))
 		if not site["complete"]:
-			card.add_child(UI.button("Продолжить работу",command.bind("work",slot,""),actor.is_empty()))
+			card.add_child(UI.button("Продолжить работу",command.bind("work",slot,""),actor.is_empty() or not blocker.is_empty()))
 			var cancel := UI.button("Отменить и вернуть материалы",command.bind("cancel",slot,""),actor.is_empty())
 			UI.danger(cancel)
 			card.add_child(cancel)
@@ -98,7 +99,8 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cost.add_child(name)
 			cost.add_child(UI.label("%d / %d" % [available,needed],17,UI.GREEN if ok else UI.RED))
-		var action := UI.button("Разместить" if enough else "Не хватает материалов",command.bind("place",slot,str(id)),not enough or actor.is_empty())
+		var action := UI.button("Разместить" if enough else "Не хватает материалов",command.bind("place",slot,str(id)),not enough or actor.is_empty() or not blocker.is_empty())
+		action.tooltip_text = blocker
 		action.name = "Build_"+str(id)
 		if enough: UI.accent(action)
 		card.add_child(action)

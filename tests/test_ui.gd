@@ -260,6 +260,10 @@ func run() -> void:
 	hud.refresh_map(map_locations,map_people,{"phase":"outbound","location":"preview_shop","title":"Универсам","members":["a"],"remaining":8,"progress":0.5})
 	check(map_panel.depart.disabled and hud._city_map.expedition_progress==0.5,"live expedition blocks new departure and updates map")
 	check(map_panel.selected_id=="9e1e2480-a65c-434f-afa8-ed72b63ee4a7","live refresh preserves selection")
+	hud.refresh_map(map_locations,map_people,{},"Выход не подключён")
+	check(map_panel.depart.disabled and "Выход не подключён" in map_panel.feedback.text,"unsupported house displays actual departure blocker")
+	map_panel.depart.pressed.emit()
+	check(expedition_events.size()==1,"blocked expedition cannot emit a request")
 	hud.show_journal([{"time":"День 1","text":"Старое событие"},{"time":"День 2","text":"Новая вылазка"}])
 	var journal_search := hud._window.find_child("JournalSearch",true,false) as LineEdit
 	var journal_feed := hud._window.find_child("JournalFeed",true,false) as VBoxContainer
@@ -268,8 +272,10 @@ func run() -> void:
 		journal_search.text_changed.emit("вылазка")
 		check(journal_feed.get_child_count()==1,"journal search filters actual events")
 	var graph := {"title":"Незнакомец","subtitle":"Разговор","portrait":"","pages":{"root":{"question":"","lines":["Длинная реплика"],"choices":[{"label":"Узнать больше","next":"past"}]},"past":{"question":"Что случилось?","lines":["Ответ"],"choices":[{"label":"Помочь","action":"refugee:r:aid","enabled":true,"minutes":15,"detail":"Бинт"}]}}}
+	var window_events: Array[String] = []
+	hud.window_changed.connect(func(id): window_events.append(id))
 	hud.show_dialogue("a","Алексей",graph)
-	check(hud._window_name == "dialogue","dialogue window")
+	check(hud._window_name == "dialogue" and window_events.back()=="dialogue","dialogue window signals pause owner")
 	var dialogue_next := hud._window.find_child("DialogueChoice_1",true,false) as Button
 	check(dialogue_next!=null,"dialogue renders navigation choice")
 	if dialogue_next!=null: dialogue_next.pressed.emit()

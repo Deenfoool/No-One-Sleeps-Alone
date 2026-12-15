@@ -7,7 +7,7 @@ var measured:Dictionary={}
 var running:=false
 
 func sample(actor:CharacterBody3D,state:String)->void:
-	if actor.clock!=null and actor.clock.tactical_paused:return
+	if actor.clock!=null and actor.clock.is_paused():return
 	surfaces.clear()
 	if not actor.is_on_floor() or state not in ["idle","walk","hurt_idle","hurt_walk","run","jog","crouch_idle","crouch_walk"]:
 		anchors.clear()

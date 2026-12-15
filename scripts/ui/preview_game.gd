@@ -98,6 +98,7 @@ func _ready() -> void:
 	hud.personal_inventory_command.connect(_personal_command)
 	hud.system_menu_requested.connect(_pause)
 	hud.map_requested.connect(_map)
+	hud.window_changed.connect(func(id: String): session.clock.presentation_paused = id in ["dialogue","council"])
 	hud.construction_requested.connect(_construction_menu)
 	hud.factions_requested.connect(_factions_menu)
 	hud.council_requested.connect(_council_menu)
@@ -235,7 +236,7 @@ func _process(delta: float) -> void:
 func _update_atmosphere() -> void:
 	if session.weather.weather==null: return
 	var reading: bool = is_instance_valid(hud) and hud._window_name in ["dialogue","council"]
-	atmosphere.update(session.clock.elapsed_minutes,session.weather.weather.snapshot(),session.clock.tactical_paused or reading,float(session.clock.speed),zone=="home")
+	atmosphere.update(session.clock.elapsed_minutes,session.weather.weather.snapshot(),session.clock.is_paused() or reading,float(session.clock.speed),zone=="home")
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -317,7 +318,7 @@ func _present_sim_actor(node: SimActor,target: Vector3,present: bool,delta: floa
 		visual.player.speed_scale=0
 		if not present: return
 	var reading: bool = hud._window_name in ["dialogue","council"]
-	var paused: bool = session.clock.tactical_paused or reading
+	var paused: bool = session.clock.is_paused() or reading
 	var rate: float = stride*float(session.clock.speed)*session.clock.minutes_per_real_second
 	node.position = VisualMotion.follow_position(node.position,target,delta,rate,paused)
 	if reading:
@@ -347,7 +348,7 @@ func _sync_infected_markers(delta: float = 0.0) -> void:
 		_present_sim_actor(node,target,true,delta,.85)
 
 func _hud_state_key() -> Array:
-	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.tactical_paused,session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size()]
+	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.is_paused(),session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size()]
 
 func _refresh_hud_if_changed() -> void:
 	if _hud_key != _hud_state_key(): _update_hud()
@@ -374,11 +375,11 @@ func _update_hud() -> void:
 		var a: Dictionary = session.group.ai.snapshot(id)["active"]
 		var task: String = _task_label(id,a)
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.is_paused() else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
 	hud.set_tutorial(session.onboarding.info())
 	if hud._window_name=="map":
 		var data := _map_data()
-		hud.refresh_map(data["locations"],data["actors"],data["active"])
+		hud.refresh_map(data["locations"],data["actors"],data["active"],session.expedition_blocker())
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
@@ -419,7 +420,7 @@ func _task_label(id: String,active: Dictionary) -> String:
 	return str(LABELS.get(verb,"Выполняет действие"))
 
 func _toggle_tactical_pause() -> void:
-	if modal_pause: return
+	if modal_pause or session.clock.presentation_paused: return
 	session.clock.toggle_tactical_pause()
 	if not session.clock.tactical_paused: session.onboarding.mark("resume")
 	_update_hud()
@@ -591,7 +592,7 @@ func _construction_menu(message: String = "") -> void:
 	var name := ""
 	for p in session.profiles:
 		if p["id"] == actor: name = str(p["first_name"])
-	hud.show_construction(session.construction.view(),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message)
+	hud.show_construction(session.construction.view(),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message,session.construction_blocker())
 
 func _construction_command(verb: String,slot: String,blueprint: String) -> void:
 	var ok: bool = session.build_command(_builder(),verb,slot,blueprint)
@@ -624,7 +625,7 @@ func _map_data() -> Dictionary:
 
 func _map() -> void:
 	var data := _map_data()
-	hud.show_map(data["locations"],data["actors"],data["active"])
+	hud.show_map(data["locations"],data["actors"],data["active"],session.expedition_blocker())
 	session.onboarding.mark("map")
 
 func _depart(location: String,members: Array[String]) -> void:

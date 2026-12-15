@@ -409,6 +409,12 @@ func site_objects(location_id: String = "") -> Dictionary:
 	objects["shop_box"][1] = labels[1]
 	return objects
 
+func expedition_blocker() -> String:
+	return ""
+
+func construction_blocker() -> String:
+	return ""
+
 func map_locations() -> Array[Dictionary]:
 	var result := world.expeditions.known_locations()
 	var busy := not active_trip().is_empty() or not pending_departure.is_empty()
@@ -424,7 +430,8 @@ func inventory_access(id: String) -> bool:
 func storage_access(id: String) -> bool:
 	if not inventory_access(id) or actor_zone(id) != "home" or not positions.has(id): return false
 	if id in pending_departure.get("members",[]): return false
-	return positions[id].distance_to(point("home","shelf")) <= 1.5
+	var shelf = point("home","shelf")
+	return shelf is Vector2 and positions[id].distance_to(shelf) <= 1.5
 
 func inventory_peers(id: String) -> Array:
 	var result := []
@@ -550,6 +557,7 @@ func home_objects() -> Dictionary:
 	return result
 
 func build_command(actor: String,verb: String,slot: String,blueprint: String = "") -> bool:
+	if verb!="cancel" and not construction_blocker().is_empty(): return false
 	if not inventory_access(actor) or actor_zone(actor) != "home": return false
 	var ok := false
 	match verb:
@@ -1414,6 +1422,7 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 			if id in pending_departure.get("members",[]): _clear_departure()
 			pending_exits.erase(world.expeditions.trip_of(id))
 		"depart":
+			if not expedition_blocker().is_empty(): return false
 			if not pending_departure.is_empty() or not active_trip().is_empty() or world.expeditions._location_locks.has(cmd["location"]): return false
 			var loc := world.expeditions.location(str(cmd["location"]))
 			if loc == null or not loc.discovered or not loc.reachable: return false

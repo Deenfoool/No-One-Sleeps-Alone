@@ -166,6 +166,7 @@ func _context(target:String,at:Vector2)->void:
 	if zone!="home":super._context(target,at);return
 	if selected.is_empty():return
 	var id:String=selected[0];var h=session as HouseSession
+	if h.actor_zone(id)!="home" or not h.group.get_state(id).is_alive(): return
 	h._refresh(id)
 	var options:Array=[]
 	for offer in h.group.ai.available_offers(id):
@@ -209,7 +210,7 @@ func _unhandled_input(event:InputEvent)->void:
 	_move_selected(p,event)
 
 func _depart(_location:String,_members:Array[String])->void:
-	status.text="Вылазки доступны в техническом полигоне; эта сцена проверяет дом и переходы между этажами."
+	status.text=session.expedition_blocker()
 
 func _create_house_session()->Node:
 	return HouseSession.new()
@@ -229,5 +230,6 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	if selected.is_empty():return
 	var accepted:bool=false
 	for id in selected:
-		accepted=session.request_move(id,p,event.shift_pressed) or accepted
+		if session.actor_zone(id)=="home" and session.group.get_state(id).is_alive():
+			accepted=session.request_move(id,p,event.shift_pressed) or accepted
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."

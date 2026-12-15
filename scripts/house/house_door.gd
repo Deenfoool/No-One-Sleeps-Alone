@@ -35,7 +35,7 @@ func set_open(value:bool,immediate:bool=false)->void:
 
 func _process(delta:float)->void:
 	if clock!=null:
-		player.speed_scale=0 if clock.tactical_paused else float(clock.speed)
-		if clock.tactical_paused:return
+		player.speed_scale=0 if clock.is_paused() else float(clock.speed)
+		if clock.is_paused():return
 		delta*=float(clock.speed)
 	progress=move_toward(progress,1 if opened else 0,delta/.55)

@@ -33,6 +33,15 @@ func _initialize() -> void:
 	check(clock.tactical_paused,"idempotent pause")
 	clock.set_tactical_pause(false)
 	check(not clock.tactical_paused,"explicit resume")
+	var before_dialogue: int = clock.elapsed_minutes
+	clock.presentation_paused = true
+	clock.advance(10.0)
+	check(clock.elapsed_minutes==before_dialogue and clock.is_paused() and not clock.tactical_paused,"dialogue freezes time without changing saved tactical pause")
+	clock.set_tactical_pause(true)
+	clock.presentation_paused = false
+	check(clock.is_paused(),"dialogue close preserves player pause")
+	clock.set_tactical_pause(false)
+	check(not clock.is_paused(),"resume after both pause reasons cleared")
 	clock.elapsed_minutes = 450
 	check(clock.period() == "Рассвет","dawn boundary")
 	clock.elapsed_minutes = 510

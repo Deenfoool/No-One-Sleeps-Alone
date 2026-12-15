@@ -10,6 +10,8 @@ const MAX_FRAME_SECONDS := 0.25
 var elapsed_minutes: int = 0
 var speed: int = 1
 var tactical_paused: bool = false
+# Transient dialogue/council pause, deliberately excluded from save data.
+var presentation_paused: bool = false
 var minutes_per_real_second: float = 1.0
 var _fraction: float = 0.0
 
@@ -45,8 +47,11 @@ func set_tactical_pause(value: bool) -> void:
 func toggle_tactical_pause() -> void:
 	set_tactical_pause(not tactical_paused)
 
+func is_paused() -> bool:
+	return tactical_paused or presentation_paused
+
 func advance(real_seconds: float) -> void:
-	if tactical_paused or not is_finite(real_seconds) or real_seconds <= 0.0 or not is_finite(minutes_per_real_second) or minutes_per_real_second <= 0.0:
+	if is_paused() or not is_finite(real_seconds) or real_seconds <= 0.0 or not is_finite(minutes_per_real_second) or minutes_per_real_second <= 0.0:
 		return
 	var increment: float = real_seconds * minutes_per_real_second * speed
 	if not is_finite(increment) or not is_finite(_fraction+increment): return
@@ -55,7 +60,7 @@ func advance(real_seconds: float) -> void:
 		_fraction -= 1.0
 		elapsed_minutes += 1
 		minute_changed.emit(day(), hour(), minute())
-		if tactical_paused:
+		if is_paused():
 			_fraction = fmod(_fraction,1.0)
 			break
 

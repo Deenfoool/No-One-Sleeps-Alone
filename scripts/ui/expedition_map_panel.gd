@@ -23,11 +23,14 @@ var trip: VBoxContainer
 var feedback: Label
 var depart: Button
 var _actor_rows: Dictionary = {}
+var departure_blocker: String = ""
 
-func build(locations: Array,people: Array,current: Dictionary,callback: Callable,initial: Array[String],width: float) -> void:
+func build(locations: Array,people: Array,current: Dictionary,callback: Callable,initial: Array[String],width: float,blocker: String = "") -> void:
+	departure_blocker = blocker
 	request = callback
 	members.assign(initial)
-	var split: BoxContainer = VBoxContainer.new() if width<1000 else HBoxContainer.new()
+	var split := BoxContainer.new()
+	split.vertical = width<1000
 	split.add_theme_constant_override("separation",16)
 	add_child(split)
 	var map_column := VBoxContainer.new()
@@ -35,7 +38,7 @@ func build(locations: Array,people: Array,current: Dictionary,callback: Callable
 	split.add_child(map_column)
 	UI.section(map_column,"Город")
 	map = Map.new()
-	map.custom_minimum_size = Vector2(350,clampf(width*0.32,350,480))
+	map.custom_minimum_size = Vector2(300,clampf(width*0.32,300,480))
 	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_column.add_child(map)
 	map.location_selected.connect(_choose)
@@ -53,7 +56,7 @@ func build(locations: Array,people: Array,current: Dictionary,callback: Callable
 		entry.add_child(UI.label(pair[0],14,UI.MUTED))
 	map_column.add_child(UI.wrap_label("Опасность по карте ориентировочная. Пунктир показывает направление, а не точный путь по улицам.",UI.MUTED,15))
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 340
+	side.custom_minimum_size.x = 320
 	split.add_child(side)
 	UI.section(side,"Место назначения")
 	picker = OptionButton.new()
@@ -74,6 +77,8 @@ func build(locations: Array,people: Array,current: Dictionary,callback: Callable
 	side.add_child(depart)
 	trip = UI.panel(map_column)
 	trip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	resized.connect(func():
+		if size.x>0: split.vertical=size.x<1000)
 	update_data(locations,people,current)
 	if not active.is_empty():
 		var marker := _map_id(str(active.get("location","")))
@@ -226,10 +231,12 @@ func _refresh() -> void:
 	for person in actors:
 		if str(person.get("id","")) in members: free += int(person.get("free",0))
 	var runtime := _runtime()
-	var blocked := not active.is_empty() or bool(runtime.get("busy",false))
+	var blocked := not departure_blocker.is_empty() or not active.is_empty() or bool(runtime.get("busy",false))
 	depart.disabled = members.is_empty() or members.size()>4 or runtime.is_empty() or not bool(runtime.get("reachable",false)) or blocked
-	var hint := " · Группа уже в вылазке" if blocked else (" · Выберите место назначения" if runtime.is_empty() else "")
+	var hint := "\n"+departure_blocker if not departure_blocker.is_empty() else ("\nГруппа уже в вылазке" if blocked else ("\nВыберите место назначения" if runtime.is_empty() else ""))
 	feedback.text = "%d / 4 участников · %.1f кг свободно%s" % [members.size(),float(free)/1000.0,hint]
+	feedback.add_theme_color_override("font_color",UI.AMBER if not departure_blocker.is_empty() else UI.MUTED)
+	depart.tooltip_text = departure_blocker
 
 func _depart() -> void:
 	if depart.disabled: return

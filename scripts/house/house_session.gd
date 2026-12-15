@@ -61,13 +61,43 @@ func point(where:String,target:String)->Variant:
 	else:return null
 	return Vector2(p.x,p.z)
 
+func expedition_blocker() -> String:
+	return "Вылазки из этого убежища ещё не подключены к физическому выходу."
+
+func construction_blocker() -> String:
+	return "Для этого убежища ещё не размечены места строительства."
+
+func storage_access(id: String) -> bool:
+	if not inventory_access(id) or actor_zone(id)!="home" or not positions3d.has(id): return false
+	if id in pending_departure.get("members",[]): return false
+	var at: Vector3 = positions3d[id]
+	for target in object_points:
+		var obj = home.shelter.get_object(target)
+		if obj==null or obj.kind!="storage" or not obj.usable(): continue
+		var point3d: Vector3 = object_points[target]
+		if absf(at.y-point3d.y)<=.4 and routes.room_at(at)==obj.room_id and at.distance_to(point3d)<=1.5: return true
+	return false
+
+func inventory_peers(id: String) -> Array:
+	if actor_zone(id)!="home": return super.inventory_peers(id)
+	var result: Array = []
+	if not inventory_access(id) or not positions3d.has(id): return result
+	var at: Vector3 = positions3d[id]
+	for p in profiles:
+		var other := str(p["id"])
+		if other==id or not inventory_access(other) or actor_zone(other)!="home" or not positions3d.has(other): continue
+		var other_at: Vector3 = positions3d[other]
+		if absf(at.y-other_at.y)<=.4 and routes.room_at(at)==routes.room_at(other_at) and at.distance_to(other_at)<=1.5:
+			result.append({"id":other,"name":str(p["first_name"])})
+	return result
+
 func _refresh(id:String)->void:
 	if actor_zone(id)!="home":super._refresh(id);return
-	if group.get_state(id)==null:return
+	if group.get_state(id)==null or not group.get_state(id).is_alive():return
 	var known:Dictionary={}
 	for target in object_points:known[target]={"travel":45}
 	home.actions.set_access(id,known)
-	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));group.ai.set_offers(id,offers)
+	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));offers.append_array(_personal_offers(id));group.ai.set_offers(id,offers)
 
 func request_move(id:String,p:Vector3,append:bool)->bool:
 	if not p.is_finite() or not positions3d.has(id):return false
@@ -76,7 +106,7 @@ func request_move(id:String,p:Vector3,append:bool)->bool:
 	return apply_command({"kind":"order","actor":id,"action":"preview:move:"+target,"append":append})
 
 func _travel(id:String,token:String,target:String)->void:
-	if actor_zone(id)!="home":super._travel(id,token,target);return
+	if actor_zone(id)!="home" or target=="personal:self":super._travel(id,token,target);return
 	var p:Vector3
 	if points.has(target):p=points[target]
 	elif object_points.has(target):p=object_points[target]

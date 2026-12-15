@@ -236,13 +236,16 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	var mode:String="crouch" if event.alt_pressed else "run" if event.ctrl_pressed else "walk"
 	var accepted:bool=false
 	for id in selected:
-		if session.actor_zone(id)==zone:
+		if session.actor_zone(id)==zone and session.group.get_state(id).is_alive():
 			accepted=session.request_move_mode(id,point,event.shift_pressed,mode) or accepted
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."
 
 func _context(target:String,at:Vector2)->void:
+	if zone!="home":super._context(target,at);return
 	if selected.is_empty():return
-	var id:String=selected[0];session._refresh(id);var options:Array=[]
+	var id:String=selected[0]
+	if session.actor_zone(id)!="home" or not session.group.get_state(id).is_alive():return
+	session._refresh(id);var options:Array=[]
 	for offer in session.group.ai.available_offers(id):
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
@@ -281,7 +284,7 @@ func _physics_process(delta:float)->void:
 		doors.Stove_Firebox_Door.presentation_open=held_open
 	var heater=session.home.shelter.get_object("cottage_heater")
 	var burning:bool=heater!=null and heater.switched_on and (session.home.shelter.stock.amount("wood")>0 or session.home.shelter._burn.has("cottage_heater"))
-	if not session.clock.tactical_paused:fire_seconds+=delta*session.clock.speed
+	if not session.clock.is_paused():fire_seconds+=delta*session.clock.speed
 	if is_instance_valid(fire_light):fire_light.light_energy=1.12*(.9+.08*sin(fire_seconds*17)+.055*sin(fire_seconds*7.7)) if burning else 0
 	for mesh in fire_meshes:mesh.visible=burning
 	var frame:int=int(fire_seconds*12)%25
