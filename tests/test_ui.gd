@@ -217,6 +217,16 @@ func run() -> void:
 		check(new_priority != null and new_priority.is_visible_in_tree(),"priority controls visible on duties tab")
 		if new_priority != null: new_priority.pressed.emit()
 		check(duty_events == [["a","cooking",1]],"direct priority emits original duty contract")
+	var matrix_data:Dictionary={"actors":[{"id":"a","name":"Алексей","alive":true,"ai_enabled":true,"autonomous":true,"priorities":{"cooking":2},"jobs":{"cooking":{"skill":"8","reason":"Работа доступна."}}}],"guard_supported":false,"stock":{"meal":2},"targets":{"meal":8,"water":6,"wood":3,"fuel":2}}
+	hud.show_duties(matrix_data)
+	var cell:=hud._window.find_child("DutyCell_a_cooking",true,false) as Button
+	var guard:=hud._window.find_child("DutyCell_a_guard",true,false) as Button
+	check(cell!=null and cell.text=="2" and guard!=null and guard.disabled,"group priorities and unsupported guard")
+	if cell!=null:cell.pressed.emit()
+	check(duty_events.back()==["a","cooking",3],"group priority emits original contract")
+	matrix_data["actors"][0]["priorities"]["cooking"]=3
+	hud.refresh_duties(matrix_data)
+	check(hud._window.find_child("DutyCell_a_cooking",true,false)==cell and cell.text=="3","live refresh retains matrix controls")
 	var item_art = preload("res://scripts/ui/item_art.gd")
 	var item_catalog = preload("res://scripts/inventory/item_catalog.gd")
 	for item_id in item_catalog.ITEMS:

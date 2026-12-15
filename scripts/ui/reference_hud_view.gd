@@ -348,6 +348,7 @@ func _days_word(value:int)->String:
 
 func show_tasks()->void:
 	var column:VBoxContainer=owner_ui._open_window("tasks","Задачи группы")
+	column.add_child(ThemeSource.button("Назначения группы",func():owner_ui.duties_requested.emit()))
 	ThemeSource.section(column,"Цель кампании")
 	column.add_child(ThemeSource.wrap_label(tasks_label.text,ThemeSource.TEXT,22))
 	if not warnings.is_empty():

@@ -3,6 +3,8 @@ extends Control
 const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const DutyPanel = preload("res://scripts/ui/duty_panel.gd")
+const DutyMatrix=preload("res://scripts/ui/duty_matrix.gd")
+var _duty_matrix:DutyMatrix
 const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
 const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
 const ItemArt = preload("res://scripts/ui/item_art.gd")
@@ -46,6 +48,8 @@ signal main_menu_requested
 signal slot_save_requested(slot: String)
 signal slot_load_requested(slot: String)
 signal slot_back_requested
+signal duties_requested
+signal dossier_requested(actor: String)
 signal duty_changed(actor: String,job: String,priority: int)
 signal autonomy_changed(actor: String,enabled: bool)
 signal orders_cancel_requested(actor: String)
@@ -162,6 +166,7 @@ func close_window() -> void:
 	_window = null
 	_city_map = null
 	_expedition_panel = null
+	_duty_matrix=null
 	var had_window := not _window_name.is_empty()
 	_window_name = ""
 	if had_window: window_changed.emit("")
@@ -220,6 +225,7 @@ func _layout_window() -> void:
 		"map":desired_width=1440;desired_height=820
 		"inventory","journal","tasks":desired_width=740;desired_height=540
 		"dossier":desired_width=860;desired_height=650
+		"duties":desired_width=1090;desired_height=690
 		"personal_inventory","construction":desired_width=930;desired_height=690
 		"dialogue","council":desired_width=940;desired_height=720
 		"factions":desired_width=880;desired_height=650
@@ -330,7 +336,17 @@ func _switch_dossier_tab(pages: Array[Control],index: int) -> void:
 		var scroll := _window.get_parent() as ScrollContainer
 		if scroll != null: scroll.set_deferred("scroll_vertical",0)
 
+func show_duties(data: Dictionary) -> void:
+	var root:=_open_window("duties","НАЗНАЧЕНИЯ ГРУППЫ")
+	_duty_matrix=DutyMatrix.new()
+	root.add_child(_duty_matrix)
+	_duty_matrix.build(data,func(actor,job,value):duty_changed.emit(actor,job,value),func(actor,value):autonomy_changed.emit(actor,value),func(meals,wood,fuel):reserve_changed.emit(meals,wood,fuel),func(value):water_target_changed.emit(value),func(actor):dossier_requested.emit(actor))
+
+func refresh_duties(data:Dictionary)->void:
+	if _window_name=="duties" and is_instance_valid(_duty_matrix):_duty_matrix.refresh(data)
+
 func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> void:
+	v.add_child(UI.button("Назначения всей группы",func():duties_requested.emit()))
 	UI.section(v,"Текущее решение")
 	var decision := UI.panel(v)
 	decision.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

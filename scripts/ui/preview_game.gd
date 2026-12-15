@@ -121,14 +121,21 @@ func _ready() -> void:
 	hud.slot_save_requested.connect(_choose_save)
 	hud.slot_load_requested.connect(_choose_load)
 	hud.slot_back_requested.connect(_pause)
-	hud.duty_changed.connect(func(actor,job,value): session.home.actions.duties.set_priority(actor,job,value); session._refresh(actor))
+	hud.duties_requested.connect(_show_duties)
+	hud.dossier_requested.connect(_dossier)
+	hud.duty_changed.connect(func(actor,job,value):
+		if session.home.actions.duties.set_priority(actor,job,value):session._refresh(actor)
+		_refresh_duties())
 	hud.autonomy_changed.connect(func(actor,value):
-		if session.actor_zone(actor)!="road" and session.group.ai.set_autonomous(actor,value):session._refresh(actor))
+		if session.actor_zone(actor)!="road" and session.group.ai.set_autonomous(actor,value):session._refresh(actor)
+		_refresh_duties())
 	hud.orders_cancel_requested.connect(func(actor):
 		if session.apply_command({"kind":"cancel","actor":actor}):status.text="Приказы отменены."
 		_update_hud())
-	hud.reserve_changed.connect(func(meals,wood,fuel): session.home.actions.duties.set_targets(meals,wood,fuel))
-	hud.water_target_changed.connect(func(value): session.home.actions.duties.set_water_target(value))
+	hud.reserve_changed.connect(func(meals,wood,fuel):
+		if session.home.actions.duties.set_targets(meals,wood,fuel):_refresh_home_duties())
+	hud.water_target_changed.connect(func(value):
+		if session.home.actions.duties.set_water_target(value):_refresh_home_duties())
 	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
 	hud.critical_pause_changed.connect(func(value): session.critical.enabled = value)
 	session.critical_alert.connect(func(message): status.text = message)
@@ -363,7 +370,7 @@ func _sync_infected_markers(delta: float = 0.0) -> void:
 		_present_sim_actor(node,target,true,delta,.85)
 
 func _hud_state_key() -> Array:
-	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.is_paused(),session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size()]
+	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.is_paused(),session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size(),session.home.actions.duties.meal_target,session.home.actions.duties.water_target,session.home.actions.duties.wood_reserve,session.home.actions.duties.fuel_reserve]
 
 func _refresh_hud_if_changed() -> void:
 	if _hud_key != _hud_state_key(): _update_hud()
@@ -400,6 +407,7 @@ func _update_hud() -> void:
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id),"flags":session.critical_flags(id),"action":a,"zone":session.actor_zone(id),"shortcut":shortcut,"queued":ai_state["queue"].size(),"vitals":{"satiety":s.satiety,"energy":s.energy,"body_temperature":s.body_temperature,"pain":s.pain,"fear":s.fear}})
 	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.is_paused() else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected,{"meal":session.home.actions.duties.meal_target,"water":session.home.actions.duties.water_target,"wood":session.home.actions.duties.wood_reserve,"fuel":session.home.actions.duties.fuel_reserve})
 	hud.set_tutorial(session.onboarding.info())
+	_refresh_duties()
 	if hud._window_name=="map":
 		var data := _map_data()
 		hud.refresh_map(data["locations"],data["actors"],data["active"],session.expedition_blocker())
@@ -539,6 +547,81 @@ func _queued_action_label(action: String) -> String:
 	if verb.begins_with("take:"):return "Собрать "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
 	if verb.begins_with("treat:"):return "Обработать травму"
 	return str(LABELS.get(verb,action))
+
+func _refresh_home_duties() -> void:
+	for p in session.profiles:
+		if session.actor_zone(str(p["id"]))=="home":session._refresh(str(p["id"]))
+	_refresh_duties()
+
+func _show_duties() -> void:
+	hud.show_duties(_duties_data())
+
+func _refresh_duties() -> void:
+	if hud._window_name=="duties":hud.refresh_duties(_duties_data())
+
+func _duties_data() -> Dictionary:
+	var policy=session.home.actions.duties
+	var actors:Array=[]
+	var skills_for:Dictionary={"cooking":["cooking"],"heating":["construction"],"water":["cooking"],"repair":["mechanics"],"craft":["medicine","mechanics"],"guard":[]}
+	var skill_names:Dictionary={"cooking":"Готовка","construction":"Строительство","mechanics":"Механика","medicine":"Медицина"}
+	for p in session.profiles:
+		var id:String=p["id"]
+		var state=session.group.get_state(id)
+		var ai:Dictionary=session.group.ai.snapshot(id)
+		var active:Dictionary=ai.get("active",{})
+		var place:String=session.actor_zone(id)
+		var jobs:Dictionary={}
+		var offers:Array=session.group.ai.available_offers(id) if place=="home" and state.is_alive() else []
+		for job in policy.JOBS:
+			var key:String=job
+			var skill:Array=[]
+			var skill_detail:Array[String]=[]
+			for skill_id in skills_for[key]:
+				var level:int=int(p.get("skills",{}).get(skill_id,0))
+				skill.append(str(level))
+				skill_detail.append("%s: %d/20" % [skill_names[skill_id],level])
+			var reason:String=""
+			var running:=false
+			if not state.is_alive():reason="Персонаж погиб."
+			elif key=="guard" and not session.guard_supported():reason="Оборона этого убежища ещё не подключена."
+			elif place!="home":reason="Персонаж вне убежища."
+			elif not ai.get("enabled",false):reason="Управление временно отключено."
+			elif not ai.get("autonomous",true):reason="Обычная автономия отключена."
+			elif policy.priority(id,key)==0:reason="Обязанность не назначена."
+			elif key=="guard" and session.clock.period() not in ["Ночь","Сумерки"]:reason="Дежурство назначается на ночь."
+			else:
+				var count:=0
+				var needed:=0
+				var ready:=0
+				var waiting:=0
+				var blocked:Array[String]=[]
+				for offer in offers:
+					if policy.applies_to(offer,session.home.shelter)!=key:continue
+					count+=1
+					if not (key=="guard" or policy.demand(offer,session.home.shelter)):continue
+					needed+=1
+					running=running or active.get("action_id","")==offer.id
+					var availability:Dictionary=session.group.ai.order_availability(id,offer,session.group._contexts.get(id))
+					if availability.get("enabled",false):
+						if availability.get("waiting",false):waiting+=1
+						else:ready+=1
+					else:
+						var code:String=availability.get("reason","target_unavailable")
+						var detail:String=Session.Explain.reason(code)
+						if code=="target_unavailable":
+							detail=str(session.home.actions.describe_action(id,offer.target_id,offer.id.get_slice("|",1)).get("reason",detail))
+						if not detail.is_empty() and detail not in blocked:blocked.append(detail)
+				if running:reason="Выполняет эту обязанность."
+				elif count==0:reason="Нет подходящего оборудования или точки работы."
+				elif needed==0:reason="Сейчас нет требуемой работы: запас, температура или состояние в норме либо защищён резерв."
+				elif ready>0:reason="Работа доступна. ИИ учитывает нужды, приказы, риск и расстояние."
+				elif waiting>0:reason="Ожидает освобождения оборудования."
+				else:reason="; ".join(blocked) if not blocked.is_empty() else "Работа пока недоступна."
+			jobs[key]={"skill":"/".join(skill) if not skill.is_empty() else "—","skill_detail":"; ".join(skill_detail),"reason":reason,"active":running}
+		var decision:String=_task_label(id,active)
+		if active.is_empty():decision=Session.Explain.reason(str(ai.get("last_reason","no_available_action")))
+		actors.append({"id":id,"name":p["first_name"],"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"task":_task_label(id,active),"decision":decision,"location":{"home":"Убежище","site":"Вылазка","road":"В пути"}.get(place,place),"alive":state.is_alive(),"ai_enabled":ai.get("enabled",false) and place!="road","autonomous":ai.get("autonomous",false),"priorities":policy.priorities.get(id,{}).duplicate(),"jobs":jobs})
+	return {"actors":actors,"guard_supported":session.guard_supported(),"stock":session.home.shelter.stock.snapshot(),"targets":{"meal":policy.meal_target,"water":policy.water_target,"wood":policy.wood_reserve,"fuel":policy.fuel_reserve}}
 
 func _dossier(id: String) -> void:
 	for p in session.profiles:
