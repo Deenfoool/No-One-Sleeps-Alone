@@ -9,6 +9,9 @@ const COLORS := {"unknown":Color("#aeb6bf"),"low":Color("#97c5a1"),"medium":Colo
 var selected_id: String = ""
 var hovered_id: String = ""
 var map_texture: Texture2D
+var expedition_id := ""
+var expedition_phase := ""
+var expedition_progress := -1.0
 
 func _ready() -> void:
 	map_texture = Art.texture(Art.MAP)
@@ -56,6 +59,13 @@ func set_selected(id: String) -> void:
 	selected_id = id
 	queue_redraw()
 
+func set_expedition(id: String,phase: String,progress: float) -> void:
+	if expedition_id==id and expedition_phase==phase and is_equal_approx(expedition_progress,progress): return
+	expedition_id = id
+	expedition_phase = phase
+	expedition_progress = progress
+	queue_redraw()
+
 func _clear_hover() -> void:
 	hovered_id = ""
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -98,6 +108,18 @@ func _draw() -> void:
 		var start := rect.position+City.center(City.HOME)*rect.size
 		var finish := rect.position+City.center(selected_id)*rect.size
 		draw_dashed_line(start,finish,Color("#d6e0e3c9"),2.0,7.0,true)
+	if not expedition_id.is_empty() and not Data.find(expedition_id).is_empty():
+		var start := rect.position+City.center(City.HOME)*rect.size
+		var finish := rect.position+City.center(expedition_id)*rect.size
+		draw_dashed_line(start,finish,UI.AMBER,2.4,8.0,true)
+		var progress := clampf(expedition_progress,0.0,1.0)
+		var marker := finish
+		match expedition_phase:
+			"preparing","awaiting_return": marker = start
+			"outbound": marker = start.lerp(finish,progress)
+			"returning": marker = finish.lerp(start,progress)
+		draw_circle(marker,8.0,Color("#172026"))
+		draw_circle(marker,5.0,UI.AMBER)
 	var label_id := hovered_id if not hovered_id.is_empty() else selected_id
 	var loc := Data.find(label_id)
 	if loc.is_empty(): return

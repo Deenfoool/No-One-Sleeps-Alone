@@ -303,6 +303,9 @@ func _update_hud() -> void:
 		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
 	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.tactical_paused else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
 	hud.set_tutorial(session.onboarding.info())
+	if hud._window_name=="map":
+		var data := _map_data()
+		hud.refresh_map(data["locations"],data["actors"],data["active"])
 	var has_site: bool = false
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
@@ -522,16 +525,33 @@ func _construction_command(verb: String,slot: String,blueprint: String) -> void:
 	_construction_menu("Приказ принят." if ok else "Недоступно: проверьте материалы, место и выбранного героя.")
 	_update_hud()
 
-func _map() -> void:
+func _map_data() -> Dictionary:
 	var actors: Array = []
 	for p in session.profiles:
 		var id: String = p["id"]
-		actors.append({"id":id,"name":p["first_name"],"available":session.actor_zone(id) == "home" and session.group.get_state(id).is_alive()})
+		var state = session.group.get_state(id)
+		var alive: bool = state.is_alive()
+		var home: bool = session.actor_zone(id)=="home"
+		var enabled: bool = session.group.ai.enabled(id)
+		var pack = session.inventories.get(id)
+		var reason := "Погиб" if not alive else ("Вне убежища" if not home else ("Недоступен" if not enabled else ""))
+		actors.append({"id":id,"name":p["first_name"],"available":alive and home and enabled,"reason":reason,"health":state.health,"free":pack.free_weight() if pack!=null else 0,"portrait_id":p["appearance"].get("portrait_id","")})
 	var active: Dictionary = session.active_trip()
 	if active.is_empty() and not session.pending_departure.is_empty():
-		active = {"phase":"preparing","location":session.pending_departure["location"]}
-	if not active.is_empty(): active["title"] = session.world.expeditions.location(active["location"]).title
-	hud.show_map(session.map_locations(),actors,active)
+		active = {"phase":"preparing","location":session.pending_departure["location"],"members":session.pending_departure["members"]}
+	if not active.is_empty():
+		var loc = session.world.expeditions.location(str(active["location"]))
+		active["title"] = loc.title if loc!=null else str(active["location"])
+		if active.get("phase","") in ["outbound","returning"]:
+			active["progress"] = 1.0-float(active.get("remaining",0))/maxf(1.0,float(active.get("leg_minutes",1)))
+		if active.has("id"):
+			active["cargo_weight"] = session.world.expeditions.cargo_weight(str(active["id"]))
+			active["cargo_capacity"] = session.world.expeditions.cargo_capacity_grams(str(active["id"]))
+	return {"locations":session.map_locations(),"actors":actors,"active":active}
+
+func _map() -> void:
+	var data := _map_data()
+	hud.show_map(data["locations"],data["actors"],data["active"])
 	session.onboarding.mark("map")
 
 func _depart(location: String,members: Array[String]) -> void:

@@ -233,6 +233,21 @@ func run() -> void:
 	check(is_instance_valid(hud._city_map),"interactive map constructed")
 	hud._city_map.set_selected("79c88138-3021-45bd-8bf1-7fc26af3c260")
 	check(hud._city_map.selected_id == "79c88138-3021-45bd-8bf1-7fc26af3c260","shelter selection")
+	var map_locations := [{"id":"preview_shop","title":"Универсам","discovered":true,"reachable":true,"busy":false,"estimate_minutes":15,"searched":0,"containers":2}]
+	var map_people := [{"id":"a","name":"Алексей","available":true,"health":80,"free":9000}]
+	hud.show_map(map_locations,map_people)
+	var expedition_events: Array = []
+	hud.expedition_requested.connect(func(location,members): expedition_events.append([location,members]))
+	var map_panel = hud._expedition_panel
+	map_panel._choose("9e1e2480-a65c-434f-afa8-ed72b63ee4a7")
+	var member_check := hud._window.find_child("MapMember_a",true,false) as CheckBox
+	if member_check!=null: member_check.button_pressed = true
+	check(not map_panel.depart.disabled,"reachable location and selected group allow departure")
+	map_panel.depart.pressed.emit()
+	check(expedition_events == [["preview_shop",["a"]]],"map preserves expedition command and alias")
+	hud.refresh_map(map_locations,map_people,{"phase":"outbound","location":"preview_shop","title":"Универсам","members":["a"],"remaining":8,"progress":0.5})
+	check(map_panel.depart.disabled and hud._city_map.expedition_progress==0.5,"live expedition blocks new departure and updates map")
+	check(map_panel.selected_id=="9e1e2480-a65c-434f-afa8-ed72b63ee4a7","live refresh preserves selection")
 	hud.show_journal([])
 	var graph := {"title":"Незнакомец","subtitle":"Разговор","portrait":"","pages":{"root":{"question":"","lines":["Длинная реплика"],"choices":[{"label":"Узнать больше","next":"past"}]},"past":{"question":"Что случилось?","lines":["Ответ"],"choices":[{"label":"Помочь","action":"refugee:r:aid","enabled":true,"minutes":15,"detail":"Бинт"}]}}}
 	hud.show_dialogue("a","Алексей",graph)

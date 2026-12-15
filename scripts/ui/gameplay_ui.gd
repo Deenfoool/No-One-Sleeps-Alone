@@ -12,6 +12,8 @@ var _construction_selection: Dictionary = {}
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
+const ExpeditionMapPanel = preload("res://scripts/ui/expedition_map_panel.gd")
+var _expedition_panel: ExpeditionMapPanel
 const ReferenceHud = preload("res://scripts/ui/reference_hud_view.gd")
 var _reference:Control
 const CityData = preload("res://scripts/ui/city_map_data.gd")
@@ -149,6 +151,7 @@ func close_window() -> void:
 	_overlay = null
 	_window = null
 	_city_map = null
+	_expedition_panel = null
 	_window_name = ""
 	if is_instance_valid(_tutorial_panel): _tutorial_panel.visible = _tutorial_active and _hud.visible
 
@@ -200,7 +203,7 @@ func _layout_window() -> void:
 	var desired_height:float=620.0
 	match _window_name:
 		"pause":desired_width=440;desired_height=590
-		"map":desired_width=1120;desired_height=730
+		"map":desired_width=1440;desired_height=820
 		"inventory","journal","tasks":desired_width=740;desired_height=540
 		"dossier":desired_width=860;desired_height=650
 		"personal_inventory","construction":desired_width=930;desired_height=690
@@ -508,105 +511,16 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
 
 func show_map(locations: Array,actors: Array,active: Dictionary = {}) -> void:
-	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")
-	var row:BoxContainer=VBoxContainer.new() if size.x<1000 else HBoxContainer.new()
-	row.add_theme_constant_override("separation",16)
-	v.add_child(row)
-	_city_map = CityMap.new()
-	_city_map.custom_minimum_size = Vector2(360,420)
-	_city_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_city_map)
-	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 290
-	row.add_child(side)
-	side.add_child(UI.label("ЛОКАЦИЯ",20,UI.AMBER))
-	var picker := OptionButton.new()
-	picker.add_item("Выберите здание")
-	var ids: Array[String] = [""]
-	for loc in CityData.locations():
-		ids.append(str(loc["id"]))
-		picker.add_item(str(loc["name"]))
-	side.add_child(picker)
-	var title := UI.wrap_label("Выберите здание на карте",UI.AMBER,24)
-	side.add_child(title)
-	var detail := UI.wrap_label("ЛКМ по контуру здания или жилого района.",UI.MUTED,18)
-	side.add_child(detail)
-	var members: Array[String] = []
-	var known: Dictionary = {}
-	for loc in locations:
-		if bool(loc.get("discovered",false)):
-			known[str(loc.get("id",""))] = loc
-	var state := {"runtime_id":""}
-	if not active.is_empty():
-		var phase := str(active.get("phase",""))
-		side.add_child(UI.wrap_label("Текущая вылазка: "+str(active.get("title",""))+" · "+str({"outbound":"В пути","returning":"Возвращение","on_site":"На месте","awaiting_entry":"Прибытие","missing":"Нет связи","awaiting_return":"У убежища","preparing":"Сбор группы"}.get(phase,phase)),UI.AMBER))
-		if phase in ["outbound","returning"]: side.add_child(UI.label("Осталось %d мин" % int(active.get("remaining",0))))
-	side.add_child(UI.label("ГРУППА",20,UI.AMBER))
-	var feedback := UI.wrap_label("Выберите хотя бы одного участника.",UI.MUTED,18)
-	var depart := UI.button("Отправить группу",func(): _request_expedition(str(state["runtime_id"]),members),true)
-	var refresh := func():
-		var runtime_id: String = str(state["runtime_id"])
-		var runtime: Dictionary = known.get(runtime_id,{})
-		depart.disabled = members.is_empty() or members.size() > 4 or runtime.is_empty() or not bool(runtime.get("reachable",false)) or bool(runtime.get("busy",false))
-		feedback.text = "Участников: %d / 4" % members.size() if not members.is_empty() else "Выберите хотя бы одного участника."
-	for a in actors:
-		var id: String = str(a.get("id",""))
-		if id.is_empty(): continue
-		var b := CheckBox.new()
-		b.text = str(a.get("name",id))
-		b.disabled = not bool(a.get("available",false))
-		b.toggled.connect(func(on):
-			if on and id not in members: members.append(id)
-			elif not on: members.erase(id)
-			refresh.call())
-		side.add_child(b)
-	side.add_child(feedback)
-	side.add_child(depart)
-	var choose := func(id: String):
-		_city_map.set_selected(id)
-		picker.select(maxi(0,ids.find(id)))
-		var loc := CityData.find(id)
-		state["runtime_id"] = ""
-		if loc.is_empty():
-			title.text = "Выберите здание на карте"
-			detail.text = "ЛКМ по контуру здания или жилого района."
-		else:
-			title.text = str(loc["name"])
-			var runtime_id := CityData.runtime_id(id,known)
-			var runtime: Dictionary = known.get(runtime_id,{})
-			state["runtime_id"] = runtime_id if not runtime.is_empty() else ""
-			var lines: Array[String] = [str(CityData.CATEGORY_LABELS.get(loc["type"],loc["type"]))]
-			if loc["type"] == "shelter":
-				lines.append("Дом группы. Здесь начинается вылазка.")
-			else:
-				lines.append("Опасность по карте: "+str(CityData.DANGER_LABELS.get(loc["danger"],"Неизвестно")))
-				if runtime.is_empty(): lines.append("Сцена локации ещё не подключена.")
-				elif not bool(runtime.get("reachable",false)): lines.append("Маршрут недоступен.")
-				else:
-					lines.append("Путь (оценка): %d мин. в одну сторону" % int(runtime.get("estimate_minutes",runtime.get("travel_minutes",0))))
-					lines.append("Обыскано: %d / %d контейнеров" % [runtime.get("searched",0),runtime.get("containers",0)])
-					var known_stock: Dictionary = runtime.get("known_stock",{})
-					if not known_stock.is_empty():
-						var loot: Array[String] = []
-						for item in known_stock: loot.append("%s × %d" % [Catalog.ITEMS.get(item,item),known_stock[item]])
-						lines.append("Разведанные остатки: "+", ".join(loot))
-					elif int(runtime.get("searched",0)) > 0: lines.append("В обысканных контейнерах пусто.")
-					if runtime.get("busy",false): lines.append("Дождитесь возвращения текущей группы.")
-			if not str(loc.get("description","")).is_empty(): lines.append(str(loc["description"]))
-			detail.text = "\n".join(lines)
-		refresh.call()
-	_city_map.location_selected.connect(choose)
-	picker.item_selected.connect(func(index): choose.call(ids[index]))
-	v.add_child(UI.wrap_label("Зелёный — низкая опасность   /   янтарный — средняя   /   красный — высокая   /   серый — неизвестно   /   голубой — убежище",UI.MUTED,16))
-	# Keep other known runtime locations accessible if not yet assigned to a map region.
-	var mapped: Dictionary = {}
-	for loc in CityData.locations():
-		mapped[CityData.runtime_id(str(loc["id"]),known)] = true
-	for runtime_id in known:
-		if mapped.has(runtime_id): continue
-		var runtime: Dictionary = known[runtime_id]
-		v.add_child(UI.button("%s  /  путь %d мин" % [runtime.get("title",runtime_id),runtime.get("travel_minutes",0)],_request_expedition.bind(runtime_id,members),not bool(runtime.get("reachable",false))))
-	refresh.call()
+	var v := _open_window("map","Карта города")
+	_expedition_panel = ExpeditionMapPanel.new()
+	_expedition_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(_expedition_panel)
+	_expedition_panel.build(locations,actors,active,_request_expedition,_selected,size.x)
+	_city_map = _expedition_panel.map
+
+func refresh_map(locations: Array,actors: Array,active: Dictionary) -> void:
+	if _window_name=="map" and is_instance_valid(_expedition_panel):
+		_expedition_panel.update_data(locations,actors,active)
 
 func _request_expedition(id: String,members: Array[String]) -> void:
 	if not members.is_empty(): expedition_requested.emit(id,members.duplicate())

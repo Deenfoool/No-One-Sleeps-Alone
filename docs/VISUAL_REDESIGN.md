@@ -47,3 +47,9 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Compact 138-unit bottom rail instead of 173, preserving resource / roster / action grouping and raised campaign clock. Seven resource indicators now include firewood; zero essential stocks are visually distinguished. Day number is visible. Map, tasks and journal form one row with time controls below.
 - Roster cards display actual task and a separate injury/critical indicator, numeric health and a health bar. Existing actor selection, double-click focus, pause and speed signals are unchanged. Added seven original vector glyphs for firewood and activity categories.
 - Existing approved reference geometry tests updated for intentional revised positions; live-data and original-signal checks retained. No actual rendered screenshots or engine execution yet.
+
+## Seventh implementation: city map
+- Wider map window with original authored polygons retained, compact risk legend, location details, route estimates, known loot icons and exploration progress. Selection and team are retained during live refresh.
+- Team cards show health, availability and free carrying weight; selection is limited to four and departure is blocked for unreachable locations or active expeditions. Original runtime alias and command validation retained.
+- Active trip displays phase, members, remaining time, leg progress and cargo; map marker indicates approximate progress along the direct schematic line, not a street path. Updated from simulation HUD refresh.
+- UI regression assertions cover selection, alias, command signal and active-trip gating. Engine and screenshots still unverified.
