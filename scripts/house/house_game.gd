@@ -90,6 +90,7 @@ func _rebuild()->void:
 		label.font_size=22;label.pixel_size=.008
 		actor.arrived.connect(_actor_arrived.bind(p.id));pawns[p.id]=actor
 	_room_targets()
+	LocationDressing.new().dress_house(scenery, str(h.manifest.get("location_id",""))=="village_cottage")
 
 func _ramp(a:Vector3,b:Vector3,width:float)->void:
 	var vertices:=PackedVector3Array([a+Vector3(0,0,-width/2),b+Vector3(0,0,-width/2),b+Vector3(0,0,width/2),a+Vector3(0,0,width/2)])

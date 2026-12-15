@@ -58,3 +58,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Dedicated dialogue presentation with portrait or neutral silhouette, separate speaker cards, previous line, question versus decision labels, existing costs and durations, disabled decisions and explicit exit. Original dialogue graph, decision identifiers, and clock behavior retained.
 - Council uses agenda cards, vote meters and individual vote/reason cards, highlights forced decisions and prior outcomes. Existing voting rules and action identifiers retained.
 - Event journal is newest-first with text/day search over actual recorded messages; no invented categories or simulation events. Added UI assertions for choice navigation, decision signals and journal filtering. Engine and screenshots remain unverified.
+
+## Ninth implementation: environment dressing
+- Site rendering now selects an authored location category and builds different visual fixtures, weathered floor/wall materials, window recesses, trim and edge debris. Existing site anchor positions and labels are retained. Decorations do not register colliders, items or new simulation entities.
+- Authored family house and cottage retain imported models and get a background winter tree layer; cottage ground shader receives fine snow variation. Assets are original procedural geometry, not photorealistic authored models. No room re-layout, door or route changes.
+- Added structural assertions for site category, fixture coordinates and absence of collision bodies. Still requires real screenshots, profiling and replacement of procedural meshes with reviewed art assets. No engine execution in this change.

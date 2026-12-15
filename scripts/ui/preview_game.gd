@@ -10,6 +10,7 @@ const Items = preload("res://scripts/inventory/item_catalog.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const BuildCatalog = preload("res://scripts/construction/build_catalog.gd")
 const Framing = preload("res://scripts/ui/shelter_camera.gd")
+const LocationDressing = preload("res://scripts/house/location_dressing.gd")
 var session := Session.new()
 var hud
 var camera := Camera3D.new()
@@ -239,15 +240,20 @@ func _rebuild() -> void:
 		child.queue_free()
 	pawns.clear()
 	infected_markers.clear()
-	_box(scenery,Vector3(0,-0.1,0),Vector3(11,0.2,9),Color("#77756d"))
-	_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
-	_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
-	_box(scenery,Vector3(5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
 	var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
+	if zone == "site":
+		LocationDressing.new().build_site(scenery,session.current_site(),objects)
+	else:
+		_box(scenery,Vector3(0,-0.1,0),Vector3(11,0.2,9),Color("#77756d"))
+		_box(scenery,Vector3(0,1.3,-4.5),Vector3(11,2.6,0.2),Color("#57534e"))
+		_box(scenery,Vector3(-5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
+		_box(scenery,Vector3(5.5,1.3,-2.75),Vector3(0.2,2.6,3.5),Color("#57534e"))
+		for id in objects:
+			var p: Vector2 = objects[id][2]
+			_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#9a8561") if objects[id][0] == "construction" else Color("#6b5340"))
 	for id in objects:
 		var p: Vector2 = objects[id][2]
-		_box(scenery,Vector3(p.x,0.45,p.y),Vector3(1.1,0.9,0.85),Color("#9a8561") if objects[id][0] == "construction" else Color("#6b5340"))
-		_tag(scenery,objects[id][1],Vector3(p.x,1.25,p.y))
+		_tag(scenery,objects[id][1],Vector3(p.x,1.48 if zone=="site" else 1.25,p.y))
 	_box(scenery,Vector3(0,0.02,Session.EXIT.y),Vector3(1.5,0.04,0.8),Color("#849377"))
 	_tag(scenery,"ВЫХОД",Vector3(0,0.9,Session.EXIT.y))
 	for p in session.profiles:

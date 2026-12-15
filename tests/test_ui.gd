@@ -221,6 +221,17 @@ func run() -> void:
 	check(bed!=null and not bed.disabled and generator!=null and generator.disabled,"blueprint resource availability")
 	if bed!=null: bed.pressed.emit()
 	check(build_events == [["place","build_a","bed"]],"blueprint card emits original build command")
+	var dressing = preload("res://scripts/house/location_dressing.gd")
+	var dressing_parent := Node3D.new()
+	root.add_child(dressing_parent)
+	var fixture_objects := {"shop_shelf":["storage","Прилавок",Vector2(-3,-2)],"shop_box":["storage","Ящик",Vector2(3,-2)]}
+	var site_art := dressing.new().build_site(dressing_parent,"preview_shop",fixture_objects)
+	check(site_art.get_meta("category")=="supermarket","site category uses authored alias")
+	check(site_art.get_node("Fixture_shop_shelf").position==Vector3(-3,0,-2),"visual fixture retains simulation coordinates")
+	check(site_art.find_children("*","CollisionObject3D",true,false).is_empty(),"decoration adds no colliders")
+	check(site_art.find_children("*","MeshInstance3D",true,false).size()>30,"site has detailed visual geometry")
+	check(dressing.category("afb29dc8-5ca4-4126-aa26-6a1701dd53a3")=="hospital","hospital uses own visual category")
+	dressing_parent.queue_free()
 	check(CityData.locations().size() == 12,"all authored locations")
 	for loc in CityData.locations():
 		var center := Vector2.ZERO

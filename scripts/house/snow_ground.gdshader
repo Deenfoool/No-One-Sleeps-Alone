@@ -39,5 +39,8 @@ void fragment() {
 	float dirt=field(soil*vec2(4.,12.))*.45+field(soil*vec2(23.,68.))*.35+.2*field(soil*100.);
 	ALBEDO=mix(vec3(.045,.033,.026),vec3(.50,.57,.67),snow)*(.12+.88*ao)*(.76+.4*mud);
 	ALBEDO=mix(ALBEDO,vec3(.13,.10,.079)*(.18+1.35*dirt),slope);
-	ROUGHNESS=.96;
+	// Fine, stable snow sparkle and compressed dirty patches without new geometry.
+	float fine=grain(floor(p*95.0));
+	ALBEDO*=.91+.14*fine;
+	ROUGHNESS=mix(.89,.99,field(p*16.0));
 }
