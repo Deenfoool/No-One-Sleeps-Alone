@@ -199,19 +199,26 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	_overlay.add_child(main)
 	var header := HBoxContainer.new()
 	main.add_child(header)
-	var heading := UI.label(title,28)
+	var heading := UI.wrap_label(title,UI.TEXT,28)
 	heading.add_theme_font_override("font",UI.heading_font())
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
-	var close := UI.button("×",_dismiss_window)
-	close.custom_minimum_size=Vector2(36,36)
-	close.tooltip_text="Закрыть · Esc"
+	var close := UI.button("",_dismiss_window)
+	close.name = "WindowClose"
+	close.icon = HudIcons.icon("close")
+	close.expand_icon = true
+	close.add_theme_constant_override("icon_max_width",18)
+	close.custom_minimum_size = Vector2(44,44)
+	close.tooltip_text = "Закрыть · Esc"
 	header.add_child(close)
 	var line := ColorRect.new()
 	line.color = UI.BORDER
 	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.add_child(line)
 	var scroll := ScrollContainer.new()
+	scroll.name = "WindowContentScroll"
+	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# High UI scale / narrow windows must remain navigable even when a panel has a fixed minimum width.
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -640,7 +647,7 @@ func _begin_context(title: String,actor_name: String,at: Vector2,width: float) -
 	dismiss.icon=HudIcons.icon("close")
 	dismiss.expand_icon=true
 	dismiss.add_theme_constant_override("icon_max_width",18)
-	dismiss.custom_minimum_size=Vector2(36,36)
+	dismiss.custom_minimum_size=Vector2(44,44)
 	dismiss.tooltip_text="Закрыть · Esc"
 	header.add_child(dismiss)
 	if not actor_name.is_empty():column.add_child(UI.wrap_label("Исполнитель: "+actor_name,UI.MUTED,16))
