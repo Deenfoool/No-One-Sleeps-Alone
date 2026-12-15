@@ -85,6 +85,7 @@ func _clear(node: Node) -> void:
 		child.queue_free()
 
 func _map_id(runtime_id: String) -> String:
+	if runtime_id.is_empty(): return ""
 	for loc in Data.locations():
 		var id := str(loc["id"])
 		if Data.runtime_id(id,known)==runtime_id: return id
@@ -96,7 +97,7 @@ func update_data(locations: Array,people: Array,current: Dictionary) -> void:
 		if loc.get("discovered",false): next_known[str(loc["id"])] = loc
 	var locations_changed := known!=next_known or picker_ids.is_empty()
 	known = next_known
-	var actors_changed := actors!=people or _actor_rows.is_empty()
+	var actors_changed := actors!=people or (_actor_rows.is_empty() and not people.is_empty())
 	actors = people.duplicate(true)
 	var allowed: Array[String] = []
 	for person in actors:

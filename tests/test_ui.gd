@@ -231,6 +231,7 @@ func run() -> void:
 	check(CityData.runtime_id("9e1e2480-a65c-434f-afa8-ed72b63ee4a7",{"preview_shop":{}}) == "preview_shop","preview shop mapping")
 	hud.show_map([],[])
 	check(is_instance_valid(hud._city_map),"interactive map constructed")
+	check(hud._city_map.expedition_id.is_empty(),"idle map has no phantom expedition marker")
 	hud._city_map.set_selected("79c88138-3021-45bd-8bf1-7fc26af3c260")
 	check(hud._city_map.selected_id == "79c88138-3021-45bd-8bf1-7fc26af3c260","shelter selection")
 	var map_locations := [{"id":"preview_shop","title":"Универсам","discovered":true,"reachable":true,"busy":false,"estimate_minutes":15,"searched":0,"containers":2}]

@@ -5,7 +5,7 @@ const Art = preload("res://scripts/ui/menu_art.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const City = preload("res://scripts/world/city_locations.gd")
 signal location_selected(id: String)
-const COLORS := {"unknown":Color("#aeb6bf"),"low":Color("#97c5a1"),"medium":Color("#e4bd76"),"high":Color("#d98279")}
+const COLORS := {"unknown":UI.MUTED,"low":UI.GREEN,"medium":UI.AMBER,"high":UI.RED}
 var selected_id: String = ""
 var hovered_id: String = ""
 var map_texture: Texture2D
@@ -94,7 +94,7 @@ func _draw() -> void:
 		var id: String = loc["id"]
 		var active := id == selected_id or id == hovered_id
 		var color: Color = COLORS.get(loc["danger"],COLORS["unknown"])
-		if loc["type"] == "shelter": color = Color("#82d9d3")
+		if loc["type"] == "shelter": color = UI.COLD
 		var points := PackedVector2Array()
 		for p in normalized_polygon(loc):
 			points.append(rect.position+p*rect.size)
@@ -118,8 +118,9 @@ func _draw() -> void:
 			"preparing","awaiting_return": marker = start
 			"outbound": marker = start.lerp(finish,progress)
 			"returning": marker = finish.lerp(start,progress)
-		draw_circle(marker,8.0,Color("#172026"))
-		draw_circle(marker,5.0,UI.AMBER)
+		if expedition_phase!="missing":
+			draw_circle(marker,8.0,Color("#172026"))
+			draw_circle(marker,5.0,UI.AMBER)
 	var label_id := hovered_id if not hovered_id.is_empty() else selected_id
 	var loc := Data.find(label_id)
 	if loc.is_empty(): return
