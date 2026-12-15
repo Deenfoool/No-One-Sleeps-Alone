@@ -48,7 +48,7 @@ static func build(root: VBoxContainer,info: Dictionary,actions: Array,request: C
 		summary.add_child(UI.label("Электропитание: %.0f%%" % (float(info.get("power",0))*100.0),16,UI.MUTED))
 	var recipes: Array = []
 	var other: Array = []
-	for action in actions:
+	for action in Rows.unique_actions(actions):
 		var id := str(action.get("id",""))
 		var verb := id.get_slice("|",1)
 		if verb.begins_with("recipe:"): recipes.append(action)

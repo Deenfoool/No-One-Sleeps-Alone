@@ -38,7 +38,7 @@ static func row(parent: VBoxContainer,action: Dictionary,request: Callable,node_
 	button.icon=Art.icon(glyph(action))
 	button.add_theme_constant_override("icon_max_width",21)
 	button.expand_icon=true
-	# Keep duration independent of the action title; the full row is clickable.
+	# Keep duration independent of the action title.
 	var line:=HBoxContainer.new()
 	container.add_child(line)
 	line.add_child(button)
@@ -64,11 +64,34 @@ static func row(parent: VBoxContainer,action: Dictionary,request: Callable,node_
 	container.mouse_filter=Control.MOUSE_FILTER_PASS
 	return button
 
+static func unique_actions(actions: Array) -> Array:
+	# Only collapse explicitly grouped equivalent slots. Different items/recipes
+	# and contacts always retain their own commands.
+	var result:Array=[]
+	var indices:Dictionary={}
+	for action in actions:
+		var key:=str(action.get("group_key",""))
+		if key.is_empty():
+			result.append(action)
+			continue
+		if not indices.has(key):
+			indices[key]=result.size()
+			result.append(action)
+			continue
+		var index:int=int(indices[key])
+		var previous:Dictionary=result[index]
+		if _rank(action)>_rank(previous):result[index]=action
+	return result
+
+static func _rank(action: Dictionary) -> int:
+	if not bool(action.get("enabled",false)):return 0
+	return 1 if bool(action.get("waiting",false)) else 2
+
 static func build(root: VBoxContainer,actions: Array,request: Callable,dialogue: String = "") -> void:
 	if not dialogue.is_empty():root.add_child(UI.wrap_label(dialogue,UI.AMBER,17))
 	var available:Array=[]
 	var blocked:Array=[]
-	for action in actions:
+	for action in unique_actions(actions):
 		if str(action.get("id","")).is_empty():continue
 		if bool(action.get("enabled",false)):available.append(action)
 		else:blocked.append(action)

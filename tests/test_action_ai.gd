@@ -89,6 +89,11 @@ func test_reservations() -> void:
 	tick(ai,"a",c,1)
 	tick(ai,"b",c,1)
 	check(not task(ai,"a").is_empty() and task(ai,"b").is_empty(),"exclusive bed")
+	var occupied:=ai.order_availability("b",bed,c)
+	check(occupied["enabled"] and occupied["waiting"],"occupied slot is queueable, not forbidden")
+	bed.reachable=false
+	check(ai.order_availability("b",bed,c)["reason"]=="path_failed","context gives route failure")
+	bed.reachable=true
 	ai.remove_actor("a")
 	tick(ai,"b",c,2)
 	check(not task(ai,"b").is_empty(),"released slot reused")

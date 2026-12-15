@@ -508,6 +508,7 @@ func _sync_selection_markers() -> void:
 
 func _select(id: String,additive: bool) -> void:
 	if not session.group.get_state(id).is_alive(): return
+	hud.close_context()
 	session.onboarding.mark("select")
 	if additive:
 		if id in selected: selected.erase(id)
@@ -736,6 +737,8 @@ func _context_option(actor: String,target: String,offer,label: String,legacy_rea
 	var result:Dictionary={"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":availability["enabled"],"waiting":availability["waiting"],"reason":""}
 	var verb:String=offer.id.get_slice("|",1)
 	if zone=="home" and not verb.is_empty():
+		if session.home.shelter.get_object(target)!=null and offer.id.get_slice_count("|")==3 and offer.id.get_slice("|",2).is_valid_int():
+			result["group_key"]=target+"|"+verb
 		var detail:Dictionary=session.home.actions.describe_action(actor,target,verb)
 		result.merge(detail,true)
 	if not availability["enabled"]:

@@ -334,6 +334,8 @@ func run() -> void:
 	for b in hud._context.find_children("*","Button",true,false):
 		if b.text=="Открыть":disabled_row=b.disabled and "Проём укреплён" in b.tooltip_text
 	check(disabled_row,"blocked action retains explicit reason")
+	var choices: Array=preload("res://scripts/ui/context_actions.gd").unique_actions([{"id":"chair|rest|0","group_key":"chair|rest","enabled":true,"waiting":true},{"id":"chair|rest|1","group_key":"chair|rest","enabled":true,"waiting":false},{"id":"chair|repair|0","group_key":"chair|repair","enabled":true}])
+	check(choices.size()==2 and choices[0]["id"]=="chair|rest|1","same action prefers an available seat without losing distinct commands")
 	hud.show_context("a","Печь",[{"id":"heater|refuel|0","label":"Подложить дрова","enabled":true,"waiting":true,"cost_text":"Древесина 3/1"}],hud.size-Vector2(5,5))
 	await process_frame;await process_frame
 	check(hud._context.get_global_rect().end.y<=hud._context_bottom()+1.0 and hud._context.get_global_rect().end.x<hud.size.x,"edge context stays clear of HUD")
