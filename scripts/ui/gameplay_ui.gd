@@ -259,15 +259,15 @@ func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],ex
 	var root:=_open_window("dossier","ДОСЬЕ ПЕРСОНАЖА")
 	var head:=DossierPanel.header(root,profile,extra,func():personal_inventory_requested.emit(actor))
 	var tabs:=HBoxContainer.new();root.add_child(tabs)
-	var pages:Array[Control]=[]
+	var pages:Array[VBoxContainer]=[]
 	for index in range(5):
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",8);root.add_child(page);pages.append(page)
 	var overview:=DossierPanel.overview(pages[0])
-	add_dossier_policy(pages[1],actor,extra)
+	var policy:=add_dossier_policy(pages[1],actor,extra)
 	DossierPanel.biography(pages[2],profile)
 	var relation_parts:=DossierPanel.relations(pages[3],relations,actor,_dialogue_action,func(a,b):comfort_requested.emit(a,b),func(id):dossier_requested.emit(id))
 	var history:=DossierPanel.history(pages[4],extra)
-	_dossier_parts={"head":head,"overview":overview,"relations":relation_parts,"history":history,"pages":pages}
+	_dossier_parts={"head":head,"overview":overview,"relations":relation_parts,"history":history,"pages":pages,"policy":policy}
 	var group:=ButtonGroup.new()
 	for index in range(pages.size()):
 		var tab:=UI.button(["Состояние","Назначения","Личность","Отношения","Хроника"][index])
@@ -284,13 +284,14 @@ func refresh_dossier(actor:String,state:Dictionary,relations:Array,extra:Diction
 	var ids:Array=[]
 	for relation in relations:ids.append(str(relation["id"]))
 	if ids!=_dossier_parts["relations"].keys():
-		var page:Control=_dossier_parts["pages"][3]
+		var page:VBoxContainer=_dossier_parts["pages"][3]
 		for child in page.get_children():page.remove_child(child);child.queue_free()
 		_dossier_parts["relations"]=DossierPanel.relations(page,relations,actor,_dialogue_action,func(a,b):comfort_requested.emit(a,b),func(id):dossier_requested.emit(id))
 	DossierPanel.refresh_relations(_dossier_parts["relations"],relations)
 	DossierPanel.refresh_history(_dossier_parts["history"],extra)
+	_refresh_dossier_policy(_dossier_parts["policy"],extra)
 
-func _switch_dossier_tab(pages: Array[Control],index: int) -> void:
+func _switch_dossier_tab(pages: Array[VBoxContainer],index: int) -> void:
 	_dossier_tab=index
 	for i in range(pages.size()):pages[i].visible=i==index
 	if is_instance_valid(_window):
@@ -306,78 +307,51 @@ func show_duties(data: Dictionary) -> void:
 func refresh_duties(data:Dictionary)->void:
 	if _window_name=="duties" and is_instance_valid(_duty_matrix):_duty_matrix.refresh(data)
 
-func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> void:
-	v.add_child(UI.button("Назначения всей группы",func():duties_requested.emit()))
+func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> Dictionary:
+	v.add_child(UI.button("Назначения всей группы и целевые запасы",func():duties_requested.emit()))
 	UI.section(v,"Текущее решение")
-	var decision := UI.panel(v)
-	decision.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	decision.add_child(UI.wrap_label(str(extra.get("decision","—")),UI.TEXT,18))
-	if extra.has("ai_enabled"):
-		var toggle:=CheckButton.new()
-		toggle.name="AutonomyToggle"
-		toggle.text="Самостоятельные действия и обязанности"
-		toggle.button_pressed=bool(extra.get("autonomous",true))
-		toggle.disabled=not bool(extra["ai_enabled"])
-		toggle.toggled.connect(func(value):autonomy_changed.emit(actor,value))
-		decision.add_child(toggle)
-		decision.add_child(UI.wrap_label("Критические потребности остаются приоритетными даже без обычной автономии.",UI.MUTED,15))
-		UI.section(v,"Очередь приказов")
-		var queued: Array=extra.get("queue_labels",[])
-		if queued.is_empty():v.add_child(UI.label("Нет ожидающих приказов",16,UI.MUTED))
-		for i in range(queued.size()):v.add_child(UI.wrap_label("%d. %s" % [i+1,queued[i]],UI.TEXT,17))
-		var cancel:=UI.button("Отменить приказы",func():close_window();orders_cancel_requested.emit(actor),not bool(extra["ai_enabled"]))
-		cancel.name="CancelOrders"
-		v.add_child(cancel)
-	DutyPanel.build(v,extra,func(job: String,value: int): duty_changed.emit(actor,job,value))
-	UI.section(v,"Общие запасы убежища")
-	v.add_child(UI.wrap_label("Эти значения действуют для всей группы.",UI.MUTED,16))
-	var meals := SpinBox.new()
-	meals.min_value = 0
-	meals.max_value = 100
-	meals.value = int(extra.get("meal_target",8))
-	var wood := SpinBox.new()
-	wood.min_value = 0
-	wood.max_value = 100
-	wood.value = int(extra.get("wood_reserve",3))
-	var fuel := SpinBox.new()
-	fuel.min_value = 0
-	fuel.max_value = 100
-	fuel.value = int(extra.get("fuel_reserve",2))
-	for pair in [["Цель готовых порций",meals],["Резерв дров",wood],["Резерв горючего",fuel]]:
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		var caption := UI.label(pair[0],18)
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(caption)
-		pair[1].custom_minimum_size.x = 110
-		row.add_child(pair[1])
-	meals.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
-	wood.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
-	fuel.value_changed.connect(func(_value): reserve_changed.emit(int(meals.value),int(wood.value),int(fuel.value)))
-	var water := SpinBox.new()
-	water.min_value = 0
-	water.max_value = 100
-	water.value = int(extra.get("water_target",6))
-	var water_row := HBoxContainer.new()
-	v.add_child(water_row)
-	var water_label := UI.label("Цель чистой воды",18)
-	water_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	water_row.add_child(water_label)
-	water.custom_minimum_size.x = 110
-	water_row.add_child(water)
-	water.value_changed.connect(func(value): water_target_changed.emit(int(value)))
+	var decision:=UI.panel(v)
+	decision.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	var decision_text:=UI.wrap_label("",UI.TEXT,19);decision.add_child(decision_text)
+	var toggle:=CheckButton.new()
+	toggle.name="AutonomyToggle";toggle.text="Самостоятельные действия и обязанности"
+	toggle.visible=extra.has("ai_enabled")
+	toggle.toggled.connect(func(value):autonomy_changed.emit(actor,value))
+	decision.add_child(toggle)
+	decision.add_child(UI.wrap_label("Критические потребности остаются приоритетными даже без обычной автономии.",UI.MUTED,15))
+	UI.section(v,"Очередь приказов")
+	var queue:=VBoxContainer.new();v.add_child(queue)
+	var cancel:=UI.button("Отменить приказы",func():close_window();orders_cancel_requested.emit(actor))
+	cancel.name="CancelOrders";cancel.visible=extra.has("ai_enabled");v.add_child(cancel)
+	DutyPanel.build(v,extra,func(job: String,value: int):duty_changed.emit(actor,job,value))
 	UI.section(v,"Поведение и безопасность")
-	var pause := CheckButton.new()
-	pause.text = "Автопауза при критических событиях"
-	pause.button_pressed = bool(extra.get("critical_enabled",false))
-	pause.toggled.connect(func(value): critical_pause_changed.emit(value))
+	var pause:=CheckButton.new()
+	pause.text="Автопауза при критических событиях"
+	pause.button_pressed=bool(extra.get("critical_enabled",false))
+	pause.toggled.connect(func(value):critical_pause_changed.emit(value))
 	v.add_child(pause)
-	var mode := OptionButton.new()
-	var modes := ["avoid","defend","hold"]
-	for label in ["Избегать боя","Защищаться","Удерживать позицию"]: mode.add_item(label)
+	var mode:=OptionButton.new()
+	var modes:=["avoid","defend","hold"]
+	for label in ["Избегать боя","Защищаться","Удерживать позицию"]:mode.add_item(label)
 	mode.select(maxi(0,modes.find(extra.get("combat_mode","avoid"))))
-	mode.item_selected.connect(func(index): combat_mode_changed.emit(actor,modes[index]))
+	mode.item_selected.connect(func(index):combat_mode_changed.emit(actor,modes[index]))
 	v.add_child(mode)
+	return {"decision":decision_text,"autonomy":toggle,"queue":queue,"cancel":cancel,"queue_key":null,"pause":pause,"mode":mode}
+
+func _refresh_dossier_policy(parts:Dictionary,extra:Dictionary)->void:
+	parts["decision"].text=str(extra.get("decision","—"))
+	parts["autonomy"].set_pressed_no_signal(bool(extra.get("autonomous",true)))
+	parts["autonomy"].disabled=not bool(extra.get("ai_enabled",false))
+	parts["cancel"].disabled=not bool(extra.get("ai_enabled",false))
+	parts["pause"].set_pressed_no_signal(bool(extra.get("critical_enabled",false)))
+	parts["mode"].select(maxi(0,["avoid","defend","hold"].find(extra.get("combat_mode","avoid"))))
+	var queued:Array=extra.get("queue_labels",[])
+	if queued==parts["queue_key"]:return
+	parts["queue_key"]=queued.duplicate()
+	var list:VBoxContainer=parts["queue"]
+	for child in list.get_children():list.remove_child(child);child.queue_free()
+	if queued.is_empty():list.add_child(UI.label("Нет ожидающих приказов",16,UI.MUTED))
+	for i in range(queued.size()):list.add_child(UI.wrap_label("%d. %s" % [i+1,queued[i]],UI.TEXT,17))
 
 func _council_title(proposal: String,names: Dictionary) -> String:
 	if proposal.begins_with("elect:"): return "Выбрать ответственным: "+str(names.get(proposal.trim_prefix("elect:"),"Товарищ"))

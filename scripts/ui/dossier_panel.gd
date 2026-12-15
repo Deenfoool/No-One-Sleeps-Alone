@@ -72,13 +72,15 @@ static func refresh_overview(parts:Dictionary,head:Dictionary,state:Dictionary,e
 	parts["demand"].visible=not d.is_empty() and d.get("phase","calm")!="calm"
 	parts["demand"].text="Недовольство: "+str(extra.get("demand_text",""))+" · %d мин" % int(d.get("minutes",0))
 	var symptoms:int=0 if int(state.get("n17_minutes",-1))<360 else (2 if int(state.get("n17_minutes",-1))>=1440 else 1)
-	var key:Array=[state.get("conditions",{}).duplicate(true),state.get("chronic_conditions",[]).duplicate(),symptoms]
+	var shown_conditions:Dictionary={}
+	for id in state.get("conditions",{}):shown_conditions[id]=Model.condition(state["conditions"][id])
+	var key:Array=[shown_conditions,state.get("chronic_conditions",[]).duplicate(),symptoms]
 	if key==parts["condition_key"]:return
 	parts["condition_key"]=key
 	var container:VBoxContainer=parts["conditions"];_clear(container)
 	if symptoms>0:container.add_child(UI.wrap_label("N-17: тяжёлое состояние" if symptoms==2 else "Подозрение на N-17: выраженная слабость и тревога",UI.RED if symptoms==2 else UI.AMBER,18))
 	for id in state.get("conditions",{}):
-		var model:=Model.condition(state["conditions"][id])
+		var model:Dictionary=shown_conditions[id]
 		var card:=UI.panel(container);card.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 		var line:=HBoxContainer.new();card.add_child(line);_icon(line,"medicine")
 		var title:=UI.label(model["title"],19);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;line.add_child(title)

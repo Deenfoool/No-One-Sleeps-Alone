@@ -125,10 +125,12 @@ func _ready() -> void:
 	hud.dossier_requested.connect(_dossier)
 	hud.duty_changed.connect(func(actor,job,value):
 		if session.home.actions.duties.set_priority(actor,job,value):session._refresh(actor)
-		_refresh_duties())
+		_refresh_duties()
+		_refresh_dossier())
 	hud.autonomy_changed.connect(func(actor,value):
 		if session.actor_zone(actor)!="road" and session.group.ai.set_autonomous(actor,value):session._refresh(actor)
-		_refresh_duties())
+		_refresh_duties()
+		_refresh_dossier())
 	hud.orders_cancel_requested.connect(func(actor):
 		if session.apply_command({"kind":"cancel","actor":actor}):status.text="Приказы отменены."
 		_update_hud())
@@ -645,8 +647,17 @@ func _dossier_data(id: String) -> Dictionary:
 			var ai_state: Dictionary=session.group.ai.snapshot(id)
 			var queue_labels:Array[String]=[]
 			for action in ai_state.get("queue",[]):queue_labels.append(_queued_action_label(str(action)))
-			return {"profile":p,"state":session.group.get_state(id).snapshot(),"relations":relations,"extra":{"task":_task_label(id,ai_state.get("active",{})),"location":{"home":"Убежище","road":"В пути","site":"Вылазка"}.get(session.actor_zone(id),""),"ai_enabled":ai_state.get("enabled",false),"autonomous":ai_state.get("autonomous",true),"queue_labels":queue_labels,"guard_supported":session.guard_supported(),"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true}}
+			return {"profile":p,"state":session.group.get_state(id).snapshot(),"relations":relations,"extra":{"task":_task_label(id,ai_state.get("active",{})),"location":{"home":"Убежище","road":"В пути","site":"Вылазка"}.get(session.actor_zone(id),""),"ai_enabled":ai_state.get("enabled",false),"autonomous":ai_state.get("autonomous",true),"queue_labels":queue_labels,"guard_supported":session.guard_supported(),"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":_dossier_decision(id,ai_state),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true}}
 	return {}
+
+func _dossier_decision(id:String,ai:Dictionary)->String:
+	var active:Dictionary=ai.get("active",{})
+	if active.is_empty():return Session.Explain.reason(str(ai.get("last_reason","no_available_action")))
+	var source: String="Приказ игрока" if active.get("player",false) else "Самостоятельное решение"
+	var line:String=source+" · "+_task_label(id,active)
+	if active.get("phase","")=="travel":line+=" · перемещение к цели"
+	elif active.get("phase","")=="work":line+=" · осталось %d мин" % int(active.get("remaining",0))
+	return line
 
 func _dossier(id:String)->void:
 	var data:=_dossier_data(id)

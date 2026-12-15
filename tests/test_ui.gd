@@ -210,6 +210,8 @@ func run() -> void:
 	var health_value:Label=hud._dossier_parts["overview"]["vitals"]["health"]["value"]
 	hud.refresh_dossier("a",{"health":42.0,"body_temperature":34.0},[],{"task":"Отдыхает"})
 	check(health_value.text=="42 / 100" and hud._dossier_parts["overview"]["vitals"]["health"]["value"]==health_value,"dossier live values preserve controls")
+	hud.refresh_dossier("a",{"health":42.0},[],{"decision":"Приказ игрока · идёт","queue_labels":["Починить печь"],"ai_enabled":true})
+	check(hud._dossier_parts["policy"]["decision"].text=="Приказ игрока · идёт" and hud._dossier_parts["policy"]["queue"].get_child_count()==1,"dossier live decision and queued action")
 	check(hud._window.find_child("DossierTab4",true,false)!=null,"separate history tab")
 	var timeline:Array=dossier_model.timeline({"life_log":[{"minute":12,"text":"Первое"}],"memories":[{"learned_minute":30,"kind":"comfort"}]})
 	check(timeline.size()==2 and timeline[0]["minute"]==30,"mixed history newest first")
