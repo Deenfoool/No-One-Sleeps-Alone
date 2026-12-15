@@ -12,6 +12,7 @@ func run()->void:
 	check(Motion.gait(2.85,"walk","walk",false)=="walk","gait hysteresis near boundary")
 	check(Motion.gait(2.85,"walk","jog",false)=="jog","gait stays jog across boundary")
 	check(Motion.gait(.7,"crouch","idle",false)=="crouch_walk","crouch animation takes precedence")
+	check(Motion.gait(1.05,"run","walk",false)=="run","explicit run uses running clip at simulation speed")
 	check(Motion.follow_position(Vector3.ZERO,Vector3.RIGHT,0.25,1.0,false).is_equal_approx(Vector3(.25,0,0)),"interpolates discrete position")
 	check(Motion.follow_position(Vector3.ZERO,Vector3.RIGHT,0.25,1.0,true)==Vector3.ZERO,"paused external motion frozen")
 	check(Motion.follow_position(Vector3.ZERO,Vector3(5,0,0),0.25,1.0,false)==Vector3(5,0,0),"zone transition snaps")

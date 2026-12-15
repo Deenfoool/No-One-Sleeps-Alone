@@ -188,7 +188,7 @@ func _physics_process(delta:float)->void:
 		rate=clampf(motion.length()/1.2,.6,6)
 		rotation.y=lerp_angle(rotation.y,PI,1-exp(-12*delta*multiplier))
 	elif horizontal>Motion.MOVE_THRESHOLD*multiplier:
-		rate=clampf(horizontal/Motion.stride_speed(next),.35,8.0)
+		rate=clampf(horizontal/Motion.stride_speed(next),.18 if external_motion else .35,8.0)
 		rotation.y=lerp_angle(rotation.y,atan2(motion.x,motion.z),1-exp(-12*delta*multiplier))
 	var offset:=Vector3.ZERO
 	if actor.interaction in ["sleep","rest"]:offset=actor.interaction_position-actor.global_position

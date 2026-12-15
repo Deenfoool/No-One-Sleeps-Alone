@@ -9,6 +9,7 @@ static func gait(speed: float,mode: String,previous: String,injured: bool) -> St
 	if speed<=MOVE_THRESHOLD:
 		return "crouch_idle" if mode=="crouch" else ("hurt_idle" if injured else "idle")
 	if mode=="crouch": return "crouch_walk"
+	if mode=="run": return "run"
 	if injured and speed<WALK_TO_JOG: return "hurt_walk"
 	var jog_at := WALK_TO_JOG+(HYSTERESIS if previous in ["walk","hurt_walk"] else (-HYSTERESIS if previous in ["jog","run"] else 0.0))
 	var run_at := JOG_TO_RUN+(HYSTERESIS if previous=="jog" else (-HYSTERESIS if previous=="run" else 0.0))
