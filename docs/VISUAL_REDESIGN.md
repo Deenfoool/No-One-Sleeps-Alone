@@ -42,3 +42,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Dedicated roster presentation with four clickable portrait cards using the existing portrait atlas, a single large full-body 3D preview, and independent skills/traits/story tabs. Switching information tabs no longer recreates the model. Character switching and reroll retain the active information tab. Existing generated profile and single-slot reroll rules remain authoritative.
 - Preview camera framed to the selected character height, rotation reset added. The existing model assets are unchanged; atlas portraits are representative, not exact renders of the selected model.
 - Regression assertions cover tab state, preview identity on tab switch, member selection and single-slot reroll. Visual review and engine run still pending.
+
+## Sixth implementation: HUD
+- Compact 138-unit bottom rail instead of 173, preserving resource / roster / action grouping and raised campaign clock. Seven resource indicators now include firewood; zero essential stocks are visually distinguished. Day number is visible. Map, tasks and journal form one row with time controls below.
+- Roster cards display actual task and a separate injury/critical indicator, numeric health and a health bar. Existing actor selection, double-click focus, pause and speed signals are unchanged. Added seven original vector glyphs for firewood and activity categories.
+- Existing approved reference geometry tests updated for intentional revised positions; live-data and original-signal checks retained. No actual rendered screenshots or engine execution yet.

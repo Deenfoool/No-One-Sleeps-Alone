@@ -141,22 +141,22 @@ func run() -> void:
 	var selected: Array[String] = ["a"]
 	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",selected)
 	check(hud._actor_buttons.has("a") and hud._resource_values["meal"].text == "3","real HUD data")
-	check(hud._actor_buttons["a"].custom_minimum_size.x >= 200 and hud._resource_values["meal"].get_theme_font_size("font_size") >= 24,"large HUD")
+	check(hud._actor_buttons["a"].custom_minimum_size.x >= 180 and hud._resource_values["meal"].get_theme_font_size("font_size") >= 23,"readable compact HUD")
 	for dimensions in [Vector2(1920,1080),Vector2(1600,900),Vector2(1280,720)]:
 		hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);hud.size=dimensions
 		await process_frame;await process_frame;await process_frame
 		check(hud._hud.get_global_rect().end.y<=dimensions.y+.5,"HUD stays above bottom at "+str(dimensions))
 		var reference=hud._reference
 		var ratio:float=dimensions.x/1672.0
-		check(absf(hud._hud.size.y-173*ratio)<1,"reference bottom strip proportions")
-		check(reference.action_buttons.map.button.position.is_equal_approx(Vector2(1255,62)*ratio),"map matches reference position")
-		check(reference.time_bar.position.is_equal_approx(Vector2(446,-29)*ratio),"raised time plaque matches reference")
+		check(absf(hud._hud.size.y-138*ratio)<1,"compact bottom rail proportions")
+		check(reference.action_buttons.map.button.position.is_equal_approx(Vector2(1385,12)*ratio),"map aligned with action rail")
+		check(reference.time_bar.position.is_equal_approx(Vector2(454,-42)*ratio),"raised campaign clock")
 		check(reference.resource_panel.get_global_rect().end.x<reference.portrait_scroll.get_global_rect().position.x,"resources and portraits do not overlap")
 		check(reference.portrait_scroll.get_global_rect().end.x<reference.action_buttons.tasks.button.get_global_rect().position.x,"portraits leave action buttons clear")
 		for b in hud._hud.find_children("*","Button",true,false):
 			check(b.get_global_rect().end.y<=dimensions.y+.5,"bottom controls remain visible: "+b.text)
 	var view=hud._reference
-	check(view.resources.columns==6 and view.resource_values.size()==6,"reference has one row of six live resources")
+	check(view.resources.columns==7 and view.resource_values.size()==7 and view.resource_values.has("wood"),"seven live resources including firewood")
 	check(view.time_label.text=="12:00" and "15" in view.weather_label.text,"live time and weather")
 	check(view.card_parts.a.name.text=="Алексей" and view.card_parts.a.task.text=="отдыхает","real name and action on portrait")
 	check(is_equal_approx(view.card_parts.a.health.value,80.0),"portrait health follows state")
@@ -175,8 +175,8 @@ func run() -> void:
 	for i in range(6):roster.append({"id":"person"+str(i),"name":"Персонаж "+str(i),"health":35 if i==0 else 90,"task":"Готовить еду"})
 	hud.update_hud({"meal":9},roster,"Д1 14:35 · ПАУЗА · ×4",7,24,"Цель",selected)
 	await process_frame;await process_frame
-	check(view.card_parts.person0.task.text=="ранен" and view.card_parts.person1.task.text=="готовит","injury and cooking status")
-	check(view.time_label.text=="14:35" and "24 дня" in view.evacuation.text,"reference plaque uses simulation values")
+	check(view.card_parts.person0.alert.text=="РАНЕН" and view.card_parts.person0.task.text=="готовит" and view.card_parts.person1.task.text=="готовит","injury is separate from ongoing task")
+	check(view.time_label.text=="14:35" and view.day_label.text=="День 1" and "24 дня" in view.evacuation.text,"campaign clock uses simulation values")
 	check(view.portraits.size.x>view.portrait_scroll.size.x and view.actor_buttons.size()==6,"large rosters scroll without hiding members")
 	check(view.resource_values.meal.text=="9","resource values refresh without rebuilding host aliases")
 	hud.show_inventory({"meal":3})
