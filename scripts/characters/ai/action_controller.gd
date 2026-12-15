@@ -322,5 +322,5 @@ func snapshot(id: String) -> Dictionary:
 	var task: Dictionary = {}
 	if not active.is_empty():
 		var offer: Offer = active["offer"]
-		task = {"action_id":offer.id,"kind":offer.kind,"target_id":offer.target_id,"token":active["token"],"phase":active["phase"],"remaining":active["remaining"],"player":active["player"]}
+		task = {"action_id":offer.id,"kind":offer.kind,"target_id":offer.target_id,"token":active["token"],"phase":active["phase"],"remaining":active["remaining"],"duration":offer.duration_minutes,"player":active["player"]}
 	return {"enabled":a["enabled"],"autonomous":a["autonomous"],"queue":queue.snapshot(),"active":task,"last_reason":a["last_reason"],"retry":a["retry"].duplicate()}

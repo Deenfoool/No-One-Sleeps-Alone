@@ -5,6 +5,8 @@ const Plaque=preload("res://scripts/ui/reference_time_plaque.gd")
 const ThemeSource=preload("res://scripts/ui/survival_theme.gd")
 const Portrait=preload("res://scripts/ui/portrait_library.gd")
 const Art=preload("res://scripts/ui/menu_art.gd")
+const Status=preload("res://scripts/ui/hud_status.gd")
+const Settings=preload("res://scripts/ui/ui_settings.gd")
 const PRIMARY=["meal","water","wood","medicine","boards","fuel","ammo"]
 const TITLES={"meal":"Готовая еда","water":"Вода","wood":"Дрова","medicine":"Лекарства","boards":"Доски","fuel":"Топливо","ammo":"Боезапас"}
 const BASE_WIDTH := 1672.0
@@ -35,6 +37,13 @@ var tasks_label:Label
 var logo:TextureRect
 var notice:Label
 var notice_seconds:float=0
+var warning_button:Button
+var warning_icon:TextureRect
+var warning_text:Label
+var warning_count:Label
+var warnings:Array=[]
+var previous_selection:Array[String]=[]
+var motion_enabled:bool=true
 var actors:Array=[]
 var scale_factor:float=1
 var rail_left:float=0
@@ -46,6 +55,9 @@ var _day_pattern := RegEx.new()
 
 func bind(ui:Control)->void:
 	owner_ui=ui;mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var settings:=Settings.new()
+	settings.read()
+	motion_enabled=settings.menu_motion and DisplayServer.get_name()!="headless"
 	_clock_pattern.compile("[0-9]{2}:[0-9]{2}")
 	_day_pattern.compile("Д([0-9]+)")
 	panel=PanelContainer.new();panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(panel)
@@ -96,6 +108,13 @@ func bind(ui:Control)->void:
 	_image(time_bar,"bus").name="BusIcon";evacuation=RichTextLabel.new();evacuation.bbcode_enabled=true;evacuation.scroll_active=false;evacuation.mouse_filter=Control.MOUSE_FILTER_IGNORE;time_bar.add_child(evacuation)
 	for i in range(2):
 		var line:=ColorRect.new();line.color=ThemeSource.BORDER;line.mouse_filter=Control.MOUSE_FILTER_IGNORE;line.name="Divider"+str(i);time_bar.add_child(line)
+	warning_button=Button.new();warning_button.name="GroupWarnings";HudArt.button(warning_button);content.add_child(warning_button)
+	warning_icon=_image(warning_button,"warning")
+	warning_text=_label(warning_button,"",17)
+	warning_count=_label(warning_button,"",15)
+	warning_count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	warning_button.pressed.connect(show_tasks)
+	warning_button.hide()
 	tasks_label=_label(content,"",18);tasks_label.hide()
 	logo=TextureRect.new();logo.texture=Art.texture(Art.LOGO);logo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;logo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;logo.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(logo)
 	notice=_label(self,"",19);notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice.add_theme_color_override("font_shadow_color",Color.BLACK);notice.add_theme_constant_override("shadow_outline_size",6);notice.hide()
@@ -165,6 +184,12 @@ func layout()->void:
 	day_label.add_theme_color_override("font_color",ThemeSource.MUTED)
 	evacuation.add_theme_font_size_override("normal_font_size",maxi(14,roundi(19*scale_factor)))
 	evacuation.add_theme_color_override("default_color",ThemeSource.TEXT)
+	_rect(warning_button,Rect2(10,-38,432,36))
+	_rect(warning_icon,Rect2(10,8,21,21))
+	_rect(warning_text,Rect2(39,0,338,36))
+	_rect(warning_count,Rect2(382,0,40,36))
+	warning_text.add_theme_font_size_override("font_size",maxi(13,roundi(17*scale_factor)))
+	warning_count.add_theme_font_size_override("font_size",maxi(12,roundi(15*scale_factor)))
 	logo.hide()
 	_rect(notice,Rect2(450,maxf(0.0,size.y/scale_factor-RAIL_HEIGHT-78),772,34))
 	notice.position.x=(size.x-notice.size.x)*.5
@@ -180,13 +205,17 @@ func _layout_card(id:String)->void:
 	_rect(p.health_text,Rect2(143,19,37,18))
 	_rect(p.task_icon,Rect2(67,36,16,16))
 	_rect(p.task,Rect2(87,32,93,24))
-	_rect(p.alert,Rect2(67,55,112,18))
+	_rect(p.alert,Rect2(67,54,112,17))
+	_rect(p.progress,Rect2(67,72,112,3))
+	_rect(p.key_bg,Rect2(5,5,21,19))
+	_rect(p.key,Rect2(5,5,21,19))
+	p.key.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
 	p.name.add_theme_font_size_override("font_size",maxi(13,roundi(18*scale_factor)))
 	p.health_text.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
 	p.task.add_theme_font_size_override("font_size",maxi(12,roundi(15*scale_factor)))
 	p.alert.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
 
-func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:int,task:String,selected:Array[String])->void:
+func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:int,task:String,selected:Array[String],targets:Dictionary={})->void:
 	actors=roster.duplicate(true);cached_stock=stock.duplicate();tasks_label.text=task
 	_paused="ПАУЗА" in clock
 	pause_button.get_node("PauseIcon").texture=HudArt.icon("play" if _paused else "pause")
@@ -200,8 +229,11 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 	for id in PRIMARY:
 		resource_values[id].text=str(stock.get(id,0));var details:String=TITLES[id]+": "+str(stock.get(id,0))
 		var empty_essential:bool=id in ["meal","water","wood"] and int(stock.get(id,0))<=0
-		resource_values[id].add_theme_color_override("font_color",ThemeSource.RED if empty_essential else ThemeSource.TEXT)
-		resource_cells[id].icon.modulate=ThemeSource.RED if empty_essential else Color.WHITE
+		var below:bool=targets.has(id) and int(stock.get(id,0))<int(targets[id])
+		var tint:Color=ThemeSource.RED if empty_essential else (ThemeSource.AMBER if below else ThemeSource.TEXT)
+		resource_values[id].add_theme_color_override("font_color",tint)
+		resource_cells[id].icon.modulate=tint
+		if targets.has(id):details+="\nЦелевой запас: "+str(targets[id])
 		if id=="meal":details+="\nСырые продукты: "+str(stock.get("raw_food",0))
 		if id=="medicine":details+="\nБинты: "+str(stock.get("bandage",0))
 		if id=="boards":details+="\nМеталл: %d · Детали: %d · Ткань: %d"%[stock.get("metal",0),stock.get("components",0),stock.get("cloth",0)]
@@ -210,27 +242,65 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 	var ids:Array=[]
 	for a in roster:ids.append(str(a.get("id","")))
 	if ids!=last_ids:
-		for b in actor_buttons.values():portraits.remove_child(b);b.queue_free()
-		actor_buttons.clear();card_parts.clear();last_ids=ids
-		for a in roster:_card(a)
+		for id in actor_buttons.keys():
+			if id in ids:continue
+			var removed:Button=actor_buttons[id]
+			portraits.remove_child(removed);removed.queue_free()
+			actor_buttons.erase(id);card_parts.erase(id)
+		for a in roster:
+			if not actor_buttons.has(a.id):_card(a)
+		for i in range(ids.size()):portraits.move_child(actor_buttons[ids[i]],i)
+		last_ids=ids
 		layout()
+	warnings=Status.alerts(roster,stock,targets)
+	warning_button.visible=not warnings.is_empty()
+	if not warnings.is_empty():
+		var first:Dictionary=warnings[0]
+		warning_icon.texture=HudArt.icon(first["icon"])
+		warning_icon.modulate=Status.color(first["level"])
+		warning_text.text=str(first["text"])
+		warning_count.text="+%d" % (warnings.size()-1) if warnings.size()>1 else ""
+		var messages:Array[String]=[]
+		for alert in warnings:messages.append(str(alert["text"]))
+		warning_button.tooltip_text="\n".join(messages)+"\nНажмите для подробностей."
 	for a in roster:
 		var id:String=a.id;var b:Button=actor_buttons[id];var p:Dictionary=card_parts[id]
 		var health:float=float(a.get("health",0));var critical:String=str(a.get("critical",""));var injured:bool=health<65 or "ран" in critical.to_lower() or "кровотеч" in critical.to_lower()
 		var description:Dictionary=_task(str(a.get("task","Ожидание")),injured,health)
-		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon)
+		var icon_key:=Status.task_icon(a)
+		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon if icon_key.is_empty() else icon_key)
+		p.key.text=str(a.get("shortcut",""))
+		p.key_bg.visible=not p.key.text.is_empty();p.key.visible=p.key_bg.visible
+		var action:=Status.progress(a)
+		p.progress.visible=not action.is_empty() and health>0
+		if p.progress.visible:
+			var value:float=float(action["value"])*100.0
+			if str(p.get("token",""))!=str(action["token"]) or not motion_enabled:p.progress.value=value
+			p["target_progress"]=value
+			p["token"]=action["token"]
+		else:
+			p["token"]="";p["target_progress"]=0.0;p.progress.value=0.0
 		p.health_text.text="%d%%" % roundi(health)
 		p.health_text.add_theme_font_override("font",ThemeSource.numeric_font())
 		p.health_text.add_theme_color_override("font_color",ThemeSource.RED if injured else ThemeSource.MUTED)
 		p.health.add_theme_stylebox_override("fill",HudArt.health_fill(injured))
-		p.alert.text="ПОГИБ" if health<=0 else ("РАНЕН" if injured else ("ВНИМАНИЕ" if not critical.is_empty() else ""))
-		p.alert.add_theme_color_override("font_color",ThemeSource.RED if injured else ThemeSource.AMBER)
+		var state:=Status.condition(a)
+		p.alert.text=state["text"]
+		p.alert.add_theme_color_override("font_color",Status.color(state["level"]))
+		if p.alert.text.is_empty() and p.progress.visible:p.alert.text="Ещё %d мин" % int(action["remaining"])
 		p.task.add_theme_color_override("font_color",ThemeSource.MUTED if health<=0 else ThemeSource.TEXT)
 		p.task_icon.modulate=ThemeSource.MUTED if health<=0 else Color.WHITE
 		p.image.texture=a.get("portrait") if a.get("portrait") is Texture2D else Portrait.texture(str(a.get("portrait_id","")))
 		b.disabled=health<=0;HudArt.button(b,id in selected)
 		p.image.modulate=Color(.55,.55,.55,1) if health<=0 else Color.WHITE
 		b.tooltip_text="%s · здоровье %d%%\n%s%s"%[a.get("name",id),roundi(health),a.get("task",""),("\n"+critical) if not critical.is_empty() else ""]
+		var detail:=Status.detail(a)
+		if not detail.is_empty():b.tooltip_text+="\n"+detail
+		b.tooltip_text+="\nЛКМ — выбрать · двойной клик — камера"
+	if selected!=previous_selection:
+		previous_selection=selected.duplicate()
+		if not selected.is_empty() and actor_buttons.has(selected.back()):
+			portrait_scroll.call_deferred("ensure_control_visible",actor_buttons[selected.back()])
 
 func _card(a:Dictionary)->void:
 	var id:String=a.id;var b:=Button.new();b.clip_contents=true;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;portraits.add_child(b);b.pressed.connect(owner_ui._select.bind(id));b.pressed.connect(func():ThemeSource.sound(ThemeSource.CLICK));actor_buttons[id]=b
@@ -242,7 +312,13 @@ func _card(a:Dictionary)->void:
 	health.add_theme_stylebox_override("background",ThemeSource.style(Color("#111719"),Color("#3a4040"),0))
 	health.add_theme_stylebox_override("fill",ThemeSource.style(Color("#91a88b"),Color("#91a88b"),0))
 	b.add_child(health)
-	card_parts[id]={"image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label,"health":health,"health_text":health_text,"alert":alert}
+	var progress:=ProgressBar.new();progress.max_value=100;progress.show_percentage=false;progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	progress.add_theme_stylebox_override("background",ThemeSource.style(Color("#151c20"),Color.TRANSPARENT,0))
+	progress.add_theme_stylebox_override("fill",ThemeSource.style(ThemeSource.COLD,Color.TRANSPARENT,0))
+	b.add_child(progress);progress.hide()
+	var key_bg:=ColorRect.new();key_bg.color=Color("#151c20");key_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(key_bg)
+	var key:=_label(b,"",13);key.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	card_parts[id]={"key_bg":key_bg,"key":key,"progress":progress,"target_progress":0.0,"token":"","image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label,"health":health,"health_text":health_text,"alert":alert}
 
 func _task(value:String,_injured:bool,health:float)->Dictionary:
 	if health<=0:return {"text":"погиб","icon":"cross"}
@@ -270,6 +346,10 @@ func show_tasks()->void:
 	var column:VBoxContainer=owner_ui._open_window("tasks","Задачи группы")
 	ThemeSource.section(column,"Цель кампании")
 	column.add_child(ThemeSource.wrap_label(tasks_label.text,ThemeSource.TEXT,22))
+	if not warnings.is_empty():
+		ThemeSource.section(column,"Требуют внимания")
+		for alert in warnings:
+			column.add_child(ThemeSource.wrap_label(str(alert["text"]),Status.color(alert["level"]),18))
 	ThemeSource.section(column,"Текущие занятия")
 	for a in actors:
 		var card := ThemeSource.panel(column)
@@ -290,5 +370,8 @@ func show_tasks()->void:
 func show_notice(message:String)->void:
 	notice.text=message;notice_seconds=3;notice.modulate.a=1;notice.show()
 func _process(delta:float)->void:
+	if motion_enabled:
+		for part in card_parts.values():
+			if part.progress.visible:part.progress.value=move_toward(part.progress.value,float(part["target_progress"]),delta*500.0)
 	if notice_seconds<=0:return
 	notice_seconds=maxf(0,notice_seconds-delta);notice.modulate.a=minf(1,notice_seconds);notice.visible=notice_seconds>0

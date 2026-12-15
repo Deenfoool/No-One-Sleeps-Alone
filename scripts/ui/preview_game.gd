@@ -386,10 +386,18 @@ func _update_hud() -> void:
 	for p in session.profiles:
 		var id: String = p["id"]
 		var s = session.group.get_state(id)
-		var a: Dictionary = session.group.ai.snapshot(id)["active"]
+		var ai_state: Dictionary=session.group.ai.snapshot(id)
+		var a: Dictionary=ai_state["active"]
 		var task: String = _task_label(id,a)
-		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id)})
-	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.is_paused() else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected)
+		var shortcut: String=""
+		var binding: StringName=StringName("select_survivor_%d" % (actors.size()+1))
+		if InputMap.has_action(binding):
+			for event in InputMap.action_get_events(binding):
+				if event is InputEventKey:
+					shortcut=OS.get_keycode_string(event.physical_keycode if event.physical_keycode!=0 else event.keycode)
+					break
+		actors.append({"id":id,"name":p["first_name"],"health":s.health,"task":task,"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"critical":session.critical_summary(id),"flags":session.critical_flags(id),"action":a,"zone":session.actor_zone(id),"shortcut":shortcut,"queued":ai_state["queue"].size(),"vitals":{"satiety":s.satiety,"energy":s.energy,"body_temperature":s.body_temperature,"pain":s.pain,"fear":s.fear}})
+	hud.update_hud(session.home.shelter.stock.snapshot(),actors,"Д%d %02d:%02d · %s · %s" % [session.clock.day(),session.clock.hour(),session.clock.minute(),session.clock.period(),("ПАУЗА · " if session.clock.is_paused() else "")+"×%d" % session.clock.speed],session.weather.weather.temperature,Rules.remaining_days(session.clock.elapsed_minutes),"Выжить до эвакуации · "+("Убежище" if zone == "home" or session.current_site().is_empty() else session.world.expeditions.location(session.current_site()).title),selected,{"meal":session.home.actions.duties.meal_target,"water":session.home.actions.duties.water_target,"wood":session.home.actions.duties.wood_reserve,"fuel":session.home.actions.duties.fuel_reserve})
 	hud.set_tutorial(session.onboarding.info())
 	if hud._window_name=="map":
 		var data := _map_data()

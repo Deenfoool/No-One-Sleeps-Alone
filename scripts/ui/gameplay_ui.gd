@@ -126,9 +126,9 @@ func _resize_hud() -> void:
 func _speed(speed: int) -> void:
 	speed_requested.emit(speed)
 
-func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: float,days_left: int,task_text: String,selected_ids: Array[String] = []) -> void:
+func update_hud(stock: Dictionary,actors: Array,clock_text: String,temperature: float,days_left: int,task_text: String,selected_ids: Array[String] = [],reserve_targets: Dictionary = {}) -> void:
 	_selected=selected_ids.duplicate()
-	_reference.update(stock,actors,clock_text,temperature,days_left,task_text,selected_ids)
+	_reference.update(stock,actors,clock_text,temperature,days_left,task_text,selected_ids,reserve_targets)
 
 func show_notice(message:String)->void:
 	_reference.show_notice(message)

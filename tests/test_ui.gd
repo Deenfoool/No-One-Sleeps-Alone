@@ -185,6 +185,20 @@ func run() -> void:
 	check(view.time_label.text=="14:35" and view.day_label.text=="День 1" and "24 дня" in view.evacuation.text,"campaign clock uses simulation values")
 	check(view.portraits.size.x>view.portrait_scroll.size.x and view.actor_buttons.size()==6,"large rosters scroll without hiding members")
 	check(view.resource_values.meal.text=="9","resource values refresh without rebuilding host aliases")
+	var original= view.actor_buttons.person0
+	roster[0]["flags"]=["severe_cold"]
+	roster[0]["critical"]="Сильное переохлаждение"
+	roster[0]["shortcut"]="1"
+	roster[0]["action"]={"phase":"work","duration":20,"remaining":5,"token":"person0:1","kind":"work","action_id":"stove|recipe:cook_meals|0"}
+	roster.append({"id":"new","name":"Новый","health":100,"task":"Ожидание"})
+	hud.update_hud({"meal":1},roster,"Д1 14:36 · ×1",-15,24,"Цель",selected,{"meal":8})
+	check(view.actor_buttons.person0==original,"adding a recruit preserves previous cards")
+	check(view.card_parts.person0.alert.text=="ЗАМЕРЗАЕТ" and view.card_parts.person0.key.text=="1","actual critical state and bound shortcut")
+	check(view.card_parts.person0.progress.visible and is_equal_approx(view.card_parts.person0.progress.value,75.0),"actual work progress from remaining duration")
+	check(view.warning_button.visible and view.warnings.size()>=2,"critical and reserve alerts share one summary")
+	view.warning_button.pressed.emit()
+	check(hud._window_name=="tasks","alert opens full live details")
+	hud.close_window()
 	hud.show_inventory({"meal":3})
 	hud.show_dossier({"id":"a","first_name":"Алексей","age":30},{"health":80.0},[],{"priorities":{"cooking":2}})
 	var duty_events: Array = []
