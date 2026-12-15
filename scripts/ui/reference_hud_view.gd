@@ -210,7 +210,9 @@ func _layout_card(id:String)->void:
 	_rect(p.health_text,Rect2(143,19,37,18))
 	_rect(p.task_icon,Rect2(67,36,16,16))
 	_rect(p.task,Rect2(87,32,93,24))
-	_rect(p.alert,Rect2(67,54,112,17))
+	_rect(p.condition_icon,Rect2(67,54,15,15))
+	_rect(p.alert,Rect2(85,54,94,17) if p.condition_icon.visible else Rect2(67,54,112,17))
+	_rect(p.severity_strip,Rect2(0,3,3,71))
 	_rect(p.progress,Rect2(67,72,112,3))
 	_rect(p.key_bg,Rect2(5,5,21,19))
 	_rect(p.key,Rect2(5,5,21,19))
@@ -224,6 +226,7 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 	actors=roster.duplicate(true);cached_stock=stock.duplicate();tasks_label.text=task
 	_paused="ПАУЗА" in clock
 	pause_button.get_node("PauseIcon").texture=HudArt.icon("play" if _paused else "pause")
+	HudArt.button(pause_button,_paused)
 	pause_button.get_node("PauseText").text="Старт" if _paused else "Пауза";pause_button.tooltip_text="Продолжить · Space" if _paused else "Тактическая пауза · Space"
 	var found:RegExMatch=_clock_pattern.search(clock);time_label.text=found.get_string() if found else clock
 	var day_match:RegExMatch=_day_pattern.search(clock)
@@ -264,7 +267,9 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		warning_icon.texture=HudArt.icon(first["icon"])
 		warning_icon.modulate=Status.color(first["level"])
 		warning_text.text=str(first["text"])
+		warning_text.add_theme_color_override("font_color",Status.color(first["level"]))
 		warning_count.text="+%d" % (warnings.size()-1) if warnings.size()>1 else ""
+		warning_count.add_theme_color_override("font_color",ThemeSource.TEXT)
 		var messages:Array[String]=[]
 		for alert in warnings:messages.append(str(alert["text"]))
 		warning_button.tooltip_text="\n".join(messages)+"\nНажмите для подробностей."
@@ -292,8 +297,18 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		p.health.add_theme_stylebox_override("fill",HudArt.health_fill(injured))
 		var state:=Status.condition(a)
 		p.alert.text=state["text"]
-		p.alert.add_theme_color_override("font_color",Status.color(state["level"]))
-		if p.alert.text.is_empty() and p.progress.visible:p.alert.text="Ещё %d мин" % int(action["remaining"])
+		var severity:int=int(state["level"])
+		var severity_color:Color=Status.color(severity)
+		p.alert.add_theme_color_override("font_color",severity_color)
+		p.condition_icon.visible=severity>0
+		p.condition_icon.texture=HudArt.icon(state["icon"])
+		p.condition_icon.modulate=severity_color
+		p.severity_strip.visible=severity>0
+		p.severity_strip.color=severity_color
+		_rect(p.alert,Rect2(85,54,94,17) if severity>0 else Rect2(67,54,112,17))
+		if p.alert.text.is_empty() and p.progress.visible:
+			p.alert.text="Ещё %d мин" % int(action["remaining"])
+			p.alert.add_theme_color_override("font_color",ThemeSource.COLD)
 		p.task.add_theme_color_override("font_color",ThemeSource.MUTED if health<=0 else ThemeSource.TEXT)
 		p.task_icon.modulate=ThemeSource.MUTED if health<=0 else Color.WHITE
 		p.image.texture=a.get("portrait") if a.get("portrait") is Texture2D else Portrait.texture(str(a.get("portrait_id","")))
@@ -316,6 +331,8 @@ func _card(a:Dictionary)->void:
 	var image:=TextureRect.new();image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;image.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(image)
 	var shade:=ColorRect.new();var shader:=Shader.new();shader.code="shader_type canvas_item; void fragment(){ COLOR=vec4(0.02,0.025,0.02,smoothstep(0.0,0.48,UV.x)*0.82); }";var material:=ShaderMaterial.new();material.shader=shader;shade.material=material;shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(shade)
 	var name_label:=_label(b,"",18);var task_icon:=_image(b,"idle");var task_label:=_label(b,"",17)
+	var condition_icon:=_image(b,"warning");condition_icon.hide()
+	var severity_strip:=ColorRect.new();severity_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(severity_strip);severity_strip.hide()
 	var health_text:=_label(b,"",13);var alert:=_label(b,"",12)
 	var health:=ProgressBar.new();health.max_value=100;health.show_percentage=false;health.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	health.add_theme_stylebox_override("background",ThemeSource.style(Color("#111719"),Color("#3a4040"),0))
@@ -327,7 +344,7 @@ func _card(a:Dictionary)->void:
 	b.add_child(progress);progress.hide()
 	var key_bg:=ColorRect.new();key_bg.color=Color("#151c20");key_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(key_bg)
 	var key:=_label(b,"",13);key.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	card_parts[id]={"key_bg":key_bg,"key":key,"progress":progress,"target_progress":0.0,"token":"","image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label,"health":health,"health_text":health_text,"alert":alert}
+	card_parts[id]={"condition_icon":condition_icon,"severity_strip":severity_strip,"key_bg":key_bg,"key":key,"progress":progress,"target_progress":0.0,"token":"","image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label,"health":health,"health_text":health_text,"alert":alert}
 
 func _task(value:String,_injured:bool,health:float)->Dictionary:
 	if health<=0:return {"text":"погиб","icon":"cross"}
