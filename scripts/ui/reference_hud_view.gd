@@ -13,6 +13,7 @@ const BASE_WIDTH := 1672.0
 const RAIL_HEIGHT := 104.0
 const DESIGN_HEIGHT := 940.5
 const CARD_WIDTH := 184.0
+const MIN_READABLE_SCALE := 0.8
 var owner_ui:Control
 var panel:PanelContainer
 var content:Control
@@ -73,7 +74,7 @@ func bind(ui:Control)->void:
 	content.add_child(graphite)
 	graphite.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resource_panel=Panel.new();resource_panel.add_theme_stylebox_override("panel",HudArt.box("panel"));content.add_child(resource_panel)
-	resource_scroll=ScrollContainer.new();resource_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;resource_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;resource_panel.add_child(resource_scroll)
+	resource_scroll=ScrollContainer.new();resource_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;resource_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;resource_panel.add_child(resource_scroll)
 	resources=GridContainer.new();resources.columns=PRIMARY.size();resources.add_theme_constant_override("h_separation",0);resources.size_flags_vertical=Control.SIZE_SHRINK_CENTER;resource_scroll.add_child(resources)
 	for id in PRIMARY:
 		var cell:=VBoxContainer.new();cell.alignment=BoxContainer.ALIGNMENT_CENTER;cell.add_theme_constant_override("separation",3);resources.add_child(cell)
@@ -87,6 +88,7 @@ func bind(ui:Control)->void:
 	for i in range(1,PRIMARY.size()):
 		var divider:=ColorRect.new();divider.name="ResourceDivider"+str(i);divider.color=ThemeSource.BORDER;divider.mouse_filter=Control.MOUSE_FILTER_IGNORE;resource_panel.add_child(divider)
 	portrait_scroll=ScrollContainer.new();portrait_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;portrait_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;content.add_child(portrait_scroll)
+	portrait_scroll.follow_focus=true
 	portraits=HBoxContainer.new();portraits.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;portrait_scroll.add_child(portraits)
 	for pair in [["tasks","Задания"],["map","Карта"],["journal","Журнал"]]:
 		var b:=Button.new();b.text="";b.tooltip_text=pair[1];b.mouse_filter=Control.MOUSE_FILTER_STOP;HudArt.button(b);content.add_child(b)
@@ -134,19 +136,22 @@ func _rect(node:Control,rect:Rect2)->void:
 func layout()->void:
 	if panel==null:return
 	scale_factor=maxf(.01,minf(size.x/BASE_WIDTH,size.y/DESIGN_HEIGHT))
+	var resource_scale:=maxf(MIN_READABLE_SCALE,scale_factor)
 	rail_left=maxf(0,(size.x-BASE_WIDTH*scale_factor)*.5)
 	panel.offset_top=-RAIL_HEIGHT*scale_factor;panel.offset_bottom=0
 	_rect(resource_panel,Rect2(10,8,432,88))
 	_rect(resource_scroll,Rect2(6,0,420,88))
 	resources.custom_minimum_size.y=88*scale_factor
 	for i in range(1,PRIMARY.size()):
-		_rect(resource_panel.get_node("ResourceDivider"+str(i)),Rect2(6+60*i,15,1,58))
+		var divider:Control=resource_panel.get_node("ResourceDivider"+str(i))
+		divider.visible=scale_factor>=MIN_READABLE_SCALE
+		_rect(divider,Rect2(6+60*i,15,1,58))
 	for id in PRIMARY:
-		resource_cells[id].cell.custom_minimum_size=Vector2(60,88)*scale_factor
+		resource_cells[id].cell.custom_minimum_size=Vector2(60*resource_scale,88*scale_factor)
 		resource_cells[id].cell.add_theme_constant_override("separation",1)
 		resource_cells[id].icon.custom_minimum_size=Vector2(25,25)*scale_factor
-		resource_values[id].add_theme_font_size_override("font_size",maxi(17,roundi(23*scale_factor)))
-		resource_cells[id].name.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
+		resource_values[id].add_theme_font_size_override("font_size",maxi(17,roundi(23*resource_scale)))
+		resource_cells[id].name.add_theme_font_size_override("font_size",maxi(11,roundi(13*resource_scale)))
 	_rect(portrait_scroll,Rect2(454,8,778,88))
 	portraits.add_theme_constant_override("separation",roundi(8*scale_factor))
 	for id in card_parts:_layout_card(id)
@@ -297,7 +302,7 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		b.tooltip_text="%s · здоровье %d%%\n%s%s"%[a.get("name",id),roundi(health),a.get("task",""),("\n"+critical) if not critical.is_empty() else ""]
 		var detail:=Status.detail(a)
 		if not detail.is_empty():b.tooltip_text+="\n"+detail
-		b.tooltip_text+="\nЛКМ — выбрать · двойной клик — камера"
+		b.tooltip_text+="\nЛКМ — выбрать · Ctrl + ЛКМ — группа · двойной клик — камера"
 	if selected!=previous_selection:
 		previous_selection=selected.duplicate()
 		if not selected.is_empty() and actor_buttons.has(selected.back()):
