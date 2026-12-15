@@ -4,7 +4,6 @@ const COTTAGE=preload("res://assets/environment/cottage/village_cottage.glb")
 const ReferenceCamera=preload("res://scripts/ui/reference_house_camera.gd")
 var _last_feedback:String=""
 var move_point:=Vector3.ZERO
-var move_append:bool=false
 const Lighting=preload("res://scripts/house/cottage_lighting.gd")
 var lighting:Lighting
 var zoom_goal:=0.0
@@ -231,6 +230,7 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	if level in CottageSession.CottageRoutes.LEVELS:
 		var info:Dictionary=CottageSession.CottageRoutes.LEVELS[level]
 		point=Vector3(clampf(p.x,info.bounds.x,info.bounds.y),info.outer.y,.5)
+	move_point=point
 	var mode:String="crouch" if event.alt_pressed else "run" if event.ctrl_pressed else "walk"
 	var accepted:bool=false
 	for id in selected:

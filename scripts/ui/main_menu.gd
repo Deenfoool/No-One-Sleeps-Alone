@@ -521,7 +521,7 @@ func show_settings() -> void:
 		if _settings_tab == item[0]: UI.accent(b)
 		tabs.add_child(b)
 	var content := UI.panel(v)
-	content.get_parent().size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	(content.get_parent() as Control).size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	content.add_theme_constant_override("separation",14)
 	match _settings_tab:
 		"video":

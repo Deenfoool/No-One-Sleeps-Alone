@@ -517,15 +517,15 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 
 func show_map(locations: Array,actors: Array,active: Dictionary = {}) -> void:
 	var v := _open_window("map","КАРТА  /  ВЫЛАЗКА")
-	var row := HBoxContainer.new()
+	var row:BoxContainer=VBoxContainer.new() if size.x<1000 else HBoxContainer.new()
 	row.add_theme_constant_override("separation",16)
 	v.add_child(row)
 	_city_map = CityMap.new()
-	_city_map.custom_minimum_size = Vector2(480,520)
+	_city_map.custom_minimum_size = Vector2(360,420)
 	_city_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_city_map)
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 340
+	side.custom_minimum_size.x = 290
 	row.add_child(side)
 	side.add_child(UI.label("ЛОКАЦИЯ",20,UI.AMBER))
 	var picker := OptionButton.new()

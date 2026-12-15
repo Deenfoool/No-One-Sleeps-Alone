@@ -201,6 +201,7 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = session.positions[id]
 		node.position = Vector3(pos.x,0.6,pos.y)
 	_sync_infected_markers()
+	_sync_selection_markers()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else _launch_service.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes

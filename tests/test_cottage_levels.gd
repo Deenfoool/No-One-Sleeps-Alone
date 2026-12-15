@@ -28,8 +28,7 @@ func run()->void:
 		event.position=game.camera.unproject_position(Vector3(goal.x,goal.y+.55,2.1))
 		game._unhandled_input(event)
 		check(game.move_point.distance_to(goal)<.25,"click %s got %s"%[goal,game.move_point])
-		game.hud.close_context()
-		game._order(id,"cottage_move:walk",false)
+		check(not is_instance_valid(game.hud._context),"floor click orders directly")
 		var saved:=false
 		for i in 1200:
 			await physics_frame
@@ -45,14 +44,15 @@ func run()->void:
 		print(goal," actual ",actor.position," ",game.status.text," ",actor.route.slice(0,1))
 		check(saved and actor.position.distance_to(goal)<.25,"arrived %s"%goal)
 	check(game.doors.Attic_Hatch.opened and game.doors.Cellar_Hatch.opened,"hatches opened")
-	game.move_point=cellar
-	game._order(id,"cottage_move:walk",false)
+	var direct:=InputEventMouseButton.new()
+	direct.button_index=MOUSE_BUTTON_RIGHT
+	direct.pressed=true
+	game._move_selected(cellar,direct)
 	var redirected:=false
 	for i in 800:
 		await physics_frame
 		if not redirected and actor.position.y<-.42:
-			game.move_point=Vector3(-5.3,.6,.5)
-			game._order(id,"cottage_move:walk",false)
+			game._move_selected(Vector3(-5.3,.6,.5),direct)
 			redirected=true
 		if redirected and actor.route.is_empty() and actor.position.distance_to(game.move_point)<.25:break
 	check(redirected and actor.position.distance_to(game.move_point)<.25,"redirect on ladder %s"%actor.position)

@@ -136,7 +136,8 @@ func run() -> void:
 	var view=hud._reference
 	check(view.resources.columns==6 and view.resource_values.size()==6,"reference has one row of six live resources")
 	check(view.time_label.text=="12:00" and "15" in view.weather_label.text,"live time and weather")
-	check(view.card_parts.a.name.text=="Алексей —" and view.card_parts.a.task.text=="отдыхает","real name and action on portrait")
+	check(view.card_parts.a.name.text=="Алексей" and view.card_parts.a.task.text=="отдыхает","real name and action on portrait")
+	check(is_equal_approx(view.card_parts.a.health.value,80.0),"portrait health follows state")
 	var signals_seen:Array=[]
 	hud.map_requested.connect(func():signals_seen.append("map"))
 	hud.journal_requested.connect(func():signals_seen.append("journal"))
@@ -180,6 +181,7 @@ func run() -> void:
 	hud._dialogue_action("a","refugee:r:aid")
 	check(requests == [["a","refugee:r:aid",false]] and hud._window_name.is_empty(),"dialogue uses actual order")
 	hud.show_pause()
+	check(hud._overlay.size.x < hud.size.x*.65,"pause window is compact")
 	hud.show_loading("Загрузка",0.5)
 	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)
 	var outside_click:=InputEventMouseButton.new()
