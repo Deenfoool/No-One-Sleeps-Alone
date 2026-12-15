@@ -9,8 +9,8 @@ const Art = preload("res://scripts/ui/menu_art.gd")
 const Settings = preload("res://scripts/ui/ui_settings.gd")
 const Roster = preload("res://scripts/characters/starting_roster.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
-const Traits = preload("res://scripts/characters/personality/trait_catalog.gd")
-const SKILLS := {"mechanics":"Механика","construction":"Строительство","medicine":"Медицина","cooking":"Кулинария","shooting":"Стрельба","melee":"Ближний бой","social":"Общение"}
+const RosterScreen = preload("res://scripts/ui/roster_screen.gd")
+var _roster_view_state: Dictionary = {"tab":"skills"}
 var settings := Settings.new()
 var roster: Roster
 var seed_value: int = 0
@@ -143,7 +143,7 @@ func _page(id: String) -> VBoxContainer:
 
 func _layout_page() -> void:
 	if not is_instance_valid(root_margin): return
-	var target: float = 1120.0 if page_name=="settings" else (1440.0 if page_name=="roster" else 1060.0)
+	var target: float = 1120.0 if page_name=="settings" else (1500.0 if page_name=="roster" else 1060.0)
 	var margin := roundi(maxf(28.0,(size.x-target)*0.5))
 	if page_name in ["main","intro"]: margin = roundi(clampf(size.x*0.055,28.0,108.0))
 	root_margin.add_theme_constant_override("margin_left",margin)
@@ -227,6 +227,7 @@ func show_main() -> void:
 
 func _new_game() -> void:
 	roster = null
+	_roster_view_state = {"tab":"skills"}
 	ironman_selected = false
 	difficulty_selected = Rules.DEFAULT
 	tutorial_selected = true
@@ -346,93 +347,21 @@ func show_campaign() -> void:
 	v.add_child(UI.button("НАЗАД",show_main))
 
 func show_roster() -> void:
-	if roster == null: return
+	if roster == null or roster.size()==0: return
+	selected = clampi(selected,0,roster.size()-1)
 	var v := _page("roster")
-	_heading(v,"ВАША ГРУППА","Выберите выжившего, изучите навыки и подготовьте группу к эвакуации.")
-	var columns := HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(columns)
-	var left := UI.panel(columns)
-	left.custom_minimum_size.x = 245
-	left.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left.add_child(UI.label("ГРУППА",20,UI.AMBER))
-	for i in range(roster.size()):
-		var p = roster.member(i)
-		var b := UI.button("%02d  %s\n%s" % [i+1,p.full_name(),p.profession_name],_select_member.bind(i))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var portrait := preload("res://scripts/ui/avatar_portrait.gd").new()
-		left.add_child(portrait)
-		portrait.configure(p.to_dict(), i)
-		b.icon = portrait.get_texture()
-		b.expand_icon = false
-		b.custom_minimum_size.y = 64
-		b.add_theme_constant_override("icon_max_width",52)
-		if i == selected: UI.accent(b)
-		left.add_child(b)
-	var p = roster.member(selected)
-	var center := UI.panel(columns)
-	center.custom_minimum_size.x = 320
-	center.add_child(UI.label(p.full_name(),24))
-	center.add_child(UI.wrap_label("%d лет  /  %s" % [p.age,p.profession_name],UI.AMBER))
-	var preview := preload("res://scripts/ui/avatar_preview.gd").new()
-	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.add_child(preview)
-	preview.configure(p.to_dict(), selected)
-	const Clothes = preload("res://scripts/characters/civilian_models.gd")
-	center.add_child(UI.wrap_label(Clothes.LABELS[Clothes.outfit(p.to_dict())], UI.TEXT, 15))
-	center.add_child(UI.wrap_label("Перетащите модель ЛКМ для осмотра.",UI.MUTED,14))
-	center.add_child(UI.button("СГЕНЕРИРОВАТЬ ЗАНОВО",func(): roster.reroll(selected); show_roster()))
-	var right := UI.panel(columns)
-	right.custom_minimum_size.x = 400
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(scroll)
-	var details := VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(details)
-	details.add_child(UI.label("НАВЫКИ",20,UI.AMBER))
-	for skill in SKILLS:
-		var r := HBoxContainer.new()
-		details.add_child(r)
-		var l := UI.label(SKILLS[skill],15)
-		l.custom_minimum_size.x = 135
-		r.add_child(l)
-		var bar := ProgressBar.new()
-		bar.max_value = 20
-		bar.value = float(p.skills.get(skill,0))
-		bar.show_percentage = false
-		bar.custom_minimum_size.y = 12
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(bar)
-		r.add_child(UI.label("%d /20" % int(p.skills.get(skill,0)),14,UI.MUTED))
-		var interest: int = int(p.interests.get(skill,0))
-		if interest > 0: r.add_child(UI.label("+" if interest == 1 else "++",14,UI.AMBER))
-	_trait_section(details,"Сильные стороны",p.positive_traits,UI.GREEN)
-	_trait_section(details,"Недостатки",p.negative_traits,UI.RED)
-	_trait_section(details,"Особенности",p.mixed_traits,UI.AMBER)
-	_trait_section(details,"Привычки",p.habits,UI.MUTED)
-	_trait_section(details,"Здоровье",p.health_conditions,UI.MUTED)
-	details.add_child(UI.label("ПРЕДЫСТОРИЯ",20,UI.AMBER))
-	details.add_child(UI.wrap_label(p.childhood))
-	details.add_child(UI.wrap_label(p.adulthood))
-	var footer := HBoxContainer.new()
-	v.add_child(footer)
-	footer.add_child(UI.button("НАЗАД",show_campaign))
-	var next := UI.button("ВЫБРАТЬ УБЕЖИЩЕ",show_houses)
-	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.accent(next)
-	footer.add_child(next)
+	_heading(v,"Ваша группа","02 / 03  ·  Состав выживших")
+	RosterScreen.build(v,roster.snapshot(),selected,_roster_view_state,_select_member,_reroll_selected,show_campaign,show_houses,size.y)
 
 func _select_member(slot: int) -> void:
+	if roster == null or slot<0 or slot>=roster.size(): return
 	selected = slot
 	show_roster()
 
-func _trait_section(v: VBoxContainer,title: String,ids: Array[String],color: Color) -> void:
-	if ids.is_empty(): return
-	v.add_child(UI.label(title,17,color))
-	for id in ids:
-		v.add_child(UI.wrap_label(str(Traits.get_entry(id).get("name",id)),color))
+func _reroll_selected() -> void:
+	if roster == null: return
+	roster.reroll(selected)
+	show_roster()
 
 func show_houses() -> void:
 	var v := _page("houses")

@@ -3,6 +3,8 @@ extends VBoxContainer
 const Visual = preload("res://scripts/characters/humanoid_visual.gd")
 
 var _pivot: Node3D
+var _camera: Camera3D
+var _viewport: SubViewport
 
 func configure(profile: Dictionary, index: int) -> void:
 	var preview := SubViewportContainer.new()
@@ -14,6 +16,7 @@ func configure(profile: Dictionary, index: int) -> void:
 	add_child(preview)
 
 	var viewport := SubViewport.new()
+	_viewport = viewport
 	viewport.own_world_3d = true
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -21,15 +24,18 @@ func configure(profile: Dictionary, index: int) -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = Environment.new()
 	environment.environment.background_mode = Environment.BG_COLOR
-	environment.environment.background_color = Color("#24282e")
+	environment.environment.background_color = Color("#182227")
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.environment.ambient_light_color = Color("#cad6e4")
 	environment.environment.ambient_light_energy = 0.32
 	viewport.add_child(environment)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 0.99, 3.2)
+	_camera = camera
+	var height := clampf(float(profile.get("appearance",{}).get("height_cm",175)),150.0,200.0)/100.0
+	camera.position = Vector3(0,height*0.5,3.2)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.13
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.size = height*1.22
 	viewport.add_child(camera)
 	camera.current = true
 	var light := DirectionalLight3D.new()
@@ -53,4 +59,7 @@ func configure(profile: Dictionary, index: int) -> void:
 
 func _rotate(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		_pivot.rotate_y(event.relative.x * 0.012)
+		if is_instance_valid(_pivot): _pivot.rotate_y(event.relative.x * 0.012)
+
+func reset_view() -> void:
+	if is_instance_valid(_pivot): _pivot.rotation.y = -0.34

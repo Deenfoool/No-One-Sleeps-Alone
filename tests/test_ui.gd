@@ -85,8 +85,18 @@ func run() -> void:
 	menu.show_roster()
 	check(menu.page_name == "roster" and menu.roster.size() == 4,"roster page")
 	var old: Dictionary = menu.roster.member(1).to_dict()
-	menu.roster.reroll(0)
+	var reroll := menu.page.find_child("RosterReroll",true,false) as Button
+	check(reroll!=null,"roster replacement button")
+	if reroll!=null: reroll.pressed.emit()
 	check(menu.roster.member(1).to_dict() == old,"single reroll")
+	var tab := menu.page.find_child("RosterTab_story",true,false) as Button
+	var current_avatar := menu.page.find_child("RosterAvatar",true,false)
+	check(tab!=null and current_avatar!=null,"roster biography and preview exist")
+	if tab!=null: tab.pressed.emit()
+	check(menu._roster_view_state.get("tab")=="story" and menu.page.find_child("RosterAvatar",true,false)==current_avatar,"tab switch preserves 3D preview")
+	var member_button := menu.page.find_child("RosterMember_1",true,false) as Button
+	if member_button!=null: member_button.pressed.emit()
+	check(menu.selected==1 and menu._roster_view_state.get("tab")=="story","member selection preserves active tab")
 	var preview_script = preload("res://scripts/ui/avatar_preview.gd")
 	var previews := menu.find_children("*", "VBoxContainer", true, false)
 	check(previews.any(func(node): return node.get_script() == preview_script), "roster embeds a 3D preview")

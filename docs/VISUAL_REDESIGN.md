@@ -37,3 +37,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Main navigation now uses a restrained vertical rail, existing winter background/logo, and distinct selected/hover/focus states. The winter scene remains unobstructed on the right; non-main pages darken the art for readability.
 - Settings use four illustrated sidebar tabs and a separate parameter panel, with consistent labeled rows and apply/back controls. Existing resolution, fullscreen, VSync, live audio, key bindings, UI scale and menu motion remain connected to the same settings service. No unsupported graphics controls were added.
 - Main menu, settings and audio slider regression assertions added. Art and full layout still require in-engine visual review.
+
+## Fifth implementation: roster screen
+- Dedicated roster presentation with four clickable portrait cards using the existing portrait atlas, a single large full-body 3D preview, and independent skills/traits/story tabs. Switching information tabs no longer recreates the model. Character switching and reroll retain the active information tab. Existing generated profile and single-slot reroll rules remain authoritative.
+- Preview camera framed to the selected character height, rotation reset added. The existing model assets are unchanged; atlas portraits are representative, not exact renders of the selected model.
+- Regression assertions cover tab state, preview identity on tab switch, member selection and single-slot reroll. Visual review and engine run still pending.
