@@ -111,7 +111,7 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 func fixture_definitions() -> Dictionary:
 	return Fixtures.entries(str(manifest.get("location_id","family_house")))
 
-func _fixture_floor(bounds: AABB) -> float:
+func _fixture_floor(bounds: AABB,_id: String = "") -> float:
 	var center:=bounds.get_center()
 	if absf(center.x)>13.0:return .02
 	var best:float=0.0
@@ -119,10 +119,10 @@ func _fixture_floor(bounds: AABB) -> float:
 		if absf(bounds.position.y-float(floor_y))<absf(bounds.position.y-best):best=float(floor_y)
 	return best+.02
 
-func fixture_approach(bounds: AABB) -> Variant:
+func fixture_approach(bounds: AABB,id: String = "") -> Variant:
 	if not bounds.position.is_finite() or not bounds.size.is_finite() or bounds.size.length()<.05:return null
 	var center:=bounds.get_center()
-	var y:=_fixture_floor(bounds)
+	var y:=_fixture_floor(bounds,id)
 	var room:String=routes.room_at(Vector3(center.x,y,center.z))
 	if home.shelter.room(room).is_empty():return null
 	var candidates:Array[Vector3]=[

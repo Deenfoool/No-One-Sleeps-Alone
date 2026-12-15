@@ -30,7 +30,9 @@ func setup(data:Dictionary)->bool:
 		home.actions.set_location(id,"living");_refresh(id)
 	return true
 
-func _fixture_floor(bounds: AABB) -> float:
+func _fixture_floor(bounds: AABB,id: String = "") -> float:
+	if id=="cottage_pantry":return -1.64
+	if not id.is_empty():return .60
 	var best:=.60
 	for y in [-1.64,.60,3.435]:
 		if absf(bounds.position.y-y)<absf(bounds.position.y-best):best=y

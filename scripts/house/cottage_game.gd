@@ -154,6 +154,9 @@ func _sync_furniture_leaves() -> void:
 	for id in doors:
 		if str(id)=="Fridge_Control_refrigerator_door_main":
 			doors[id].set_open(fridge_active)
+		elif str(id)=="Stove_Firebox_Door":
+			# Domestic fuel animation owns presentation_open; this leaf is not a structural object.
+			doors[id].set_open(false)
 		elif str(id).begins_with("Window_") and session.home.shelter.get_object(id)==null:
 			var master:=str(id).replace("_Внутренняя_","_Наружная_").replace("_Leaf_1","_Leaf_0")
 			var window=session.home.shelter.get_object(master)

@@ -25,7 +25,7 @@ func build(session,lookup: Dictionary) -> void:
 		if node==null:continue
 		var bounds := mesh_bounds(node)
 		if bounds.size.length()<.05:continue
-		var approach = session.fixture_approach(bounds)
+		var approach = session.fixture_approach(bounds,str(id))
 		if approach==null:continue
 		if not session.bind_authored_fixture(str(id),approach):continue
 		var center:=bounds.get_center()

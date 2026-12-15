@@ -101,24 +101,25 @@ func _build_home_scene()->void:
 			var col:=CollisionShape3D.new();col.shape=node.mesh.create_trimesh_shape();body.add_child(col)
 	for data in h.manifest.doors:
 		var d:=Door.new();scenery.add_child(d);d.bind(scenery,data,lookup);d.clock=h.clock;doors[data.id]=d
-		var p:=Vector3(data.position[0],data.position[1],data.position[2])
-		if str(data.label).contains("рольставня"):
-			d.collider=_box_collision(scenery,Vector3(22.89,1.67,.25),Vector3(.1,3.35,3.8),6)
-		elif lookup.has(data.node):
-			var leaf=lookup[data.node]
-			if leaf is MeshInstance3D:
-				var bounds:AABB=leaf.get_aabb()
-				d.collider=_box_collision(leaf,bounds.get_center(),bounds.size.max(Vector3(.07,.07,.07)),6)
-			else:d.collider=_box_collision(scenery,Vector3(-15.7,1,3.2),Vector3(1.1,2,.08),6)
-		if d.collider:d.collider.set_meta("object_id",data.id)
 		var obj=h.home.shelter.get_object(data.id)
+		if obj!=null and obj.kind=="door":
+			if str(data.label).contains("рольставня"):
+				d.collider=_box_collision(scenery,Vector3(22.89,1.67,.25),Vector3(.1,3.35,3.8),6)
+			elif lookup.has(data.node):
+				var leaf=lookup[data.node]
+				if leaf is MeshInstance3D:
+					var bounds:AABB=leaf.get_aabb()
+					d.collider=_box_collision(leaf,bounds.get_center(),bounds.size.max(Vector3(.07,.07,.07)),6)
+				elif str(data.label).contains("калитка"):
+					d.collider=_box_collision(scenery,Vector3(-15.7,1,3.2),Vector3(1.1,2,.08),6)
+			if d.collider:d.collider.set_meta("object_id",data.id)
 		d.set_open(obj!=null and obj.opened,true)
 	_build_transitions()
 	# Attic ladder: a reserved transition, not a walkable vertical navmesh surface.
 	for i in range(h.manifest.lights.size()):
 		var data:Dictionary=h.manifest.lights[i];var lamp:=OmniLight3D.new();scenery.add_child(lamp)
 		lamp.position=Vector3(data.position[0],data.position[1],data.position[2]);lamp.light_energy=data.energy*.65;lamp.omni_range=7
-		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp_nodes["lamp_"+str(i)]=lamp
+		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp.set_meta("nominal_energy",lamp.light_energy);lamp_nodes["lamp_"+str(i)]=lamp
 	for p in h.profiles: _spawn_home_actor(p,scenery,pawns)
 	_room_targets()
 	fixture_view=FixtureView.new()
@@ -245,7 +246,9 @@ func _process(delta:float)->void:
 		camera.position=camera.position.lerp(camera_goal,1-exp(-8*delta))
 	for id in lamp_nodes:
 		var o=session.home.shelter.get_object(id)
-		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.power_fraction(id)>.001
+		var supplied:float=session.home.shelter.power_fraction(id) if o!=null and o.switched_on else 0.0
+		lamp_nodes[id].visible=supplied>.001
+		lamp_nodes[id].light_energy=float(lamp_nodes[id].get_meta("nominal_energy",1.0))*supplied
 	_update_atmosphere()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute>=_launch_service.AUTOSAVE_MINUTES:
@@ -317,9 +320,13 @@ func _apply_build_pose(actor: Actor,task: Dictionary) -> void:
 
 func _context(target:String,at:Vector2)->void:
 	if zone!="home":super._context(target,at);return
-	if selected.is_empty():return
-	var id:String=selected[0];var h=session as HouseSession
-	if h.actor_zone(id)!="home" or not h.group.get_state(id).is_alive(): return
+	var h=session as HouseSession
+	var id:String=""
+	for candidate in selected:
+		if h.actor_zone(candidate)=="home" and h.group.get_state(candidate).is_alive():
+			id=candidate
+			break
+	if id.is_empty():return
 	h._refresh(id)
 	var options:Array=[]
 	for offer in h.group.ai.available_offers(id):

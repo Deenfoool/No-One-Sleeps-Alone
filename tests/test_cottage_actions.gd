@@ -33,6 +33,15 @@ func run()->void:
 	check(not restored.home.shelter.get_object("cottage_light_2").switched_on,"light switch state survives save")
 	check(restored.profiles[0].appearance == session.profiles[0].appearance, "custom appearance survives save and load")
 	check(restored.point_modes==session.point_modes,"locomotion queue survives checkpoint")
+	var legacy:=saved.duplicate(true)
+	legacy.state.home.objects.erase("cottage_light_2")
+	var old_leaf:=legacy.state.home.objects["Entrance_Left_Door"].duplicate(true)
+	old_leaf["id"]="Fridge_Control_refrigerator_door_main"
+	legacy.state.home.objects[old_leaf["id"]]=old_leaf
+	var migrated:=Session.new()
+	check(migrated.restore(legacy),"older furniture snapshot migrates")
+	check(migrated.home.shelter.get_object("cottage_light_2")!=null and migrated.home.shelter.get_object(old_leaf["id"])==null,"missing lamp restored; decorative door removed")
+	migrated.free()
 	var bad:=saved.duplicate(true);bad.house_state.point_modes["walk_1"]="fly"
 	var invalid:=Session.new();check(not invalid.restore(bad),"malformed movement rejected")
 	session.free();restored.free()
@@ -45,6 +54,8 @@ func run()->void:
 	game.session.home.shelter.get_object("cottage_light_2").switched_on=false
 	game._refresh_light()
 	check(not game.lighting.bulbs[2].visible,"actual room bulb follows logical switch")
+	check(game.doors["Fridge_Control_refrigerator_door_main"].collider==null,"fridge animation does not create doorway obstacle")
+	check(game.fixture_view.picks.has("cottage_pantry"),"cellar shelf resolves to physical fixture")
 	for i in 4:
 		var profile=game.session.profiles[i]
 		var visual=game.pawns[profile.id].get_node("HumanoidVisual")
