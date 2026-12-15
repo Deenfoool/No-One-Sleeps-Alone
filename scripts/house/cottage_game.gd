@@ -59,15 +59,12 @@ func _unhandled_input(event:InputEvent)->void:
 func _create_house_session()->Node:return CottageSession.new()
 
 func _save_payload()->Dictionary:
-	if zone=="home":
-		for id in pawns:session.presentation_states[id]=pawns[id].get_node("HumanoidVisual").domestic.snapshot()
+	for id in _home_pawns:
+		session.presentation_states[id]=_home_pawns[id].get_node("HumanoidVisual").domestic.snapshot()
 	var data:Dictionary=super._save_payload()
-	if zone=="home" and data.has("house_state"):
-		for id in data.house_state.travel:
-			if pawns.has(id) and data.house_state.travel[id].issued and not pawns[id].route.is_empty():
-				data.house_state.travel[id].path=pawns[id].route.duplicate(true)
-				data.house_state.positions[id]=pawns[id].position
-	data.view["framing_version"]=ReferenceCamera.VERSION;return data
+	data.view["framing_version"]=ReferenceCamera.VERSION
+	return data
+
 func _house_scene()->PackedScene:return COTTAGE
 var ladder_sections:Dictionary={}
 func _build_transitions()->void:
@@ -105,8 +102,8 @@ func _ready()->void:
 		else:ReferenceCamera.reset(camera)
 	camera_goal=camera.position
 	status.text="ПКМ по полу — шаг / бег / присяд; по мебели — действие. Space — пауза."
-	_last_feedback=status.text;status.get_parent().hide()
-	switch_button.visible=false;return_button.visible=false
+	_last_feedback=status.text;status.hide()
+	_update_hud()
 	if fresh and zone == "home":
 		# Presentation offsets never enter the saved view or the simulation.
 		camera.h_offset = -0.65
@@ -124,13 +121,19 @@ func _switch_zone()->void:
 		camera_goal=camera.position
 
 func _focus(id:String)->void:
-	if zone!="home":super._focus(id);return
+	if session.actor_zone(id)!="home":super._focus(id);return
+	if zone!="home":
+		zone="home"
+		_rebuild()
 	camera_goal=ReferenceCamera.focus_position(session.positions3d[id])
 	zoom_goal=ReferenceCamera.FOV
 	_select(id,false)
 
+func _reset_home_camera() -> void:
+	ReferenceCamera.reset(camera)
+	camera_goal=camera.position
+
 func _rebuild()->void:
-	lighting=null
 	camera.environment=null
 	zoom_goal=0
 	super._rebuild()
@@ -157,6 +160,11 @@ func _process(delta:float)->void:
 				zoom_goal=0
 	if _ready_ok and status.text!=_last_feedback:
 		_last_feedback=status.text;hud.show_notice(status.text)
+
+func _configure_new_home_actor(actor: Actor) -> void:
+	actor.get_node("HumanoidVisual").domestic.handle_provider=_firebox_handle_target
+	for mesh in actor.get_node("HumanoidVisual").find_children("*","MeshInstance3D",true,false):
+		mesh.set_layer_mask_value(2,true)
 
 func _room_targets()->void:
 	fire_meshes.clear();fire_materials.clear();stove_handle=null;ready_log=null
@@ -255,9 +263,10 @@ func _context(target:String,at:Vector2)->void:
 
 func _physics_process(delta:float)->void:
 	super._physics_process(delta)
-	if not _home_ready or zone!="home":return
-	for id in pawns:
-		var actor:Actor=pawns[id];var task:Dictionary=session.group.ai.snapshot(id).get("active",{})
+	if not _home_ready or not is_instance_valid(_home_scene):return
+	for id in _home_pawns:
+		if session.actor_zone(id)!="home":continue
+		var actor:Actor=_home_pawns[id];var task:Dictionary=session.group.ai.snapshot(id).get("active",{})
 		actor.interaction=""
 		actor.interaction_plan={}
 		if task.get("phase")=="work":
@@ -276,11 +285,13 @@ func _physics_process(delta:float)->void:
 	if doors.has("Stove_Firebox_Door"):
 		var held_open:bool=false
 		var carrying:=false
-		for id in pawns:
-			var d=pawns[id].get_node("HumanoidVisual").domestic
+		for id in _home_pawns:
+			if session.actor_zone(id)!="home":continue
+			var d=_home_pawns[id].get_node("HumanoidVisual").domestic
 			carrying=carrying or (d.kind=="fuel" and not d.phase.is_empty() and fmod(d.cycle,5.5)>=1.6)
 		if is_instance_valid(ready_log):ready_log.visible=not carrying
-		for id in pawns:held_open=held_open or pawns[id].get_node("HumanoidVisual").domestic.door_open
+		for id in _home_pawns:
+			if session.actor_zone(id)=="home":held_open=held_open or _home_pawns[id].get_node("HumanoidVisual").domestic.door_open
 		doors.Stove_Firebox_Door.presentation_open=held_open
 	var heater=session.home.shelter.get_object("cottage_heater")
 	var burning:bool=heater!=null and heater.switched_on and (session.home.shelter.stock.amount("wood")>0 or session.home.shelter._burn.has("cottage_heater"))

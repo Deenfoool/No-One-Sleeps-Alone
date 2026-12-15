@@ -10,6 +10,10 @@ var doors:Dictionary={}
 var lamp_nodes:Dictionary={}
 var camera_goal:=Vector3(-4,12,52)
 var _home_ready:bool=false
+var _home_scene: Node3D
+var _home_pawns: Dictionary = {}
+var _site_scene: Node3D
+var _home_snow: Array[GPUParticles3D] = []
 
 func _ready()->void:
 	for unused in [session.clock,session.group,session.home,session.weather,session.world]:unused.free()
@@ -21,12 +25,11 @@ func _ready()->void:
 	var restored_view:bool=_launch_service.pending.has("view")
 	super._ready()
 	if not _ready_ok:return
-	if not restored_view:camera.position=camera_goal;camera.look_at(Vector3(-4,2,0))
+	if zone=="home" and not restored_view: _reset_home_camera()
 	else:camera_goal=camera.position
 	_update_atmosphere()
 	
-	switch_button.text="ДОМ BLENDER / МАГАЗИН"
-	status.text="Дом Blender · ПКМ по комнате — идти; ПКМ по двери — действия"
+	status.text="Убежище · ПКМ по комнате — идти; ПКМ по двери — действия" if zone=="home" else "Экспедиция"
 	_home_ready=true
 
 func _box_collision(parent:Node3D,center:Vector3,size:Vector3,layer:int=2)->StaticBody3D:
@@ -38,8 +41,45 @@ func _collect(n:Node)->void:
 	lookup[str(n.name)]=n
 	for child in n.get_children():_collect(child)
 
+func _reset_home_camera() -> void:
+	camera_goal=Vector3(-4,12,52)
+	camera.position=camera_goal
+	camera.look_at(Vector3(-4,2,0))
+
 func _rebuild()->void:
-	if zone!="home":super._rebuild();return
+	if not is_instance_valid(_home_scene):
+		var initial_zone := zone
+		zone="home"
+		_build_home_scene()
+		_home_scene=scenery
+		_home_pawns=pawns
+		_home_snow.assign(atmosphere.snow)
+		zone=initial_zone
+	if zone=="site":
+		_home_scene.hide()
+		if not is_instance_valid(_site_scene):
+			_site_scene=Node3D.new()
+			_site_scene.name="ExpeditionScene"
+			add_child(_site_scene)
+		scenery=_site_scene
+		pawns={}
+		_site_scene.show()
+		super._rebuild()
+		return
+	var returning := scenery!=_home_scene
+	if is_instance_valid(_site_scene):
+		remove_child(_site_scene)
+		_site_scene.queue_free()
+		_site_scene=null
+	scenery=_home_scene
+	pawns=_home_pawns
+	infected_markers.clear()
+	_home_scene.show()
+	atmosphere.snow.assign(_home_snow)
+	atmosphere.last.clear()
+	if returning: _reset_home_camera()
+
+func _build_home_scene()->void:
 	for child in scenery.get_children():scenery.remove_child(child);child.queue_free()
 	pawns.clear();infected_markers.clear();lookup.clear();doors.clear();lamp_nodes.clear()
 	imported=_house_scene().instantiate();scenery.add_child(imported);_collect(imported)
@@ -75,19 +115,9 @@ func _rebuild()->void:
 		var data:Dictionary=h.manifest.lights[i];var lamp:=OmniLight3D.new();scenery.add_child(lamp)
 		lamp.position=Vector3(data.position[0],data.position[1],data.position[2]);lamp.light_energy=data.energy*.65;lamp.omni_range=7
 		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp_nodes["lamp_"+str(i)]=lamp
-	for p in h.profiles:
-		var actor:=Actor.new();actor.name="Survivor_"+str(p.id);scenery.add_child(actor)
-		actor.position=h.positions3d[p.id];actor.clock=h.clock;actor.door_ready=_door_ready
-		actor.collision_layer=8;actor.collision_mask=3;actor.floor_snap_length=.35;actor.safe_margin=.01
-		var collision:=CollisionShape3D.new();var cap:=CapsuleShape3D.new();cap.radius=.22;cap.height=1.65;collision.shape=cap;collision.position.y=.825;actor.add_child(collision)
-		var visual:=HumanoidVisual.new();visual.name="HumanoidVisual";actor.add_child(visual)
-		visual.bind(actor,p,pawns.size())
-		cap.height=visual.height_m;collision.position.y=visual.height_m/2
-		_tag(actor,p.first_name,Vector3(0,visual.height_m+.22,0))
-		var label=actor.get_child(actor.get_child_count()-1)
-		label.font_size=22;label.pixel_size=.008
-		actor.arrived.connect(_actor_arrived.bind(p.id));pawns[p.id]=actor
+	for p in h.profiles: _spawn_home_actor(p,scenery,pawns)
 	_room_targets()
+	_tag(scenery,"ВЫХОД НА ВЫЛАЗКУ",h._home_exit_position()+Vector3(0,1.05,0))
 	var cottage:bool=str(h.manifest.get("location_id",""))=="village_cottage"
 	LocationDressing.new().dress_house(scenery,cottage)
 	if cottage: atmosphere.build_snow(scenery,Vector3.ZERO,10.5,-8.0,-4.0,2.2,8.0)
@@ -99,6 +129,26 @@ func _ramp(a:Vector3,b:Vector3,width:float)->void:
 	for v in vertices:vs.append(v-Vector3(0,.15,0))
 	hull.points=vs;var body:=StaticBody3D.new();body.collision_layer=1;body.collision_mask=0;scenery.add_child(body)
 	var shape:=CollisionShape3D.new();shape.shape=hull;body.add_child(shape)
+
+func _spawn_home_actor(p: Dictionary,parent: Node3D,target: Dictionary) -> void:
+	var h := session as HouseSession
+	var actor:=Actor.new();actor.name="Survivor_"+str(p.id);parent.add_child(actor)
+	actor.position=h.positions3d[p.id];actor.clock=h.clock;actor.door_ready=_door_ready
+	actor.collision_layer=8;actor.collision_mask=3;actor.floor_snap_length=.35;actor.safe_margin=.01
+	var collision:=CollisionShape3D.new();var cap:=CapsuleShape3D.new();cap.radius=.22;cap.height=1.65;collision.shape=cap;collision.position.y=.825;actor.add_child(collision)
+	var visual:=HumanoidVisual.new();visual.name="HumanoidVisual";actor.add_child(visual)
+	visual.bind(actor,p,target.size())
+	cap.height=visual.height_m;collision.position.y=visual.height_m/2
+	_tag(actor,p.first_name,Vector3(0,visual.height_m+.22,0))
+	var label=actor.get_child(actor.get_child_count()-1)
+	label.font_size=22;label.pixel_size=.008
+	actor.arrived.connect(_actor_arrived.bind(p.id));target[p.id]=actor
+	actor.visible=h.actor_zone(p.id)=="home" and h.group.get_state(p.id).is_alive()
+	actor.set_physics_process(actor.visible)
+	visual.set_physics_process(actor.visible)
+
+func _configure_new_home_actor(_actor: Actor) -> void:
+	pass
 
 func _room_targets()->void:
 	for row in [[-2.9,[-2.5,7.2,13.0]],[0.0,[-13.0,-2.5,4.0,7.2,13.0]],[3.3,[-3.2,1.0,7.2,13.0]],[6.6,[-3.2,13.0]]]:
@@ -121,16 +171,38 @@ func _door_ready(id:String)->bool:
 
 func _actor_arrived(success:bool,id:String)->void:
 	var h=session as HouseSession
-	h.positions3d[id]=pawns[id].global_position;h.report_physical_arrival(id,success)
+	if not _home_pawns.has(id) or h.actor_zone(id)!="home":return
+	h.positions3d[id]=_home_pawns[id].global_position;h.positions[id]=Vector2(h.positions3d[id].x,h.positions3d[id].z);h.report_physical_arrival(id,success)
 	status.text="Пешка прибыла." if success else "Путь заблокирован."
 
 func _physics_process(_delta:float)->void:
-	if not _home_ready or zone!="home":return
+	if not _home_ready or not is_instance_valid(_home_scene):return
 	var h=session as HouseSession
-	for id in pawns:
-		var actor:Actor=pawns[id];h.positions3d[id]=actor.global_position;h.positions[id]=Vector2(actor.position.x,actor.position.z)
-		actor.get_node("HumanoidVisual").injured = h.group.get_state(id).health < 65
-		actor.visible=h.actor_zone(id)=="home" and h.group.get_state(id).is_alive()
+	for p in h.profiles:
+		if not _home_pawns.has(p.id):
+			_spawn_home_actor(p,_home_scene,_home_pawns)
+			_configure_new_home_actor(_home_pawns[p.id])
+	for id in _home_pawns:
+		var actor:Actor=_home_pawns[id]
+		var visual := actor.get_node("HumanoidVisual") as HumanoidVisual
+		var present:bool=h.actor_zone(id)=="home" and h.group.get_state(id).is_alive()
+		if not present:
+			actor.visible=false
+			actor.set_physics_process(false)
+			visual.set_physics_process(false)
+			actor.route.clear()
+			actor.velocity=Vector3.ZERO
+			continue
+		if not actor.visible:
+			actor.position=h.positions3d[id]
+			actor.route.clear()
+			actor.velocity=Vector3.ZERO
+			visual.reset_motion()
+			actor.set_physics_process(true)
+			visual.set_physics_process(true)
+			actor.show()
+		h.positions3d[id]=actor.global_position;h.positions[id]=Vector2(actor.position.x,actor.position.z)
+		visual.injured = h.group.get_state(id).health < 65
 		h.home.actions.set_location(id,h.routes.room_at(actor.global_position))
 		if h.travel3d.has(id):
 			if not h.travel3d[id].issued:actor.follow(h.travel3d[id].path);h.travel3d[id].issued=true
@@ -138,16 +210,17 @@ func _physics_process(_delta:float)->void:
 
 func _process(delta:float)->void:
 	if not _ready_ok:return
+	for id in doors:
+		var o=session.home.shelter.get_object(id)
+		if o!=null:doors[id].set_open(o.opened)
 	if zone!="home":super._process(delta);return
+	get_node("/root/Soundscape").set_context(zone,session.weather.weather.wind)
 	if session.clock.elapsed_minutes<43200 and hud._window_name not in ["dialogue","council"]:session.clock.advance_frame(delta,43200)
 	if not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible:
 		var direction:=Vector3(Input.get_action_strength("camera_right")-Input.get_action_strength("camera_left"),Input.get_action_strength("camera_up")-Input.get_action_strength("camera_down"),0)
 		camera_goal+=direction*delta*maxf(5,camera.position.z*.25)
 		camera_goal.x=clampf(camera_goal.x,-35,26);camera_goal.y=clampf(camera_goal.y,-1,20)
 		camera.position=camera.position.lerp(camera_goal,1-exp(-8*delta))
-	for id in doors:
-		var o=session.home.shelter.get_object(id)
-		if o!=null:doors[id].set_open(o.opened)
 	for id in lamp_nodes:
 		var o=session.home.shelter.get_object(id)
 		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.powered
@@ -157,10 +230,23 @@ func _process(delta:float)->void:
 		_last_autosave_minute=session.clock.elapsed_minutes;_launch_service.save_game(_save_payload(),"ironman" if session.ironman else "auto")
 
 func _focus(id:String)->void:
-	if zone!="home":super._focus(id);return
+	var next: String = session.actor_zone(id)
+	if next!="home":super._focus(id);return
+	if zone!="home":
+		zone="home"
+		_rebuild()
 	var h=session as HouseSession
 	var p:Vector3=h.positions3d[id];camera_goal=Vector3(p.x,p.y+5,24);camera.position=camera_goal;camera.look_at(p+Vector3.UP)
 	_select(id,false)
+
+func _save_payload() -> Dictionary:
+	var data: Dictionary = super._save_payload()
+	if data.has("house_state"):
+		for id in data.house_state.travel:
+			if _home_pawns.has(id) and data.house_state.travel[id].issued and not _home_pawns[id].route.is_empty():
+				data.house_state.travel[id].path=_home_pawns[id].route.duplicate(true)
+				data.house_state.positions[id]=_home_pawns[id].position
+	return data
 
 func _context(target:String,at:Vector2)->void:
 	if zone!="home":super._context(target,at);return
@@ -209,8 +295,8 @@ func _unhandled_input(event:InputEvent)->void:
 	else:p.y+=.02
 	_move_selected(p,event)
 
-func _depart(_location:String,_members:Array[String])->void:
-	status.text=session.expedition_blocker()
+func _depart(location:String,members:Array[String])->void:
+	super._depart(location,members)
 
 func _create_house_session()->Node:
 	return HouseSession.new()

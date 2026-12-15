@@ -30,6 +30,10 @@ func setup(data:Dictionary)->bool:
 		home.actions.set_location(id,"living");_refresh(id)
 	return true
 
+func _home_exit_position() -> Vector3:
+	# Indoor threshold in the clear porch corridor. Road travel begins here.
+	return Vector3(-9.1,.60,.5)
+
 func request_move_mode(id:String,p:Vector3,append:bool,mode:String)->bool:
 	if mode not in ["walk","run","crouch"]:return false
 	var target:String="walk_"+str(_point_serial+1);point_modes[target]=mode

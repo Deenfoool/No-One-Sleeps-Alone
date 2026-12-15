@@ -40,6 +40,7 @@ func setup(data:Dictionary)->bool:
 		if obj.room_id.contains("hall"):p.x=7.7
 		object_points[obj.id]=p
 	home.shelter.grid_power=true
+	points["exit"]=_home_exit_position()
 	for i in range(profiles.size()):
 		var id:String=profiles[i].id;positions3d[id]=Vector3(-10+i*.9,.02,.7)
 		positions[id]=Vector2(positions3d[id].x,positions3d[id].z)
@@ -61,8 +62,42 @@ func point(where:String,target:String)->Variant:
 	else:return null
 	return Vector2(p.x,p.z)
 
+func _home_exit_position() -> Vector3:
+	# Inner yard approach to the authored street gate, on the supported floor.
+	return Vector3(-15.7,0.02,2.4)
+
 func expedition_blocker() -> String:
-	return "Вылазки из этого убежища ещё не подключены к физическому выходу."
+	return "" if points.has("exit") else "Не размечен выход из убежища."
+
+func _actor_at_exit(id: String,where: String) -> bool:
+	if where!="home": return super._actor_at_exit(id,where)
+	return actor_zone(id)=="home" and positions3d.has(id) and positions3d[id].distance_to(_home_exit_position())<.32
+
+func _home_entry_room() -> String:
+	return routes.room_at(_home_exit_position())
+
+func _arrive_home(id: String) -> void:
+	var p := _home_exit_position()
+	positions3d[id]=p
+	positions[id]=Vector2(p.x,p.z)
+	home.actions.set_location(id,_home_entry_room())
+
+func _blocked_doors() -> Dictionary:
+	var blocked: Dictionary = {}
+	for d in manifest.doors:
+		var obj = home.shelter.get_object(d.id)
+		if obj!=null: blocked[d.id]=obj.barricaded
+	return blocked
+
+func apply_command(cmd: Dictionary,record: bool = true) -> bool:
+	if cmd.get("kind")=="depart":
+		for member in cmd.get("members",[]):
+			var id := str(member)
+			if not positions3d.has(id) or routes.route(positions3d[id],_home_exit_position(),_blocked_doors()).is_empty():
+				_log("Вылазка недоступна: выход заблокирован или нет маршрута.")
+				return false
+			_refresh(id)
+	return super.apply_command(cmd,record)
 
 func construction_blocker() -> String:
 	return "Для этого убежища ещё не размечены места строительства."
@@ -111,11 +146,7 @@ func _travel(id:String,token:String,target:String)->void:
 	if points.has(target):p=points[target]
 	elif object_points.has(target):p=object_points[target]
 	else:group.ai.report_arrival(id,token,false);return
-	var blocked:Dictionary={}
-	for d in manifest.doors:
-		var obj=home.shelter.get_object(d.id)
-		blocked[d.id]=obj.barricaded
-	var path:Array=routes.route(positions3d[id],p,blocked)
+	var path:Array=routes.route(positions3d[id],p,_blocked_doors())
 	if path.is_empty():group.ai.report_arrival(id,token,false);return
 	travel3d[id]={"token":token,"target":target,"point":p,"path":path,"issued":false}
 
@@ -159,6 +190,7 @@ func restore(data:Dictionary)->bool:
 			var d=h.travel[id]
 			if not positions3d.has(id) or not d is Dictionary or not d.get("point") is Vector3 or not d.get("path") is Array:return false
 		positions3d=h.positions.duplicate();points=h.points.duplicate();travel3d=h.travel.duplicate(true);_point_serial=int(h.get("serial",0))
+		points["exit"]=_home_exit_position()
 		for id in travel3d:travel3d[id].issued=false
 		for p in profiles:_refresh(p.id)
 	return true

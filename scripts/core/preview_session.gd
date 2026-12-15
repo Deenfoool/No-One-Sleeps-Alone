@@ -200,6 +200,7 @@ func _complete_recruitment(trip_id: String) -> void:
 		if profiles.size() >= External.MAX_ROSTER: continue
 		profiles.append(p["profile"].duplicate(true))
 		_register_profile(profiles.back(),profiles.size()-1,int(p["health"]))
+		_arrive_home(str(profiles.back()["id"]))
 		external.joined(id)
 		var witnesses: Array[String] = [id]
 		group.social.notify("recruit:"+id,"rescue",p["helper"],id,witnesses,clock.elapsed_minutes)
@@ -893,6 +894,11 @@ func _agency_guard(id: String,offer: Offer) -> String:
 	return agency.discretionary_refusal(id,offer.id)
 
 func _order_failed(actor: String,action: String,reason: String) -> void:
+	if action=="preview:move:exit" and actor in pending_departure.get("members",[]) and not _actor_at_exit(actor,"home"):
+		var members: Array = pending_departure["members"].duplicate()
+		_clear_departure()
+		for member in members: group.ai.cancel_orders(str(member))
+		_log("Вылазка отменена: участник не смог добраться до выхода.")
 	var p := _profile(actor)
 	if reason.begins_with("refuse_"):
 		_log(str(p.get("first_name",actor))+": «"+Agency.line(reason,"hot_tempered" in p.get("negative_traits",[]) or "aggressive" in p.get("negative_traits",[]))+"»")
@@ -1327,7 +1333,7 @@ func _tick(_minute: int) -> void:
 				if trip.is_empty(): _log("Отправление отменено: локация недоступна.")
 		else:
 			for id in members:
-				if positions[id].distance_to(EXIT) < 0.01 and not _waiting_at_exit.has(id):
+				if _actor_at_exit(id,"home") and not _waiting_at_exit.has(id):
 					_waiting_at_exit[id] = bool(group.ai.snapshot(id)["autonomous"])
 					group.ai.configure(id,false)
 	for trip in pending_exits.keys():
@@ -1352,8 +1358,8 @@ func _tick(_minute: int) -> void:
 					world._update_away_context(actor)
 		elif phase == "awaiting_return":
 			var members: Array[String] = world.expeditions.living_members(id)
-			if world.confirm_return(id,"room"):
-				for actor in members: positions[actor] = EXIT
+			if world.confirm_return(id,_home_entry_room()):
+				for actor in members: _arrive_home(actor)
 				_complete_recruitment(id)
 	# The world tick ran before survivor locomotion; defense must use the final contact.
 	var site := current_site()
@@ -1387,11 +1393,20 @@ func _clear_departure() -> void:
 	_waiting_at_exit.clear()
 	pending_departure.clear()
 
+func _actor_at_exit(id: String,where: String) -> bool:
+	return actor_zone(id)==where and positions.has(id) and positions[id].distance_to(EXIT)<0.01
+
+func _home_entry_room() -> String:
+	return "room"
+
+func _arrive_home(id: String) -> void:
+	positions[id] = EXIT
+
 func _all_at_exit(ids: Array[String],zone: String) -> bool:
 	if ids.is_empty(): return false
 	for id in ids:
 		var s = group.get_state(id)
-		if s == null or not s.is_alive() or actor_zone(id) != zone or positions[id].distance_to(EXIT) >= 0.01: return false
+		if s == null or not s.is_alive() or not _actor_at_exit(id,zone): return false
 	return true
 
 func _any_dead(ids: Array[String]) -> bool:
@@ -1439,7 +1454,12 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 				if not refusal.is_empty():
 					_order_failed(id,"depart",refusal)
 					return false
-			for id in members: group.ai.submit_order(id,"preview:move:exit")
+			var queued: Array[String] = []
+			for id in members:
+				if not group.ai.submit_order(id,"preview:move:exit"):
+					for prior in queued: group.ai.cancel_orders(prior)
+					return false
+				queued.append(id)
 			pending_departure = {"location":cmd["location"],"members":members}
 		"recall":
 			if not pending_departure.is_empty():

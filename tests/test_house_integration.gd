@@ -13,7 +13,9 @@ func run()->void:
 	var session:=Session.new();check(session.restore(data),"house setup")
 	var first_id: String = session.profiles[0].id
 	check(not session.storage_access(first_id),"house without authored storage returns false, not a null point error")
-	check(not session.expedition_blocker().is_empty() and not session.construction_blocker().is_empty(),"house exposes missing physical integration")
+	check(session.expedition_blocker().is_empty() and not session.construction_blocker().is_empty(),"house has an expedition exit; construction still gated")
+	check(not session.routes.route(session.positions3d[first_id],session._home_exit_position()).is_empty(),"authored exit is reachable in route graph")
+	check(not session._actor_at_exit(first_id,"home"),"actor does not teleport to exit")
 	var from:=Vector3(-8,0,.75);var to:=Vector3(-8,3.3,.75)
 	print("HOUSE TEST routing")
 	var route:Array=session.routes.route(from,to)
@@ -78,6 +80,14 @@ func run()->void:
 			if game.pawns[actor_id].global_position.distance_to(goal)<.32:success=true;break
 		check(success,"physical arrival at floor "+str(goal.y))
 		if not success:print("TRANSITION_STOPPED ",game.pawns[actor_id].position," ",game.pawns[actor_id].route)
+	var original_home = game._home_scene
+	var original_actor = game._home_pawns[actor_id]
+	game.zone="site"
+	game._rebuild()
+	check(game._home_scene==original_home and game._home_pawns[actor_id]==original_actor and not original_home.visible,"site view retains hidden home and physical actors")
+	game.zone="home"
+	game._rebuild()
+	check(game.pawns[actor_id]==original_actor and original_home.visible,"home view restores original scene rather than recreating actors")
 	game.free();await process_frame;await process_frame
 	print("House integration: failures=",failures)
 	quit(0 if failures==0 else 1)

@@ -201,6 +201,8 @@ func _process(delta: float) -> void:
 	if zone == "site" and session.current_site().is_empty():
 		zone = "home"
 		_rebuild()
+		_update_hud()
+		return
 	elif zone == "site" and _displayed_site != session.current_site(): _rebuild()
 	if (zone == "home" and _construction_revision != session.construction.revision) or pawns.size() != session.profiles.size(): _rebuild()
 	for p in session.profiles:
@@ -384,6 +386,8 @@ func _update_hud() -> void:
 	for p in session.profiles:
 		if session.actor_zone(p["id"]) == "site": has_site = true
 	switch_button.disabled = not has_site and zone == "home"
+	switch_button.visible = not modal_pause and (has_site or zone=="site")
+	switch_button.text = "К УБЕЖИЩУ" if zone=="site" else "К ВЫЛАЗКЕ"
 	var trip: Dictionary = session.active_trip()
 	if trip.get("phase","") in ["outbound","returning"]:
 		var loc = session.world.expeditions.location(str(trip["location"]))
@@ -540,6 +544,8 @@ func _personal_command(id: String,verb: String,item: String,quantity: int,target
 
 func _switch_zone() -> void:
 	if zone == "home" and session.current_site().is_empty(): return
+	hud.close_context()
+	hud.close_window()
 	zone = "site" if zone == "home" else "home"
 	Framing.reset(camera)
 	_rebuild()
