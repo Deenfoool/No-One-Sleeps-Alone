@@ -249,14 +249,24 @@ func run() -> void:
 	hud.refresh_map(map_locations,map_people,{"phase":"outbound","location":"preview_shop","title":"Универсам","members":["a"],"remaining":8,"progress":0.5})
 	check(map_panel.depart.disabled and hud._city_map.expedition_progress==0.5,"live expedition blocks new departure and updates map")
 	check(map_panel.selected_id=="9e1e2480-a65c-434f-afa8-ed72b63ee4a7","live refresh preserves selection")
-	hud.show_journal([])
+	hud.show_journal([{"time":"День 1","text":"Старое событие"},{"time":"День 2","text":"Новая вылазка"}])
+	var journal_search := hud._window.find_child("JournalSearch",true,false) as LineEdit
+	var journal_feed := hud._window.find_child("JournalFeed",true,false) as VBoxContainer
+	check(journal_search!=null and journal_feed!=null and journal_feed.get_child_count()==2,"journal displays events")
+	if journal_search!=null and journal_feed!=null:
+		journal_search.text_changed.emit("вылазка")
+		check(journal_feed.get_child_count()==1,"journal search filters actual events")
 	var graph := {"title":"Незнакомец","subtitle":"Разговор","portrait":"","pages":{"root":{"question":"","lines":["Длинная реплика"],"choices":[{"label":"Узнать больше","next":"past"}]},"past":{"question":"Что случилось?","lines":["Ответ"],"choices":[{"label":"Помочь","action":"refugee:r:aid","enabled":true,"minutes":15,"detail":"Бинт"}]}}}
 	hud.show_dialogue("a","Алексей",graph)
 	check(hud._window_name == "dialogue","dialogue window")
-	hud.show_dialogue("a","Алексей",graph,"past")
+	var dialogue_next := hud._window.find_child("DialogueChoice_1",true,false) as Button
+	check(dialogue_next!=null,"dialogue renders navigation choice")
+	if dialogue_next!=null: dialogue_next.pressed.emit()
 	var requests := []
 	hud.action_requested.connect(func(actor,action,append): requests.append([actor,action,append]))
-	hud._dialogue_action("a","refugee:r:aid")
+	var dialogue_decide := hud._window.find_child("DialogueChoice_1",true,false) as Button
+	check(dialogue_decide!=null and not dialogue_decide.disabled,"dialogue decision is available")
+	if dialogue_decide!=null: dialogue_decide.pressed.emit()
 	check(requests == [["a","refugee:r:aid",false]] and hud._window_name.is_empty(),"dialogue uses actual order")
 	hud.show_pause()
 	check(hud._overlay.size.x < hud.size.x*.65,"pause window is compact")

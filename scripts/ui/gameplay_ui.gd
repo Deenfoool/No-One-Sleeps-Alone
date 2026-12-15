@@ -7,6 +7,7 @@ const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
 const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
 const ItemArt = preload("res://scripts/ui/item_art.gd")
 const StationPanel = preload("res://scripts/ui/station_panel.gd")
+const NarrativePanel = preload("res://scripts/ui/narrative_panel.gd")
 var _inventory_selection: Dictionary = {}
 var _construction_selection: Dictionary = {}
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
@@ -207,7 +208,8 @@ func _layout_window() -> void:
 		"inventory","journal","tasks":desired_width=740;desired_height=540
 		"dossier":desired_width=860;desired_height=650
 		"personal_inventory","construction":desired_width=930;desired_height=690
-		"dialogue":desired_width=820;desired_height=620
+		"dialogue","council":desired_width=940;desired_height=720
+		"factions":desired_width=880;desired_height=650
 		"save_slots","load_slots":desired_width=760;desired_height=600
 	var usable_height:=maxf(220.0,size.y-_hud.size.y-44.0)
 	var w:=minf(desired_width,maxf(240.0,size.x-40.0))
@@ -388,41 +390,60 @@ func _council_title(proposal: String,names: Dictionary) -> String:
 	return str({"equal":"Выдать по порции тем, у кого её нет","need":"Выдать порции наиболее голодным","open":"Разрешить приём новых людей","closed":"Временно закрыть приём новых людей"}.get(proposal,proposal))
 
 func show_council(info: Dictionary,choice: String = "") -> void:
-	var v := _open_window("council","СОВЕТ ГРУППЫ")
+	var v := _open_window("council","Совет группы")
 	var names: Dictionary = info["names"]
 	var leader: String = str(names.get(info["leader"],"Не выбран"))
-	v.add_child(UI.wrap_label("Ответственный: "+leader+" · Приём новичков: "+("разрешён" if info["open"] else "приостановлен"),UI.AMBER,20))
-	v.add_child(UI.wrap_label("Общий запас: еда %d · вода %d. Каждый живой участник имеет один голос. При равенстве решение не принимается." % [info["food"],info["water"]]))
+	var summary := UI.panel(v)
+	summary.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	summary.add_child(UI.label("Ответственный: "+leader,22))
+	summary.add_child(UI.wrap_label("Приём новичков: "+("разрешён" if info["open"] else "приостановлен"),UI.COLD,17))
+	summary.add_child(UI.label("Общие запасы: еда %d · вода %d" % [info["food"],info["water"]],18,UI.MUTED))
+	summary.add_child(UI.wrap_label("Каждый живой участник имеет один голос. При равенстве решение не принимается.",UI.MUTED,16))
 	if not info["ready"]:
+		UI.section(v,"Собрание недоступно")
 		if info.get("gatherable",false): v.add_child(UI.button("Собрать группу в центре убежища",_request_council_gather))
 		v.add_child(UI.wrap_label("До следующего собрания: %d мин." % info["cooldown"] if int(info["cooldown"]) > 0 else "Выберите героя дома. Все живые товарищи должны находиться рядом, бодрствовать и быть в безопасности.",UI.AMBER))
 	elif choice.is_empty():
-		v.add_child(UI.wrap_label("Выберите вопрос для обсуждения. Голоса ниже — предварительная оценка; окончательное решение после 10 игровых минут.",UI.MUTED))
+		UI.section(v,"Повестка")
+		v.add_child(UI.wrap_label("Голоса предварительные. Окончательное решение принимается через 10 игровых минут.",UI.MUTED,16))
 		for p in info["options"]:
-			var title := _council_title(p["proposal"],names)
-			v.add_child(UI.button(title+" · %d/%d за" % [p["yes"],p["total"]],show_council.bind(info,str(p["proposal"]))))
+			var card := UI.panel(v)
+			card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			card.add_child(UI.wrap_label(_council_title(p["proposal"],names),UI.TEXT,21))
+			NarrativePanel.vote_meter(card,int(p["yes"]),int(p["total"]))
+			var button := UI.button("Обсудить",show_council.bind(info,str(p["proposal"])))
+			button.name = "CouncilProposal_"+str(p["proposal"]).validate_node_name()
+			card.add_child(button)
 	else:
 		for p in info["options"]:
 			if p["proposal"] != choice: continue
-			v.add_child(UI.label(_council_title(choice,names),23,UI.AMBER))
-			for vote in p["votes"]:
-				v.add_child(UI.wrap_label(str(names.get(vote["id"],vote["id"]))+" · "+("ЗА" if vote["yes"] else "ПРОТИВ"),UI.AMBER,19))
-				v.add_child(UI.wrap_label(str(vote["reason"]),UI.TEXT,19))
+			UI.section(v,_council_title(choice,names))
+			NarrativePanel.vote_meter(v,int(p["yes"]),int(p["total"]))
+			for vote in p["votes"]: NarrativePanel.vote_row(v,vote,names)
 			if not p["allocation"].is_empty():
 				var recipients: Array[String] = []
 				for id in p["allocation"]: recipients.append(str(names.get(id,id)))
-				v.add_child(UI.wrap_label("Порции получат: "+", ".join(recipients)))
-			v.add_child(UI.button("Вынести на голосование · 10 мин",_dialogue_action.bind(str(info["actor"]),"home:council:vote:"+choice)))
-			if p["force_allowed"]: v.add_child(UI.button("Продавить решение · потеря доверия",_dialogue_action.bind(str(info["actor"]),"home:council:force:"+choice)))
+				v.add_child(UI.wrap_label("Порции получат: "+", ".join(recipients),UI.TEXT,17))
+			var submit := UI.button("Вынести на голосование · 10 мин",_dialogue_action.bind(str(info["actor"]),"home:council:vote:"+choice))
+			submit.name = "CouncilVote"
+			UI.accent(submit)
+			v.add_child(submit)
+			if p["force_allowed"]:
+				var force := UI.button("Продавить решение · потеря доверия",_dialogue_action.bind(str(info["actor"]),"home:council:force:"+choice))
+				force.name = "CouncilForce"
+				UI.danger(force)
+				v.add_child(force)
+				v.add_child(UI.wrap_label("Несогласные запомнят, что их мнение проигнорировали.",UI.AMBER,16))
 		v.add_child(UI.button("Вернуться к повестке",show_council.bind(info,"")))
-	v.add_child(HSeparator.new())
 	if not info["history"].is_empty():
+		UI.section(v,"Последнее решение")
 		var entry: Dictionary = info["history"].back()
-		v.add_child(UI.wrap_label("Последнее решение: "+_council_title(entry["proposal"],names)+" · "+("принято вопреки голосам" if entry["forced"] else ("принято" if entry["passed"] else "отклонено"))+" (%d/%d)." % [entry["yes"],entry["total"]]))
-		for vote in entry["votes"]:
-			v.add_child(UI.wrap_label(str(names.get(vote["id"],vote["id"]))+" · "+("ЗА" if vote["yes"] else "ПРОТИВ")+": "+str(vote["reason"]),UI.TEXT,18))
+		v.add_child(UI.wrap_label(_council_title(entry["proposal"],names)+" · "+("принято вопреки голосам" if entry["forced"] else ("принято" if entry["passed"] else "отклонено")),UI.AMBER if entry["forced"] else (UI.GREEN if entry["passed"] else UI.RED),20))
+		NarrativePanel.vote_meter(v,int(entry["yes"]),int(entry["total"]))
+		for vote in entry["votes"]: NarrativePanel.vote_row(v,vote,names)
 		if entry["forced"]: v.add_child(UI.wrap_label("Несогласные запомнят, что их мнение проигнорировали.",UI.AMBER))
 	v.add_child(UI.button("Закрыть",close_window))
+
 
 func _request_council_gather() -> void:
 	close_window()
@@ -526,12 +547,9 @@ func _request_expedition(id: String,members: Array[String]) -> void:
 	if not members.is_empty(): expedition_requested.emit(id,members.duplicate())
 
 func show_journal(events: Array) -> void:
-	var v := _open_window("journal","ЖУРНАЛ СОБЫТИЙ")
-	if events.is_empty(): v.add_child(UI.label("Нет известных событий",18,UI.MUTED))
-	for event in events:
-		var p := UI.panel(v)
-		p.add_child(UI.label(str(event.get("time","")),14,UI.AMBER))
-		p.add_child(UI.wrap_label(str(event.get("text",""))))
+	var v := _open_window("journal","Журнал событий")
+	NarrativePanel.journal(v,events)
+
 
 func show_pause(can_save: bool = false,can_load: bool = false,message: String = "") -> void:
 	var v := _open_window("pause","ПАУЗА")
@@ -587,43 +605,9 @@ func close_context() -> void:
 func show_dialogue(actor: String,actor_name: String,graph: Dictionary,page_id: String = "root",history: Array = []) -> void:
 	var pages: Dictionary = graph.get("pages",{})
 	if not pages.has(page_id): return
-	var v := _open_window("dialogue",str(graph["title"]))
-	var speaker := HBoxContainer.new()
-	v.add_child(speaker)
-	var portrait: String = str(graph.get("portrait",""))
-	if not portrait.is_empty(): Portraits.view(speaker,portrait,Vector2(112,112))
-	var meta := VBoxContainer.new()
-	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speaker.add_child(meta)
-	meta.add_child(UI.label(str(graph.get("subtitle","")),18,UI.AMBER))
-	if not actor_name.is_empty(): meta.add_child(UI.wrap_label("Разговаривает: "+actor_name,UI.MUTED))
-	meta.add_child(UI.wrap_label("Время остановлено для чтения. Решение будет выполнено обычным игровым приказом.",UI.MUTED))
-	var page: Dictionary = pages[page_id]
-	if not history.is_empty():
-		var prior := str(history.back())
-		v.add_child(UI.wrap_label("Предыдущая реплика: "+prior,UI.MUTED,16))
-	if not str(page["question"]).is_empty():
-		v.add_child(UI.label(actor_name,18))
-		v.add_child(UI.wrap_label(str(page["question"]),UI.TEXT,19))
-	v.add_child(UI.label(str(graph["title"]),19,UI.AMBER))
-	for line in page["lines"]:
-		v.add_child(UI.wrap_label(str(line),UI.TEXT,20))
-	v.add_child(HSeparator.new())
-	for c in page["choices"]:
-		var title := str(c["label"])
-		if c.has("action"):
-			title += "  ·  %d мин" % int(c["minutes"])
-			var b := UI.button(title,_dialogue_action.bind(actor,str(c["action"])),not bool(c["enabled"]))
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			v.add_child(b)
-			if not str(c.get("detail","")).is_empty(): v.add_child(UI.wrap_label(str(c["detail"]),UI.MUTED))
-			if not c["enabled"]: v.add_child(UI.wrap_label("Сейчас недоступно: не выполнены игровые условия.",UI.MUTED))
-		elif c.has("next"):
-			var next_history: Array = history.duplicate()
-			next_history.append(str(page["lines"].back()) if not page["lines"].is_empty() else "")
-			if next_history.size() > 8: next_history.pop_front()
-			v.add_child(UI.button(title,show_dialogue.bind(actor,actor_name,graph,str(c["next"]),next_history)))
-	v.add_child(UI.button("Продолжить" if page["choices"].is_empty() else "Закончить разговор без решения",close_window))
+	var v := _open_window("dialogue","Разговор")
+	NarrativePanel.dialogue(v,actor_name,graph,page_id,history,func(next_id: String,prior: Array): show_dialogue(actor,actor_name,graph,next_id,prior),func(action: String): _dialogue_action(actor,action),close_window)
+
 
 func _dialogue_action(actor: String,action: String) -> void:
 	close_window()

@@ -53,3 +53,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Team cards show health, availability and free carrying weight; selection is limited to four and departure is blocked for unreachable locations or active expeditions. Original runtime alias and command validation retained.
 - Active trip displays phase, members, remaining time, leg progress and cargo; map marker indicates approximate progress along the direct schematic line, not a street path. Updated from simulation HUD refresh.
 - UI regression assertions cover selection, alias, command signal and active-trip gating. Engine and screenshots still unverified.
+
+## Eighth implementation: narrative
+- Dedicated dialogue presentation with portrait or neutral silhouette, separate speaker cards, previous line, question versus decision labels, existing costs and durations, disabled decisions and explicit exit. Original dialogue graph, decision identifiers, and clock behavior retained.
+- Council uses agenda cards, vote meters and individual vote/reason cards, highlights forced decisions and prior outcomes. Existing voting rules and action identifiers retained.
+- Event journal is newest-first with text/day search over actual recorded messages; no invented categories or simulation events. Added UI assertions for choice navigation, decision signals and journal filtering. Engine and screenshots remain unverified.
