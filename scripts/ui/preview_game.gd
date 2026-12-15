@@ -143,11 +143,12 @@ func _ready() -> void:
 	if data.has("view"):
 		var view: Dictionary = data["view"]
 		zone = view["zone"]
+		if zone=="site" and session.current_site().is_empty():zone="home"
 		selected.clear()
 		for id in view["selected"]:
 			if session.group.get_state(id).is_alive(): selected.append(id)
 		# Old saves keep simulation/selection but do not restore the former top-down camera.
-		if Framing.compatible_rotation(view["camera_rotation"]):
+		if zone==view["zone"] and Framing.compatible_rotation(view["camera_rotation"]):
 			camera.position = view["camera_position"]
 			camera.rotation = view["camera_rotation"]
 			camera.fov = clampf(view["fov"],Framing.MIN_FOV,Framing.MAX_FOV)

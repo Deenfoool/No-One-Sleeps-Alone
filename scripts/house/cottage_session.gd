@@ -118,12 +118,14 @@ func save_data()->Dictionary:
 	var d:Dictionary=super.save_data();d.house="village_cottage";d.house_state["point_modes"]=point_modes.duplicate();d.house_state["presentation"]=presentation_states.duplicate(true);return d
 
 func restore(data:Dictionary)->bool:
-	var modes:Variant=data.get("house_state",{}).get("point_modes",{})
+	var house_data:Variant=data.get("house_state",{})
+	if not house_data is Dictionary:return false
+	var modes:Variant=house_data.get("point_modes",{})
 	if not modes is Dictionary:return false
 	for key in modes:
 		if not key is String or modes[key] not in ["walk","run","crouch"]:return false
 	point_modes=modes.duplicate()
-	var saved:Variant=data.get("house_state",{}).get("presentation",{})
+	var saved:Variant=house_data.get("presentation",{})
 	if not saved is Dictionary:return false
 	for id in saved:
 		var p:Variant=saved[id]

@@ -50,6 +50,23 @@ func run()->void:
 	check(restored.fixture_points==session.fixture_points and restored.object_points.has("family_fridge"),"bound furniture positions survive snapshot")
 	var bad:=saved.duplicate(true);bad.house_state.positions[session.profiles[0].id]=Vector3(NAN,0,0)
 	var invalid:=Session.new();check(not invalid.restore(bad),"non-finite position rejected")
+	# A physically travelling actor must restore the remaining path under the same token.
+	check(session.group.ai.set_autonomous(first_id,false),"manual route test")
+	check(session.request_move(first_id,Vector3(-8,3.3,.75),false),"queue 3D route")
+	session.clock.set_tactical_pause(false)
+	session.clock.advance(1.0)
+	check(session.travel3d.has(first_id),"physical travel active")
+	if session.travel3d.has(first_id):
+		var travelling:=session.save_data()
+		var route_copy:=Session.new()
+		check(route_copy.restore(travelling),"in-flight 3D checkpoint")
+		check(route_copy.travel3d.get(first_id,{}).get("token")==session.travel3d[first_id]["token"],"route token preserved")
+		route_copy.free()
+		var corrupted:=travelling.duplicate(true)
+		corrupted.house_state.travel[first_id]["token"]="foreign:1"
+		var corrupt_route:=Session.new()
+		check(not corrupt_route.restore(corrupted),"foreign 3D route token rejected")
+		corrupt_route.free()
 	session.free();restored.free();invalid.free()
 	print("HOUSE TEST scene")
 	root.get_node("SessionLaunch").pending=data

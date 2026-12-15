@@ -348,9 +348,19 @@ func restore(data:Dictionary)->bool:
 			if not h.positions.get(p.id) is Vector3 or not h.positions[p.id].is_finite():return false
 		for key in h.points:
 			if not h.points[key] is Vector3 or not h.points[key].is_finite():return false
+		if typeof(h.get("serial",0))!=TYPE_INT or h.get("serial",0)<0:return false
 		for id in h.travel:
 			var d=h.travel[id]
-			if not positions3d.has(id) or not d is Dictionary or not d.get("point") is Vector3 or not d.get("path") is Array:return false
+			if not positions3d.has(id) or not d is Dictionary or not d.get("point") is Vector3 or not d["point"].is_finite() or not d.get("path") is Array:return false
+			if not d.get("token") is String or not d.get("target") is String or not d.get("issued") is bool or d["path"].is_empty():return false
+			var active:Dictionary=group.ai.snapshot(id).get("active",{})
+			if actor_zone(id)!="home" or active.get("phase")!="travel" or active.get("token")!=d["token"] or active.get("target_id")!=d["target"]:return false
+			for step in d["path"]:
+				if not step is Dictionary or not step.get("position") is Vector3 or not step["position"].is_finite():return false
+				for key in ["climb","hatch"]:
+					if step.has(key) and not step[key] is bool:return false
+				if step.has("door") and not step["door"] is String:return false
+			if not d["path"].back()["position"].is_equal_approx(d["point"]):return false
 		positions3d=h.positions.duplicate();points=h.points.duplicate();travel3d=h.travel.duplicate(true);_point_serial=int(h.get("serial",0))
 		points["exit"]=_home_exit_position()
 		var saved_fixtures = h.get("fixtures",{})

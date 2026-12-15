@@ -64,9 +64,12 @@ func valid(data: Variant) -> bool:
 		if data.has("view"):
 			var view = data["view"]
 			if not view is Dictionary or view.get("zone") not in ["home","site"] or not view.get("camera_position") is Vector3 or not view["camera_position"].is_finite() or not view.get("camera_rotation") is Vector3 or not view["camera_rotation"].is_finite(): return false
+			if view["camera_position"].length()>1000.0:return false
 			if not view.get("fov") is float or not is_finite(view["fov"]) or view["fov"] < 24.0 or view["fov"] > 70.0 or not view.get("selected") is Array: return false
+			var selected_ids: Dictionary={}
 			for id in view["selected"]:
-				if not ids.has(id): return false
+				if not id is String or not ids.has(id) or selected_ids.has(id):return false
+				selected_ids[id]=true
 		return true
 	var commands = data.get("commands")
 	if not commands is Array or commands.size() > 20000: return false
@@ -131,7 +134,7 @@ func slot_info(slot: String) -> Dictionary:
 	var detail: String = "День %d · %02d:%02d · живых %d" % [floori(float(m)/1440.0)+1,floori(float(m%1440)/60.0),m%60,alive]
 	detail += " · "+str(Rules.preset(str(data.get("difficulty",Rules.DEFAULT)))["title"])
 	if date > 0: detail += " · "+Time.get_datetime_string_from_unix_time(date,true)+" UTC"
-	if candidates[0]["recovered"]: detail += " · резервная копия"
+	if candidates[0]["recovered"]: detail += " · восстановление после сбоя" if candidates[0].get("source")=="temporary" else " · резервная копия"
 	return {"id":slot,"title":label,"exists":true,"available":true,"detail":detail,"saved_at":stamp}
 
 func slots() -> Array[Dictionary]:
@@ -190,7 +193,7 @@ func load_game(slot: String = "") -> bool:
 		var data: Dictionary = candidate["data"]
 		if not _restore_candidate(data): continue
 		pending = data.duplicate(true)
-		if candidate["recovered"]: last_notice = "Загружена резервная копия."
+		if candidate["recovered"]: last_notice = "Восстановлено полностью записанное временное сохранение после сбоя." if candidate.get("source")=="temporary" else "Загружена резервная копия."
 		elif i > 0: last_notice = "Последнее сохранение недоступно. Загружено более раннее."
 		if data["version"] == 1: last_notice = "Старый формат загружен. Сохраните игру в новом слоте."
 		return true

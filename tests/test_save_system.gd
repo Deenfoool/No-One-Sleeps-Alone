@@ -51,6 +51,12 @@ func run() -> void:
 	root.add_child(invalid)
 	check(not invalid.restore(broken),"invalid health rejected")
 	invalid.free()
+	var invalid_token: Dictionary=saved.duplicate(true)
+	invalid_token.state.ai.agents[id].active.token="wrong_actor:1"
+	var token_probe:=Session.new()
+	root.add_child(token_probe)
+	check(not token_probe.restore(invalid_token),"wrong active owner token rejected")
+	token_probe.free()
 	var launch := Launch.new()
 	root.add_child(launch)
 	launch.store.directory = "user://test_save_system_%d" % Time.get_ticks_usec()
@@ -85,6 +91,15 @@ func run() -> void:
 	check(launch.store.candidates("manual_3").size() == 2,"backup retained")
 	var retained: Dictionary = launch.store.candidates("manual_3")[1]["data"]
 	check(retained["state"] == saved["state"],"invalid primary never becomes backup")
+	# Simulate a crash after a complete staging write but before promotion.
+	check(launch.save_game(saved,"manual_4"),"interrupted write fixture")
+	var crash_path:String=launch.store._path("manual_4")
+	check(DirAccess.rename_absolute(ProjectSettings.globalize_path(crash_path),ProjectSettings.globalize_path(crash_path+".tmp"))==OK,"simulate missing primary")
+	check(launch.slot_info("manual_4")["available"] and launch.load_game("manual_4"),"verified temporary checkpoint recovered")
+	check(launch.pending.get("state",{})==saved["state"] and "временное" in launch.last_notice,"recovery is explicit and exact")
+	check(launch.save_game(a.save_data(),"manual_4"),"write after interrupted checkpoint")
+	check(not FileAccess.file_exists(crash_path+".tmp") and not FileAccess.file_exists(crash_path+".stage"),"promotion cleans temporary files")
+	check(launch.load_game("manual_4") and launch.pending["state"]==a.save_data()["state"],"new checkpoint survives recovery")
 	check(not launch.save_game(saved,"../outside"),"slot whitelist")
 	check(not launch.load_game("manual_5"),"missing slot")
 	check(launch.pending.is_empty(),"failed load clears pending")

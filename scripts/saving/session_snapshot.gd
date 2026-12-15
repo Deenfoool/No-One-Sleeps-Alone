@@ -196,6 +196,11 @@ static func _load_ai(ai,data: Variant,minute: int) -> bool:
 		for key in AGENT_FIELDS:
 			if not d.has(key) or not _same_type(d[key],a[key]): return false
 			a[key] = _copy(d[key])
+		if a["last_tick"]>minute or a["last_tick"]< -1:return false
+		for key in a["retry"]:
+			if not key is String or typeof(a["retry"][key])!=TYPE_INT or a["retry"][key]<0:return false
+		for order in d["queue"]:
+			if order.is_empty():return false
 		a["queue"]._orders.assign(d["queue"])
 		a["offers"] = {}
 		for key in d["offers"]:
@@ -207,7 +212,14 @@ static func _load_ai(ai,data: Variant,minute: int) -> bool:
 			var o = _offer(active.get("offer"))
 			if o == null or not active.get("token") is String or active["token"].is_empty() or tokens.has(active["token"]): return false
 			if active.get("phase") not in ["travel","work","result"] or typeof(active.get("remaining")) != TYPE_INT or active["remaining"] < 0 or typeof(active.get("phase_minute")) != TYPE_INT or active["phase_minute"] > minute or not active.get("player") is bool: return false
-			tokens[active["token"]] = true
+			var token: String=active["token"]
+			if not token.begins_with(str(id)+":"):return false
+			var serial_text:=token.trim_prefix(str(id)+":")
+			if not serial_text.is_valid_int() or int(serial_text)<=0 or int(serial_text)>ai._serial:return false
+			if not a["enabled"] or active["remaining"]>o.duration_minutes:return false
+			if active["phase"]=="result" and active["remaining"]!=0:return false
+			if active["phase"]!="result" and active["remaining"]<=0:return false
+			tokens[token] = true
 			if not o.slot_id.is_empty():
 				if reservations.has(o.slot_id): return false
 				reservations[o.slot_id] = active["token"]
@@ -357,7 +369,7 @@ static func restore(s,data: Variant) -> bool:
 	for id in s.destinations:
 		var d = s.destinations[id]
 		var active: Dictionary = s.group.ai.snapshot(id).get("active",{})
-		if not states.has(id) or not d is Dictionary or not d.get("point") is Vector2 or not d["point"].is_finite() or d.get("token") != active.get("token") or active.get("phase") != "travel" or not d.get("target") is String: return false
+		if not states.has(id) or not d is Dictionary or not d.get("point") is Vector2 or not d["point"].is_finite() or d.get("token") != active.get("token") or active.get("phase") != "travel" or not d.get("target") is String or d["target"]!=active.get("target_id"): return false
 	if not data.get("policy",{}) is Dictionary: return false
 	var policy: Dictionary = data.get("policy",{})
 	if not policy.is_empty():
@@ -388,6 +400,17 @@ static func restore(s,data: Variant) -> bool:
 		for actor in trip["owners"]:
 			if not trips._owner_fits(actor,trip["owners"][actor]): return false
 	if not s.construction.restore(data.get("construction",{}),s.home.shelter): return false
+	if not s.pending_departure.is_empty():
+		var gathering=s.pending_departure.get("members")
+		if not _strings(gathering) or gathering.is_empty() or gathering.size()>4 or not trips._locations.has(s.pending_departure.get("location")):return false
+		var seen: Dictionary={}
+		for actor in gathering:
+			if not states.has(actor) or seen.has(actor) or not trips.trip_of(actor).is_empty():return false
+			seen[actor]=true
+	for actor in s._waiting_at_exit:
+		if actor not in s.pending_departure.get("members",[]) or not s._waiting_at_exit[actor] is bool or s.group.ai.enabled(actor):return false
+	for trip in s.pending_exits:
+		if not trips._trips.has(trip) or trips._trips[trip]["phase"]!="on_site" or s.pending_exits[trip]!=true:return false
 	if s.home.shelter.get_object("defense_window") == null:
 		var opening := Obj.new()
 		opening.id = "defense_window"

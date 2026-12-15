@@ -3,6 +3,7 @@ extends RefCounted
 const MAGIC := 0x4e4f5332
 const MAX_BYTES := 16000000
 const HEADER := 40
+const TEMP_SUFFIXES := [".tmp",".stage"]
 const SLOTS := ["manual_1","manual_2","manual_3","manual_4","manual_5","auto","ironman"]
 var directory: String = "user://saves"
 
@@ -32,14 +33,27 @@ func read_file(path: String) -> Dictionary:
 func candidates(slot: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if slot not in SLOTS: return result
-	for path in [_path(slot),_path(slot)+".bak"]:
-		var data := read_file(path)
-		if not data.is_empty() and data.get("slot") == slot:
-			result.append({"data":data,"recovered":path.ends_with(".bak")})
+	var path := _path(slot)
+	var primary := read_file(path)
+	if not primary.is_empty() and primary.get("slot")==slot:
+		result.append({"data":primary,"recovered":false,"source":"primary"})
+	var staged: Array[Dictionary] = []
+	for suffix in TEMP_SUFFIXES:
+		var data := read_file(path+suffix)
+		if not data.is_empty() and data.get("slot")==slot:
+			staged.append({"data":data,"recovered":true,"source":"temporary"})
+	staged.sort_custom(func(a,b):return int(a["data"].get("saved_at_ms",0))>int(b["data"].get("saved_at_ms",0)))
+	result.append_array(staged)
+	var backup:=read_file(path+".bak")
+	if not backup.is_empty() and backup.get("slot")==slot:
+		result.append({"data":backup,"recovered":true,"source":"backup"})
 	return result
 
 func exists(slot: String) -> bool:
-	return slot in SLOTS and (FileAccess.file_exists(_path(slot)) or FileAccess.file_exists(_path(slot)+".bak"))
+	if slot not in SLOTS:return false
+	for suffix in ["",".bak",".tmp",".stage"]:
+		if FileAccess.file_exists(_path(slot)+suffix):return true
+	return false
 
 func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 	if slot not in SLOTS or data.get("slot") != slot: return false
@@ -50,6 +64,8 @@ func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 	if digest.size() != 32: return false
 	var path := _path(slot)
 	var tmp := path+".tmp"
+	# Preserve a verified recovery file until the new primary is committed.
+	if not read_file(tmp).is_empty():tmp=path+".stage"
 	var bak := path+".bak"
 	var f := FileAccess.open(tmp,FileAccess.WRITE)
 	if f == null: return false
@@ -68,12 +84,14 @@ func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 			if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(bak)) != OK: return false
 		elif DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path)) != OK: return false
+	for suffix in TEMP_SUFFIXES:
+		if FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	return true
 
 func erase(slot: String) -> bool:
 	if slot not in SLOTS: return false
 	var ok: bool = true
-	for suffix in [".bak",".tmp",""]:
+	for suffix in [".bak",".tmp",".stage",""]:
 		var path: String = _path(slot)+str(suffix)
 		if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: ok = false
 	return ok
