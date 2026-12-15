@@ -370,28 +370,66 @@ func _days_word(value:int)->String:
 
 func show_tasks()->void:
 	var column:VBoxContainer=owner_ui._open_window("tasks","Задачи группы")
-	column.add_child(ThemeSource.button("Назначения группы",func():owner_ui.duties_requested.emit()))
-	ThemeSource.section(column,"Цель кампании")
-	column.add_child(ThemeSource.wrap_label(tasks_label.text,ThemeSource.TEXT,22))
-	if not warnings.is_empty():
-		ThemeSource.section(column,"Требуют внимания")
-		for alert in warnings:
-			column.add_child(ThemeSource.wrap_label(str(alert["text"]),Status.color(alert["level"]),18))
-	ThemeSource.section(column,"Текущие занятия")
-	for a in actors:
-		var card := ThemeSource.panel(column)
-		card.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
-		var row := HBoxContainer.new()
-		card.add_child(row)
-		var portrait := Portrait.view(row,str(a.get("portrait_id","")),Vector2(52,52))
-		if a.get("portrait") is Texture2D: portrait.texture=a["portrait"]
-		var caption := VBoxContainer.new()
+	var summary:=HBoxContainer.new()
+	column.add_child(summary)
+	var goal:=ThemeSource.panel(summary)
+	goal.size_flags_stretch_ratio=2.0
+	ThemeSource.section(goal,"Цель кампании")
+	goal.add_child(ThemeSource.wrap_label(tasks_label.text,ThemeSource.TEXT,22))
+	var management:=ThemeSource.panel(summary)
+	ThemeSource.section(management,"Управление")
+	management.add_child(ThemeSource.button("Назначения группы",func():owner_ui.duties_requested.emit()))
+	ThemeSource.section(column,"Требуют внимания · %d" % warnings.size())
+	if warnings.is_empty():
+		column.add_child(ThemeSource.wrap_label("Нет активных предупреждений",ThemeSource.GREEN,18))
+	for alert in warnings:
+		var row:=HBoxContainer.new()
+		column.add_child(row)
+		var glyph:=_image(row,str(alert["icon"]))
+		glyph.custom_minimum_size=Vector2(22,22)
+		glyph.modulate=Status.color(alert["level"])
+		var caption:=ThemeSource.wrap_label(str(alert["text"]),Status.color(alert["level"]),18)
 		caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		row.add_child(caption)
-		caption.add_child(ThemeSource.label(str(a.get("name",a.id)),20))
-		caption.add_child(ThemeSource.wrap_label(str(a.get("task","Ожидание")),ThemeSource.MUTED,17))
-		var critical := str(a.get("critical",""))
-		if not critical.is_empty():caption.add_child(ThemeSource.wrap_label(critical,ThemeSource.RED,16))
+	ThemeSource.section(column,"Текущие занятия · %d" % actors.size())
+	for a in actors:
+		var card:=ThemeSource.panel(column)
+		var row:=HBoxContainer.new()
+		card.add_child(row)
+		var portrait:=Portrait.view(row,str(a.get("portrait_id","")),Vector2(52,52))
+		if a.get("portrait") is Texture2D:portrait.texture=a["portrait"]
+		var caption:=VBoxContainer.new()
+		caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		caption.add_theme_constant_override("separation",3)
+		row.add_child(caption)
+		caption.add_child(ThemeSource.wrap_label(str(a.get("name",a.id)),ThemeSource.TEXT,20))
+		var health:float=float(a.get("health",0))
+		var description:=Status.task_display(a)
+		if description.is_empty():description=_task(str(a.get("task","Ожидание")),health<65,health)
+		caption.add_child(ThemeSource.wrap_label(str(description["text"]).capitalize(),ThemeSource.MUTED,17))
+		var state:=Status.condition(a)
+		if int(state["level"])>0:
+			var critical:=str(a.get("critical",""))
+			caption.add_child(ThemeSource.wrap_label(str(state["text"]) if critical.is_empty() else critical,Status.color(state["level"]),16))
+		var metrics:=VBoxContainer.new()
+		metrics.custom_minimum_size.x=96
+		row.add_child(metrics)
+		var hp:=ThemeSource.label("%d%%" % roundi(health),22,ThemeSource.RED if health<65 else ThemeSource.GREEN)
+		hp.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		hp.add_theme_font_override("font",ThemeSource.numeric_font())
+		metrics.add_child(hp)
+		var bar:=ProgressBar.new()
+		bar.max_value=100
+		bar.value=health
+		bar.show_percentage=false
+		bar.custom_minimum_size.y=5
+		bar.add_theme_stylebox_override("fill",HudArt.health_fill(health<65))
+		metrics.add_child(bar)
+		var action:=Status.progress(a)
+		if not action.is_empty() and health>0:
+			var remaining:=ThemeSource.label("%d мин" % int(action["remaining"]),16,ThemeSource.COLD)
+			remaining.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+			metrics.add_child(remaining)
 
 
 func show_notice(message:String)->void:
