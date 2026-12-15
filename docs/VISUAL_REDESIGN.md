@@ -133,3 +133,7 @@ UI polish: rail height reduced from 138 to 104 design units (~119px at 1920x1080
 - Added regression assertions for real flags, work progress, retained card identity, reserve warnings and navigation. Source-level changes only; rendered approval and Godot tests remain pending.
 
 Follow-up: action verbs now map to real display labels as well as glyphs (split firewood, refuel, switches, production, radio); generic untranslated legacy payload retains fallback. Scroll-to-selection uses a guarded deferred ID rather than a potentially freed button.
+
+## UI polish 3: contextual actions
+- Shared compact action rows with Lucide glyph, independent work duration, visible cost/output, waiting state and explicit refusal. Available and unavailable actions grouped; no silent disappearance of blocked options. Authored and expedition context controllers use actual offer availability, reservation and agency refusal, with world-side shelter diagnostics derived from resources and equipment state. Unknown expedition causes retain generic reason instead of guessing.
+- Common bounded context shell for ordinary and production menus, executor header, close icon and queue hint; position prefers a side away from the click and flips near edges, reserves the raised HUD, closes on viewport resize. Scroll height based on content rather than a fixed oversized panel. Station cards condensed to the same action rows and preserve original recipe IDs. UI assertions added for edge placement, refusal and original signal. Engine/rendered tests not run.

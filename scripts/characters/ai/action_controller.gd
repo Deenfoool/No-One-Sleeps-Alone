@@ -90,6 +90,18 @@ func available_offers(id: String) -> Array:
 	for key in ids: result.append(offers[key].clone())
 	return result
 
+func order_availability(id: String,offer: Offer,context: Context) -> Dictionary:
+	if not enabled(id):return {"enabled":false,"reason":"disabled","waiting":false}
+	if not offer.reachable:return {"enabled":false,"reason":"path_failed","waiting":false}
+	if not offer.enabled:return {"enabled":false,"reason":"target_unavailable","waiting":false}
+	var state: State=_agents[id]["state"]
+	if not state.is_alive():return {"enabled":false,"reason":"dead","waiting":false}
+	if context!=null:
+		var refusal:=_refusal(id,state,context,offer)
+		if not refusal.is_empty():return {"enabled":false,"reason":refusal,"waiting":false}
+	var active:Dictionary=_agents[id]["active"]
+	return {"enabled":true,"reason":"","waiting":not reservations.available(offer.slot_id,str(active.get("token","")))}
+
 func submit_order(id: String, action_id: String, append: bool = false) -> bool:
 	if not enabled(id): return false
 	var a: Dictionary = _agents[id]

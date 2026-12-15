@@ -6,6 +6,7 @@ const State = preload("res://scripts/characters/survivor_state.gd")
 const Offer = preload("res://scripts/characters/ai/action_offer.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
 const Equipment = preload("res://scripts/core/equipment_catalog.gd")
+const ItemNames = preload("res://scripts/inventory/item_catalog.gd")
 const AI = preload("res://scripts/characters/ai/action_controller.gd")
 
 const Duties = preload("res://scripts/characters/ai/duty_policy.gd")
@@ -183,6 +184,70 @@ func _available(o: Obj, s: State, verb: String) -> bool:
 		"unbarricade": return o.barricaded
 		"radio_check": return not o.electric or shelter.has_power(o.id)
 	return false
+
+# Presentation diagnostics derive from the same world data as _available.
+# They do not consume resources or change an offer.
+func describe_action(id: String,target: String,verb: String) -> Dictionary:
+	var o:=shelter.get_object(target)
+	var s: State=_states.get(id)
+	if o==null or s==null:return {}
+	var cost:Dictionary={}
+	var output:Dictionary={}
+	var recipe:Dictionary={}
+	if verb.begins_with("recipe:"):
+		recipe=Recipes.entry(verb.trim_prefix("recipe:"))
+		cost=recipe.get("cost",{})
+		output=recipe.get("output",{})
+	elif verb.begins_with("treat:"):cost={"bandage":1,"medicine":1}
+	else:
+		match verb:
+			"eat":cost={"meal":1}
+			"drink":cost={"water":1}
+			"drink_dirty":cost={"dirty_water":1}
+			"refuel":cost={"wood":1}
+			"repair":cost=Equipment.REPAIR_COST
+			"insulate":cost=Equipment.INSULATION_COST
+			"barricade":cost={"boards":2}
+	var quantities:Array[String]=[]
+	var missing:Array[String]=[]
+	for item in cost:
+		var have:int=shelter.stock.amount(item)
+		var need:int=int(cost[item])
+		var name:=str(ItemNames.ITEMS.get(item,item))
+		quantities.append("%s %d/%d" % [name,have,need])
+		if have<need:missing.append(name)
+	var result:Dictionary={"cost_text":", ".join(quantities),"reason":"","detail":""}
+	if not output.is_empty():
+		var products:Array[String]=[]
+		for item in output:products.append("%s × %d" % [ItemNames.ITEMS.get(item,item),output[item]])
+		result["detail"]="Результат: "+", ".join(products)
+	if verb=="repair":result["detail"]="Состояние %.0f%% · ремонт +35 п.п." % o.integrity
+	if verb=="insulate":result["detail"]="Утепление +10 п.п., максимум 95%."
+	if _available(o,s,verb):return result
+	var reason: String=""
+	if not o.usable() and verb!="repair":reason="Оборудование повреждено. Требуется ремонт."
+	elif not missing.is_empty():reason="Не хватает: "+", ".join(missing)
+	elif not recipe.is_empty():
+		if (o.electric or recipe.get("power",false)) and not (shelter.has_power(o.id) if o.electric else shelter.powered):reason="Нет достаточного электропитания."
+		else:reason="Нет места для результата или станция не подходит."
+	else:
+		match verb:
+			"eat":reason="Персонаж уже сыт."
+			"drink","drink_dirty":reason="Персонаж не нуждается в воде."
+			"repair":reason="Ремонт не требуется."
+			"insulate":reason="Утепление достигло предела."
+			"warm":reason="Источник тепла выключен, не запитан или помещение холоднее 12°C."
+			"refuel":reason="Топливо ещё не израсходовано или печь электрическая."
+			"switch_on":reason="Уже включено." if o.switched_on else "Нет топлива или устройство неработоспособно."
+			"switch_off":reason="Уже выключено."
+			"open":reason="Проём укреплён." if o.barricaded else "Уже открыто."
+			"close":reason="Уже закрыто."
+			"barricade":reason="Сначала закройте проём." if o.opened else "Уже укреплено."
+			"unbarricade":reason="Нет баррикады."
+			"radio_check":reason="Нет питания."
+			_:reason="Условия действия не выполнены."
+	result["reason"]=reason
+	return result
 
 signal radio_checked(actor_id: String, radio_id: String)
 signal storage_accessed(actor_id: String, storage_id: String)

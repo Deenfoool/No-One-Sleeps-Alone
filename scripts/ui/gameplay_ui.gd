@@ -7,6 +7,8 @@ const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
 const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
 const ItemArt = preload("res://scripts/ui/item_art.gd")
 const StationPanel = preload("res://scripts/ui/station_panel.gd")
+const ContextActions = preload("res://scripts/ui/context_actions.gd")
+const HudIcons = preload("res://scripts/ui/reference_hud_skin.gd")
 const NarrativePanel = preload("res://scripts/ui/narrative_panel.gd")
 var _inventory_selection: Dictionary = {}
 var _construction_selection: Dictionary = {}
@@ -68,6 +70,9 @@ var _tasks: Label
 var _overlay: PanelContainer
 var _window: VBoxContainer
 var _context: PanelContainer
+var _context_anchor:=Vector2.ZERO
+var _context_scroll:ScrollContainer
+var _context_body:VBoxContainer
 var _selected: Array[String] = []
 var _actor_buttons: Dictionary = {}
 var _resource_values: Dictionary = {}
@@ -87,6 +92,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_tutorial()
 	resized.connect(_layout_window)
+	resized.connect(close_context)
 
 func _build_tutorial() -> void:
 	_tutorial_panel = PanelContainer.new()
@@ -627,6 +633,8 @@ func close_context() -> void:
 		_context.hide()
 		_context.queue_free()
 	_context = null
+	_context_scroll=null
+	_context_body=null
 
 func show_dialogue(actor: String,actor_name: String,graph: Dictionary,page_id: String = "root",history: Array = []) -> void:
 	var pages: Dictionary = graph.get("pages",{})
@@ -639,78 +647,88 @@ func _dialogue_action(actor: String,action: String) -> void:
 	close_window()
 	action_requested.emit(actor,action,false)
 
-func show_station(actor: String,title: String,info: Dictionary,actions: Array,at: Vector2) -> void:
-	close_context()
-	_context = PanelContainer.new()
-	add_child(_context)
-	_context.add_theme_stylebox_override("panel",UI.window_style())
-	var column := VBoxContainer.new()
-	_context.add_child(column)
-	var header := HBoxContainer.new()
-	column.add_child(header)
-	var heading := UI.wrap_label(title,UI.TEXT,24)
-	heading.add_theme_font_override("font",UI.heading_font())
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(heading)
-	var dismiss := UI.button("×",close_context)
-	dismiss.custom_minimum_size = Vector2(36,36)
-	dismiss.tooltip_text = "Закрыть · Esc"
-	header.add_child(dismiss)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var available_height := maxf(120.0,size.y-_hud.size.y-105.0)
-	scroll.custom_minimum_size = Vector2(minf(470.0,maxf(200.0,size.x-52.0)),minf(530.0,available_height))
-	column.add_child(scroll)
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(content)
-	StationPanel.build(content,info,actions,func(id: String): _request_action(actor,id))
-	_context.position = at
-	_clamp_context.call_deferred()
+func _context_bottom() -> float:
+	var rail:float=_hud.size.y if is_instance_valid(_hud) and _hud.visible else 0.0
+	return maxf(0.0,size.y-rail-(39.0*_reference.scale_factor if rail>0 else 0.0)-12.0)
 
-func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogue: String = "") -> void:
+func _begin_context(title: String,actor_name: String,at: Vector2,width: float) -> VBoxContainer:
 	close_context()
-	_context = PanelContainer.new()
+	_context_anchor=at
+	_context=PanelContainer.new()
+	_context.name="WorldContext"
+	var surface:=UI.window_style()
+	surface.content_margin_left=12;surface.content_margin_right=12
+	surface.content_margin_top=10;surface.content_margin_bottom=10
+	surface.shadow_size=8
+	_context.add_theme_stylebox_override("panel",surface)
 	add_child(_context)
-	_context.add_theme_stylebox_override("panel",UI.window_style())
-	var column := VBoxContainer.new()
+	var column:=VBoxContainer.new()
+	column.add_theme_constant_override("separation",6)
 	_context.add_child(column)
-	var header := HBoxContainer.new()
+	var header:=HBoxContainer.new()
 	column.add_child(header)
-	var heading := UI.wrap_label(title,UI.TEXT,19)
+	var heading:=UI.wrap_label(title,UI.TEXT,24)
+	heading.add_theme_font_override("font",UI.heading_font())
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
-	var dismiss:=UI.button("×",close_context)
-	dismiss.custom_minimum_size=Vector2(32,32)
+	var dismiss:=UI.button("",close_context)
+	dismiss.icon=HudIcons.icon("close")
+	dismiss.expand_icon=true
+	dismiss.add_theme_constant_override("icon_max_width",18)
+	dismiss.custom_minimum_size=Vector2(36,36)
+	dismiss.tooltip_text="Закрыть · Esc"
 	header.add_child(dismiss)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(minf(350.0,size.x*0.85),minf(size.y*0.55,maxf(46.0,actions.size()*40.0+(110.0 if not dialogue.is_empty() else 0.0))))
-	column.add_child(scroll)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation",4)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
-	if not dialogue.is_empty(): v.add_child(UI.wrap_label(dialogue,UI.AMBER))
-	for action in actions:
-		var id: String = str(action.get("id",""))
-		if id.is_empty(): continue
-		var text: String = str(action.get("label",id))
-		var duration: int = int(action.get("minutes",0))
-		if duration > 0: text += "   %d мин" % duration
-		var b := UI.button(text,_request_action.bind(actor,id),not bool(action.get("enabled",false)))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y=36
-		b.add_theme_font_size_override("font_size",18)
-		b.tooltip_text = str(action.get("reason",""))
-		v.add_child(b)
-	_context.position = at
-	_clamp_context.call_deferred()
+	if not actor_name.is_empty():column.add_child(UI.wrap_label("Исполнитель: "+actor_name,UI.MUTED,16))
+	var line:=ColorRect.new()
+	line.color=UI.BORDER;line.custom_minimum_size.y=1
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	column.add_child(line)
+	_context_scroll=ScrollContainer.new()
+	_context_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	_context_scroll.custom_minimum_size=Vector2(minf(width,maxf(180.0,size.x-52.0)),44)
+	column.add_child(_context_scroll)
+	_context_body=VBoxContainer.new()
+	_context_body.add_theme_constant_override("separation",6)
+	_context_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_context_scroll.add_child(_context_body)
+	column.add_child(UI.wrap_label("Shift + ЛКМ — добавить в очередь",UI.MUTED,14))
+	return _context_body
+
+func _finish_context() -> void:
+	if not is_instance_valid(_context):return
+	var cap:float=minf(480.0,maxf(64.0,_context_bottom()*.65-96.0))
+	_context_scroll.custom_minimum_size.y=clampf(_context_body.get_combined_minimum_size().y,44.0,cap)
+	_context.reset_size()
+	_clamp_context()
+	_fit_context.call_deferred(_context)
+
+func _fit_context(panel: PanelContainer) -> void:
+	if not is_instance_valid(panel) or panel!=_context:return
+	var cap:float=minf(480.0,maxf(64.0,_context_bottom()*.65-96.0))
+	_context_scroll.custom_minimum_size.y=clampf(_context_body.get_combined_minimum_size().y,44.0,cap)
+	panel.reset_size()
+	_clamp_context()
+
+func show_station(actor: String,title: String,info: Dictionary,actions: Array,at: Vector2) -> void:
+	var content:=_begin_context(title,str(info.get("actor_name","")),at,414.0)
+	StationPanel.build(content,info,actions,func(id: String): _request_action(actor,id))
+	_finish_context()
+
+func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogue: String = "",actor_name: String = "") -> void:
+	var content:=_begin_context(title,actor_name,at,330.0)
+	ContextActions.build(content,actions,func(id: String):_request_action(actor,id),dialogue)
+	_finish_context()
 
 func _clamp_context() -> void:
-	if not is_instance_valid(_context): return
-	var bottom := size.y-(_hud.size.y if is_instance_valid(_hud) and _hud.visible else 0.0)
-	_context.position = Vector2(clampf(_context.position.x,0.0,maxf(0.0,size.x-_context.size.x)),clampf(_context.position.y,0.0,maxf(0.0,bottom-_context.size.y)))
+	if not is_instance_valid(_context):return
+	var w:float=_context.size.x
+	var h:float=_context.size.y
+	var bottom:=_context_bottom()
+	var x:float=_context_anchor.x+14.0
+	var y:float=_context_anchor.y+12.0
+	if x+w>size.x-12.0:x=_context_anchor.x-w-14.0
+	if y+h>bottom:y=_context_anchor.y-h-12.0
+	_context.position=Vector2(clampf(x,12.0,maxf(12.0,size.x-w-12.0)),clampf(y,12.0,maxf(12.0,bottom-h)))
 
 func _request_action(actor: String,id: String) -> void:
 	close_context()

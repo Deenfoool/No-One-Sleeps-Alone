@@ -340,13 +340,13 @@ func _context(target:String,at:Vector2)->void:
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
 		var caption: String="Продолжить строительство" if offer.id.begins_with("build:work:") else ("Обработать травму" if verb.begins_with("treat:") else str(LABELS.get(verb,verb)))
-		options.append({"id":offer.id,"label":caption,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
+		options.append(_context_option(id,target,offer,caption))
 	var title := str(h.object_labels.get(target,target))
 	var obj=h.home.shelter.get_object(target)
 	if obj!=null and obj.kind=="storage":
 		if h.storage_access(id):options.push_front({"id":"ui:personal_inventory","label":"Инвентарь и общие запасы","enabled":true})
 		options.append({"id":"ui:inventory","label":"Посмотреть общие запасы","enabled":true})
-	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
+	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at,"",str(session._profile(id).get("first_name",id)))
 
 func _unhandled_input(event:InputEvent)->void:
 	if zone!="home" or not event is InputEventMouseButton:super._unhandled_input(event);return

@@ -327,6 +327,16 @@ func run() -> void:
 	var switch_on := hud._context.find_child("StationAction_switch_on",true,false) as Button
 	check(switch_on != null and not switch_on.disabled,"heater exposes real operation")
 	hud.close_context()
+	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true,"minutes":5},{"id":"closed","label":"Открыть","enabled":false,"reason":"Проём укреплён."}],Vector2.ZERO,"","Алексей")
+	await process_frame;await process_frame
+	check(hud._context.position.x>0 and hud._context.position.y>0,"context leaves pointer clear")
+	var disabled_row:bool=false
+	for b in hud._context.find_children("*","Button",true,false):
+		if b.text=="Открыть":disabled_row=b.disabled and "Проём укреплён" in b.tooltip_text
+	check(disabled_row,"blocked action retains explicit reason")
+	hud.show_context("a","Печь",[{"id":"heater|refuel|0","label":"Подложить дрова","enabled":true,"waiting":true,"cost_text":"Древесина 3/1"}],hud.size-Vector2(5,5))
+	await process_frame;await process_frame
+	check(hud._context.get_global_rect().end.y<=hud._context_bottom()+1.0 and hud._context.get_global_rect().end.x<hud.size.x,"edge context stays clear of HUD")
 	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)
 	var outside_click:=InputEventMouseButton.new()
 	outside_click.button_index=MOUSE_BUTTON_LEFT

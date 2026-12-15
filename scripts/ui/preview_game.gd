@@ -4,6 +4,7 @@ extends Node3D
 const Session = preload("res://scripts/core/preview_session.gd")
 const Rules = preload("res://scripts/core/campaign_rules.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
+const DecisionText = preload("res://scripts/characters/ai/decision_text.gd")
 const HUD = preload("res://scenes/ui/gameplay_ui.tscn")
 const Menu = preload("res://scenes/ui/main_menu.tscn")
 const Items = preload("res://scripts/inventory/item_catalog.gd")
@@ -730,6 +731,19 @@ func _order(id: String,action: String,append: bool) -> void:
 	var ok: bool = session.apply_command({"kind":"order","actor":id,"action":action,"append":append})
 	status.text = "Приказ принят." if ok else "Приказ недоступен."
 
+func _context_option(actor: String,target: String,offer,label: String,legacy_reason: String = "") -> Dictionary:
+	var availability:Dictionary=session.group.ai.order_availability(actor,offer,session.group._contexts.get(actor))
+	var result:Dictionary={"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":availability["enabled"],"waiting":availability["waiting"],"reason":""}
+	var verb:String=offer.id.get_slice("|",1)
+	if zone=="home" and not verb.is_empty():
+		var detail:Dictionary=session.home.actions.describe_action(actor,target,verb)
+		result.merge(detail,true)
+	if not availability["enabled"]:
+		var code:String=availability["reason"]
+		if code!="target_unavailable" or str(result.get("reason","")).is_empty():result["reason"]=DecisionText.reason(code)
+	elif str(result.get("cost_text","")).is_empty() and str(result.get("detail","")).is_empty():result["reason"]=legacy_reason
+	return result
+
 func _context(target: String,at: Vector2) -> void:
 	if selected.is_empty(): return
 	var id: String = ""
@@ -760,7 +774,7 @@ func _context(target: String,at: Vector2) -> void:
 			if kind == "refugee": title = str(session.external.people[contact]["profile"]["first_name"])
 			elif kind == "faction": title = str(Session.FactionCatalog.ENTRIES[contact]["name"])
 			elif kind == "visitor": title = "Посланник "+str(session.external.public_visit().get("name",""))
-			actions.append({"id":action_id,"label":"Поговорить: "+title,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable})
+			actions.append(_context_option(id,target,offer,"Поговорить: "+title))
 			continue
 		var verb: String = offer.id.get_slice("|",1)
 		if zone == "site": verb = offer.id.get_slice("|",2)
@@ -813,7 +827,7 @@ func _context(target: String,at: Vector2) -> void:
 				for item in recipe["output"]: output.append("%s × %d" % [Items.ITEMS[item],recipe["output"][item]])
 				label += "\n"+", ".join(output)
 				reason = "Нужно: "+", ".join(cost)+("\n"+reason if not reason.is_empty() else "")
-		actions.append({"id":offer.id,"label":label,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":reason})
+		actions.append(_context_option(id,target,offer,label,reason))
 	if target == "shelf" and zone == "home":
 		actions.append({"id":"ui:inventory","label":"Посмотреть запасы","enabled":true})
 		actions.append({"id":"ui:personal_inventory","label":"Личные вещи и переноска","enabled":true})
@@ -826,7 +840,7 @@ func _context(target: String,at: Vector2) -> void:
 			if not line.is_empty(): dialogue.append(str(session.external.people[person]["profile"]["first_name"])+": "+line)
 	var title: String = str(objects[target][1]) if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый")
 	if not _show_station_context(id,target,title,actions,at):
-		hud.show_context(id,title,actions,at,"\n\n".join(dialogue))
+		hud.show_context(id,title,actions,at,"\n\n".join(dialogue),str(session._profile(id).get("first_name",id)))
 
 func _show_station_context(actor: String,target: String,title: String,actions: Array,at: Vector2) -> bool:
 	if zone != "home": return false
@@ -937,7 +951,7 @@ func _companion_context(target: String,at: Vector2) -> void:
 		actions.append({"id":"dialogue:group:"+target,"label":"Поговорить","minutes":2,"enabled":true})
 	else:
 		actions.append({"id":"dialogue:group:"+target,"label":"Поговорить (нужно подойти)","enabled":false,"reason":"Товарищ должен быть рядом, в безопасности и не спать."})
-	hud.show_context(actor,str(session._profile(target).get("first_name","Товарищ")),actions,at)
+	hud.show_context(actor,str(session._profile(target).get("first_name","Товарищ")),actions,at,"",str(session._profile(actor).get("first_name",actor)))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _ready_ok or is_instance_valid(settings_menu) or _confirm.visible: return

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure presentation. Recipe definitions and available orders are supplied by the existing simulation.
 const UI = preload("res://scripts/ui/survival_theme.gd")
+const Rows = preload("res://scripts/ui/context_actions.gd")
 const Art = preload("res://scripts/ui/item_art.gd")
 const Items = preload("res://scripts/inventory/item_catalog.gd")
 const Recipes = preload("res://scripts/construction/recipe_catalog.gd")
@@ -17,13 +18,12 @@ static func build(root: VBoxContainer,info: Dictionary,actions: Array,request: C
 	image.texture = load(path) as Texture2D
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.custom_minimum_size = Vector2(76,68)
+	image.custom_minimum_size = Vector2(50,48)
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(image)
 	var description := VBoxContainer.new()
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(description)
-	description.add_child(UI.label(str(info.get("actor_name","")),20))
 	var integrity := float(info.get("integrity",0))
 	description.add_child(UI.label("Состояние: %.0f%%" % integrity,16,UI.GREEN if integrity>=65 else UI.RED))
 	var health := ProgressBar.new()
@@ -62,7 +62,7 @@ static func build(root: VBoxContainer,info: Dictionary,actions: Array,request: C
 		for action in other: _operation(root,action,request)
 	if recipes.is_empty() and other.is_empty():
 		root.add_child(UI.wrap_label("Для выбранного персонажа сейчас нет доступных действий.",UI.MUTED,17))
-	root.add_child(UI.wrap_label("Время указано для выбранного персонажа. Shift + нажатие добавляет приказ в очередь.",UI.MUTED,15))
+	
 
 static func _metric(parent: HBoxContainer,title: String,value: String,color: Color) -> void:
 	var column := VBoxContainer.new()
@@ -73,65 +73,33 @@ static func _metric(parent: HBoxContainer,title: String,value: String,color: Col
 	column.add_child(UI.label(value,21,color))
 
 static func _recipe(parent: VBoxContainer,action: Dictionary,stock: Dictionary,request: Callable) -> void:
-	var id := str(action["id"])
-	var recipe_id := id.get_slice("|",1).trim_prefix("recipe:")
-	var recipe := Recipes.entry(recipe_id)
+	var id:=str(action["id"])
+	var recipe_id:=id.get_slice("|",1).trim_prefix("recipe:")
+	var recipe:=Recipes.entry(recipe_id)
 	if recipe.is_empty():
 		_operation(parent,action,request)
 		return
-	var card := UI.panel(parent)
-	var top := HBoxContainer.new()
-	card.add_child(top)
-	var output: Dictionary = recipe["output"]
-	var output_id := str(output.keys()[0]) if not output.is_empty() else ""
-	top.add_child(Art.image(output_id,Vector2(58,54)))
-	var title := VBoxContainer.new()
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-	title.add_child(UI.wrap_label(str(action.get("label",recipe_id)).get_slice("\n",0),UI.TEXT,21))
-	var products: Array[String] = []
-	for item in output: products.append("%s × %d" % [Items.ITEMS.get(item,item),output[item]])
-	title.add_child(UI.wrap_label("Результат: "+", ".join(products),UI.GREEN,16))
-	top.add_child(UI.label("%d мин" % int(action.get("minutes",recipe["minutes"])),17,UI.MUTED))
-	var enough := true
+	var model:Dictionary=action.duplicate()
+	model["label"]=str(action.get("label",recipe_id)).get_slice("\n",0)
+	var products:Array[String]=[]
+	for item in recipe["output"]:products.append("%s × %d" % [Items.ITEMS.get(item,item),recipe["output"][item]])
+	model["detail"]="Результат: "+", ".join(products)
+	var ingredients:Array[String]=[]
+	var enough:=true
 	for item in recipe["cost"]:
-		var have := int(stock.get(item,0))
-		var need := int(recipe["cost"][item])
-		var ok := have>=need
-		enough = enough and ok
-		var material := HBoxContainer.new()
-		card.add_child(material)
-		material.add_child(Art.image(str(item),Vector2(25,23)))
-		var label := UI.label(str(Items.ITEMS.get(item,item)),16)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		material.add_child(label)
-		material.add_child(UI.label("%d / %d" % [have,need],17,UI.GREEN if ok else UI.RED))
-	var enabled := bool(action.get("enabled",false)) and enough
-	var reason := "Не хватает материалов" if not enough else ("Недоступно выбранному персонажу" if not enabled else "")
-	if not reason.is_empty(): card.add_child(UI.wrap_label(reason,UI.AMBER,15))
-	var button := UI.button("Изготовить" if enabled else "Недоступно",request.bind(id),not enabled)
-	button.name = "Recipe_"+recipe_id
-	button.tooltip_text = str(action.get("reason",reason))
-	if enabled: UI.accent(button)
-	card.add_child(button)
+		var have:int=int(stock.get(item,0))
+		var need:int=int(recipe["cost"][item])
+		enough=enough and have>=need
+		ingredients.append("%s %d/%d" % [Items.ITEMS.get(item,item),have,need])
+	model["cost_text"]=", ".join(ingredients)
+	model["enabled"]=bool(action.get("enabled",false)) and enough
+	if not enough:model["reason"]="Не хватает материалов."
+	Rows.row(parent,model,request,"Recipe_"+recipe_id)
 
 static func _operation(parent: VBoxContainer,action: Dictionary,request: Callable) -> void:
-	var id := str(action.get("id",""))
-	if id.is_empty(): return
-	var verb := id.get_slice("|",1)
-	var enabled := bool(action.get("enabled",false))
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	if ACTION_ART.has(verb): row.add_child(Art.image(str(ACTION_ART[verb]),Vector2(28,28)))
-	var description := VBoxContainer.new()
-	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(description)
-	description.add_child(UI.wrap_label(str(VERBS.get(verb,action.get("label",id))),UI.TEXT,18))
-	var minutes := int(action.get("minutes",0))
-	var reason := str(action.get("reason",""))
-	if not enabled and reason.is_empty(): reason = "Действие недоступно"
-	if not reason.is_empty(): description.add_child(UI.wrap_label(reason,UI.MUTED if enabled else UI.AMBER,15))
-	var button := UI.button(("%d мин" % minutes) if minutes>0 else "Выбрать",request.bind(id),not enabled)
-	button.name = "StationAction_"+verb.validate_node_name() if not verb.is_empty() else "StationAction"
-	button.custom_minimum_size.x = 94
-	row.add_child(button)
+	var id:=str(action.get("id",""))
+	if id.is_empty():return
+	var verb:=id.get_slice("|",1)
+	var model:Dictionary=action.duplicate()
+	model["label"]=str(VERBS.get(verb,action.get("label",id)))
+	Rows.row(parent,model,request,"StationAction_"+verb.validate_node_name() if not verb.is_empty() else "StationAction")
