@@ -249,6 +249,18 @@ func run() -> void:
 	check(drag_rules.drop_command(inventory_info,"b",payload,"items").is_empty(),"stale actor payload rejected")
 	payload["quantity"]=20
 	check(drag_rules.drop_command(inventory_info,"a",payload,"items").is_empty(),"overweight drag rejected")
+	var equipped_info:=inventory_info.duplicate(true)
+	equipped_info["can_unequip"]={"back":false}
+	var worn_payload:Dictionary={"type":"nosa_inventory","actor":"a","source":"equipment","item":"back","quantity":1}
+	check(drag_rules.drop_command(equipped_info,"a",worn_payload,"items").is_empty(),"loaded backpack cannot be dragged off")
+	equipped_info["can_unequip"]["back"]=true
+	check(drag_rules.drop_command(equipped_info,"a",worn_payload,"items").get("verb")=="unequip","equipment removal uses original command")
+	equipped_info["items"]["water"]=3
+	equipped_info["peers"]=[{"id":"b","name":"Друг","free":1000}]
+	var peer_payload:Dictionary={"type":"nosa_inventory","actor":"a","source":"items","item":"water","quantity":2}
+	check(drag_rules.drop_command(equipped_info,"a",peer_payload,"peer","b").is_empty(),"peer capacity blocks oversized transfer")
+	peer_payload["quantity"]=1
+	check(drag_rules.drop_command(equipped_info,"a",peer_payload,"peer","b").get("target")=="b","valid peer drop")
 	var build_catalog = preload("res://scripts/construction/build_catalog.gd")
 	var build_events: Array = []
 	hud.construction_command.connect(func(verb,slot,blueprint): build_events.append([verb,slot,blueprint]))

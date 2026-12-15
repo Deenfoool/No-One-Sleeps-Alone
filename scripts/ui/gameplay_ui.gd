@@ -545,22 +545,34 @@ func _personal_command(actor: String,verb: String,item: String,quantity: int,tar
 	personal_inventory_command.emit(actor,verb,item,quantity,target)
 
 func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩА") -> void:
-	# Open from a physical storage interaction; no permanent HUD inventory shortcut.
-	var v := _open_window("inventory",title)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	v.add_child(grid)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v:=_open_window("inventory",title)
+	var types:=0
 	for id in Catalog.ITEMS:
-		var cell := UI.panel(grid)
-		cell.custom_minimum_size.y = 82
-		var row := HBoxContainer.new()
-		cell.add_child(row)
-		row.add_child(ItemArt.image(str(id),Vector2(36,36)))
-		var count := UI.label(str(stock.get(id,0)),26,UI.TEXT if int(stock.get(id,0)) > 0 else UI.MUTED)
-		row.add_child(count)
-		cell.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.MUTED,16))
-	v.add_child(UI.wrap_label("Общие запасы убежища. Личные вещи доступны через досье персонажа.",UI.MUTED))
+		if int(stock.get(id,0))>0:types+=1
+	v.add_child(UI.label("В наличии: %d видов · %.1f кг" % [types,float(Catalog.weight(stock))/1000.0],20,UI.MUTED))
+	var groups:Dictionary={"Еда и вода":["meal","raw_food","water","dirty_water"],"Медицина":["medicine","bandage"],"Материалы и топливо":["wood","boards","cloth","metal","components","fuel","ammo"],"Экипировка":["backpack","winter_coat","insulated_coat","knife","knife_worn","knife_broken","pistol","pistol_worn","pistol_broken"]}
+	for group in groups:
+		var present:Array=[]
+		for id in groups[group]:
+			if int(stock.get(id,0))>0:present.append(id)
+		if present.is_empty():continue
+		UI.section(v,str(group))
+		var grid:=GridContainer.new()
+		grid.columns=3
+		v.add_child(grid)
+		for id in present:
+			var cell:=UI.panel(grid)
+			cell.custom_minimum_size.y=66
+			var row:=HBoxContainer.new()
+			cell.add_child(row)
+			row.add_child(ItemArt.image(str(id),Vector2(36,36)))
+			var col:=VBoxContainer.new()
+			col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			row.add_child(col)
+			col.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.TEXT,17))
+			col.add_child(UI.label("×"+str(stock[id]),22))
+	if types==0:v.add_child(UI.wrap_label("Склад пуст.",UI.MUTED,20))
+	v.add_child(UI.wrap_label("Общие запасы убежища. Для переноса откройте личные вещи персонажа рядом со складом.",UI.MUTED,16))
 
 func show_map(locations: Array,actors: Array,active: Dictionary = {},blocker: String = "") -> void:
 	var v := _open_window("map","Карта города")

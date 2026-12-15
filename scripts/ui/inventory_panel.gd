@@ -50,8 +50,12 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 		remove.tooltip_text="Снять в личные вещи" if allowed else ("Менять экипировку можно в убежище, если хватает места." if not id.is_empty() else "Слот свободен")
 		card.add_child(remove)
 		_wire_drop(remove,info,state,command,"equipment",slot)
-		_wire_drop(row,info,state,command,"equipment",slot)
+		var source_drag:=Callable()
+		if allowed:source_drag=_drag_data.bind(row,state,"equipment",slot,id)
+		_wire_drop(row,info,state,command,"equipment",slot,source_drag)
+		description.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		row.mouse_filter=Control.MOUSE_FILTER_STOP
+		row.tooltip_text="Перетащите вещь на слот или снимите её в личные вещи."
 	var tabs:=HBoxContainer.new()
 	root.add_child(tabs)
 	var content:=VBoxContainer.new()
@@ -92,7 +96,7 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 	_render(content,info,state,command)
 	var footer:=HBoxContainer.new()
 	root.add_child(footer)
-	var hint:=UI.wrap_label("Перетащите предмет на вкладку склада, личных вещей или нужный слот. Количество задаётся справа.",UI.MUTED,15)
+	var hint:=UI.wrap_label("Перетащите предмет на вкладку склада, личных вещей, слот экипировки или кнопку передачи. Количество задаётся справа.",UI.MUTED,15)
 	hint.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	footer.add_child(hint)
 	footer.add_child(UI.button("К досье",back))
@@ -167,6 +171,7 @@ static func _quantity_action(parent: VBoxContainer,title: String,verb: String,id
 	var button:=_action(parent,title+" × "+str(amount),verb,id,target,command,maximum<amount,amount)
 	button.tooltip_text="Доступно: "+str(maximum)
 	if maximum<amount:button.tooltip_text+=" · проверьте доступ к месту хранения, запас и свободный вес."
+	if verb=="transfer":_wire_drop(button,info,state,command,"peer",target)
 
 static func _details(detail: VBoxContainer,info: Dictionary,state: Dictionary,command: Callable) -> void:
 	_clear(detail)
@@ -201,7 +206,9 @@ static func _details(detail: VBoxContainer,info: Dictionary,state: Dictionary,co
 	amount.min_value=1;amount.max_value=maxi(1,count);amount.step=1;amount.value=state["quantity"]
 	amount.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	qty.add_child(amount)
-	var maximum:=UI.button("MAX",func():amount.value=count)
+	var max_count:int=Rules.limit(info,source,id,"take") if source=="stock" else count
+	var maximum:=UI.button("Макс.",func():amount.value=max_count,max_count<=0)
+	maximum.tooltip_text="Максимальное количество с учётом свободного веса" if source=="stock" else "Выбрать весь запас предмета"
 	qty.add_child(maximum)
 	var actions:=VBoxContainer.new()
 	detail.add_child(actions)
@@ -231,18 +238,19 @@ static func _render_actions(parent: VBoxContainer,info: Dictionary,state: Dictio
 	_quantity_action(parent,"На склад","store",id,"",info,state,command)
 	for peer in info.get("peers",[]):_quantity_action(parent,"Передать: "+str(peer["name"]),"transfer",id,str(peer["id"]),info,state,command)
 
-static func _wire_source(control: Control,state: Dictionary,source: String,item: String,art_id: String) -> void:
-	control.set_drag_forwarding(func(_at:Vector2):
-		var count:int=1 if source=="equipment" or state.get("item")!=item else maxi(1,int(state.get("quantity",1)))
-		var preview:=HBoxContainer.new()
-		preview.add_child(Art.image(art_id,Vector2(48,48)))
-		preview.add_child(UI.label(str(Catalog.ITEMS.get(art_id,art_id))+" × "+str(count),18))
-		control.set_drag_preview(preview)
-		return {"type":"nosa_inventory","actor":str(state.get("actor","")),"source":source,"item":item,"quantity":count},
-		Callable(),Callable())
+static func _drag_data(_at: Vector2,control: Control,state: Dictionary,source: String,item: String,art_id: String) -> Variant:
+	var count:int=1 if source=="equipment" or state.get("item")!=item else maxi(1,int(state.get("quantity",1)))
+	var preview:=HBoxContainer.new()
+	preview.add_child(Art.image(art_id,Vector2(48,48)))
+	preview.add_child(UI.label(str(Catalog.ITEMS.get(art_id,art_id))+" × "+str(count),18))
+	control.set_drag_preview(preview)
+	return {"type":"nosa_inventory","actor":str(state.get("actor","")),"source":source,"item":item,"quantity":count}
 
-static func _wire_drop(control: Control,info: Dictionary,state: Dictionary,command: Callable,destination: String,target: String="") -> void:
-	control.set_drag_forwarding(Callable(),
+static func _wire_source(control: Control,state: Dictionary,source: String,item: String,art_id: String) -> void:
+	control.set_drag_forwarding(_drag_data.bind(control,state,source,item,art_id),Callable(),Callable())
+
+static func _wire_drop(control: Control,info: Dictionary,state: Dictionary,command: Callable,destination: String,target: String="",source_drag: Callable=Callable()) -> void:
+	control.set_drag_forwarding(source_drag,
 		func(_at:Vector2,data:Variant):return not Rules.drop_command(info,str(state.get("actor","")),data,destination,target).is_empty(),
 		func(_at:Vector2,data:Variant):
 			var order:=Rules.drop_command(info,str(state.get("actor","")),data,destination,target)
