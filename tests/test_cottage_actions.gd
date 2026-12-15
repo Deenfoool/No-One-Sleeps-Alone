@@ -46,6 +46,20 @@ func run()->void:
 	check(portrait is ViewportTexture, "gameplay uses avatar render as portrait")
 	check(portrait == game._avatar_portrait(game.session.profiles[0]), "portrait is reused on HUD refresh")
 	check(game.camera.position.is_equal_approx(game.ReferenceCamera.TARGET+game.ReferenceCamera.OFFSET),"legacy view migrates to reference framing")
+	var pick_id:String=game.session.profiles[0].id
+	var pick_actor:Node3D=game.pawns[pick_id]
+	var body_click:=InputEventMouseButton.new()
+	body_click.button_index=MOUSE_BUTTON_LEFT
+	body_click.pressed=true
+	body_click.position=game.camera.unproject_position(pick_actor.global_position+Vector3.UP*1.35)
+	check(game._pick_pawn(body_click.position)==pick_id,"upper body is pickable")
+	game._unhandled_input(body_click)
+	check(pick_id in game.selected and pick_actor.get_node("SelectionRing").visible,"body click selects and marks pawn")
+	var move_click:=InputEventMouseButton.new()
+	move_click.button_index=MOUSE_BUTTON_RIGHT
+	move_click.pressed=true
+	game._move_selected(pick_actor.global_position,move_click)
+	check(not is_instance_valid(game.hud._context),"floor move does not open context")
 	var wallpapers:int=0
 	for key in game.session.manifest.roles:
 		var source:String=game.session.manifest.roles[key].source

@@ -182,6 +182,12 @@ func run() -> void:
 	hud.show_pause()
 	hud.show_loading("Загрузка",0.5)
 	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)
+	var outside_click:=InputEventMouseButton.new()
+	outside_click.button_index=MOUSE_BUTTON_LEFT
+	outside_click.pressed=true
+	outside_click.position=Vector2(900,600)
+	hud._input(outside_click)
+	check(not is_instance_valid(hud._context),"context dismisses on outside click")
 	hud.close_context()
 	hud.close_window()
 	root.remove_child(hud)

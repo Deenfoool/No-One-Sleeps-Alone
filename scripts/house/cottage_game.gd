@@ -37,8 +37,10 @@ func _unhandled_input(event:InputEvent)->void:
 			return
 		zoom_goal=clampf((zoom_goal if zoom_goal>0 else camera.fov)+steps,ReferenceCamera.MIN_FOV,ReferenceCamera.MAX_FOV)
 		return
-	if _ready_ok and not selected.is_empty() and not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible and not is_instance_valid(hud._overlay):
+	if _ready_ok and zone=="home" and not selected.is_empty() and not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible and not is_instance_valid(hud._overlay):
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+			if not _pick_pawn(event.position).is_empty():
+				super._unhandled_input(event);return
 			if zone=="home":
 				var origin:=camera.project_ray_origin(event.position)
 				var ray:=camera.project_ray_normal(event.position)
@@ -223,25 +225,18 @@ func _build_domestic_props()->void:
 
 func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	if selected.is_empty():return
+	hud.close_context()
 	var level:String=session.routes.room_at(p)
-	move_point=Vector3(p.x,.60,.5)
+	var point:=Vector3(p.x,.60,.5)
 	if level in CottageSession.CottageRoutes.LEVELS:
 		var info:Dictionary=CottageSession.CottageRoutes.LEVELS[level]
-		move_point=Vector3(clampf(p.x,info.bounds.x,info.bounds.y),info.outer.y,.5)
-	move_append=event.shift_pressed
-	hud.show_context(selected[0],{"cellar":"Погреб","attic":"Чердак"}.get(level,"Перемещение"),[
-		{"id":"cottage_move:walk","label":"Идти","minutes":0,"enabled":true},
-		{"id":"cottage_move:run","label":"Бежать","minutes":0,"enabled":true},
-		{"id":"cottage_move:crouch","label":"Идти в присяде","minutes":0,"enabled":true}],event.position)
-
-func _order(id:String,action:String,append:bool)->void:
-	if action.begins_with("cottage_move:"):
-		var ok:bool=true
-		for actor_id in selected:
-			ok=session.request_move_mode(actor_id,move_point,move_append or append,action.get_slice(":",1)) and ok
-		status.text="Приказ перемещения принят." if ok else "Путь недоступен."
-		return
-	super._order(id,action,append)
+		point=Vector3(clampf(p.x,info.bounds.x,info.bounds.y),info.outer.y,.5)
+	var mode:String="crouch" if event.alt_pressed else "run" if event.ctrl_pressed else "walk"
+	var accepted:bool=false
+	for id in selected:
+		if session.actor_zone(id)==zone:
+			accepted=session.request_move_mode(id,point,event.shift_pressed,mode) or accepted
+	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."
 
 func _context(target:String,at:Vector2)->void:
 	if selected.is_empty():return

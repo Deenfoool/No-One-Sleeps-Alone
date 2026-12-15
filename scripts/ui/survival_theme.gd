@@ -28,6 +28,21 @@ static func style(fill: Color,border: Color = BORDER,padding: int = 12) -> Style
 	s.content_margin_bottom = padding
 	return s
 
+static func window_style() -> StyleBoxFlat:
+	var s:=style(Color(0.075,0.085,0.095,.97),Color("#45484a"),16)
+	s.set_corner_radius_all(5)
+	s.shadow_color=Color(0,0,0,.4)
+	s.shadow_size=8
+	s.shadow_offset=Vector2(0,4)
+	return s
+
+static func control_style(kind:String="normal",padding:int=9)->StyleBoxFlat:
+	var fill:Color={"normal":Color("#24282a"),"hover":Color("#343a3c"),"active":Color("#443c2d"),"disabled":Color("#191c1e"),"danger":Color("#432a29")}.get(kind,Color("#24282a"))
+	var edge:Color=AMBER if kind=="active" else Color("#4c5153")
+	var s:=style(fill,edge,padding)
+	s.set_corner_radius_all(3)
+	return s
+
 static func font() -> FontFile:
 	if _font == null:
 		_font = BODY_FONT.duplicate() as FontFile
@@ -76,22 +91,22 @@ static func sound(stream: AudioStream,volume: float = -18.0) -> void:
 static func build() -> Theme:
 	var t := Theme.new()
 	t.default_font = font()
-	t.default_font_size = 22
+	t.default_font_size = 20
 	for type in ["Label","Button","CheckButton","OptionButton","LineEdit","ItemList","RichTextLabel","TabBar","TabContainer"]:
 		t.set_color("font_color",type,TEXT)
 	for type in ["Button","CheckButton","OptionButton"]:
 		t.set_color("font_hover_color",type,Color.WHITE)
 		t.set_color("font_pressed_color",type,TEXT)
 		t.set_color("font_disabled_color",type,Color("#687075"))
-		t.set_stylebox("normal",type,metal("normal"))
-		t.set_stylebox("hover",type,metal("hover"))
-		t.set_stylebox("pressed",type,metal("active"))
-		t.set_stylebox("hover_pressed",type,metal("active"))
-		t.set_stylebox("disabled",type,metal("disabled"))
+		t.set_stylebox("normal",type,control_style("normal"))
+		t.set_stylebox("hover",type,control_style("hover"))
+		t.set_stylebox("pressed",type,control_style("active"))
+		t.set_stylebox("hover_pressed",type,control_style("active"))
+		t.set_stylebox("disabled",type,control_style("disabled"))
 		var focus := style(Color.TRANSPARENT,AMBER,0)
 		t.set_stylebox("focus",type,focus)
-	t.set_stylebox("panel","PanelContainer",metal("panel",18))
-	t.set_stylebox("panel","Panel",metal("panel",12))
+	t.set_stylebox("panel","PanelContainer",window_style())
+	t.set_stylebox("panel","Panel",window_style())
 	t.set_stylebox("embedded_border","Window",metal("panel",12))
 	t.set_stylebox("tab_selected","TabContainer",metal("active",8))
 	t.set_stylebox("tab_unselected","TabContainer",metal("normal",8))
@@ -125,7 +140,7 @@ static func label(value: String,size: int = 18,color: Color = TEXT) -> Label:
 static func button(value: String,callback: Callable = Callable(),disabled: bool = false) -> Button:
 	var b := Button.new()
 	b.text = value
-	b.custom_minimum_size.y = 48
+	b.custom_minimum_size.y = 42
 	b.disabled = disabled
 	b.pressed.connect(func(): sound(CLICK))
 	if callback.is_valid(): b.pressed.connect(callback)
@@ -146,8 +161,8 @@ static func wrap_label(value: String,color: Color = TEXT,size: int = 16) -> Labe
 	return l
 
 static func accent(b: Button) -> void:
-	b.add_theme_stylebox_override("normal",metal("active"))
+	b.add_theme_stylebox_override("normal",control_style("active"))
 
 static func danger(b: Button) -> void:
-	b.add_theme_stylebox_override("normal",metal("danger"))
+	b.add_theme_stylebox_override("normal",control_style("danger"))
 	b.add_theme_color_override("font_color",Color("#e0aaa1"))

@@ -48,7 +48,9 @@ func bind(ui:Control)->void:
 		var cell:=VBoxContainer.new();cell.alignment=BoxContainer.ALIGNMENT_CENTER;cell.add_theme_constant_override("separation",7);resources.add_child(cell)
 		var image:=_image(cell,id)
 		var amount:=_label(cell,"0",22);amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		resource_values[id]=amount;resource_cells[id]={"cell":cell,"icon":image}
+		var name_label:=_label(cell,{"meal":"Еда","water":"Вода","medicine":"Мед.","boards":"Доски","fuel":"Топл.","ammo":"Патроны"}[id],13)
+		name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		resource_values[id]=amount;resource_cells[id]={"cell":cell,"icon":image,"name":name_label}
 	for i in range(1,6):
 		var divider:=ColorRect.new();divider.name="ResourceDivider"+str(i);divider.color=Color("615f51");divider.mouse_filter=Control.MOUSE_FILTER_IGNORE;resource_panel.add_child(divider)
 	portrait_scroll=ScrollContainer.new();portrait_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;portrait_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;content.add_child(portrait_scroll)
@@ -98,6 +100,7 @@ func layout()->void:
 		resource_cells[id].cell.custom_minimum_size=Vector2(70,140)*scale_factor
 		resource_cells[id].icon.custom_minimum_size=Vector2(38,38)*scale_factor
 		resource_values[id].add_theme_font_size_override("font_size",roundi(22*scale_factor))
+		resource_cells[id].name.add_theme_font_size_override("font_size",roundi(13*scale_factor))
 	_rect(portrait_scroll,Rect2(455,28,780,132));portraits.add_theme_constant_override("separation",roundi(9*scale_factor))
 	for id in card_parts:_layout_card(id)
 	var i:int=0
@@ -112,19 +115,19 @@ func layout()->void:
 	for j in range(2):_rect(time_bar.get_node("Divider"+str(j)),Rect2(167+j*245,10,1,24))
 	for label in [time_label,weather_label]:label.add_theme_font_size_override("font_size",roundi(22*scale_factor))
 	evacuation.add_theme_font_size_override("normal_font_size",roundi(22*scale_factor));evacuation.add_theme_color_override("default_color",Color("e0ddce"))
-	_rect(logo,Rect2(33,16,255,91));_rect(notice,Rect2(450,125,772,34));notice.add_theme_font_size_override("font_size",roundi(19*scale_factor))
+	logo.hide();_rect(notice,Rect2(450,125,772,34));notice.add_theme_font_size_override("font_size",roundi(19*scale_factor))
 
 func _layout_card(id:String)->void:
 	var p:Dictionary=card_parts[id];var b:Button=actor_buttons[id]
 	b.custom_minimum_size=Vector2(187,121)*scale_factor
-	_rect(p.image,Rect2(1,1,125,119));_rect(p.shade,Rect2(64,2,121,117));_rect(p.name,Rect2(106,51,80,27));_rect(p.task_icon,Rect2(75,84,28,27));_rect(p.task,Rect2(108,81,75,31))
-	p.name.add_theme_font_size_override("font_size",roundi(17*scale_factor));p.task.add_theme_font_size_override("font_size",roundi(17*scale_factor))
+	_rect(p.image,Rect2(3,3,77,115));_rect(p.shade,Rect2(65,3,15,115));_rect(p.name,Rect2(86,12,97,24));_rect(p.health,Rect2(87,43,91,7));_rect(p.task_icon,Rect2(86,68,20,20));_rect(p.task,Rect2(110,62,73,35))
+	p.name.add_theme_font_size_override("font_size",roundi(19*scale_factor));p.task.add_theme_font_size_override("font_size",roundi(16*scale_factor))
 
 func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:int,task:String,selected:Array[String])->void:
 	actors=roster.duplicate(true);cached_stock=stock.duplicate();tasks_label.text=task
 	_paused="ПАУЗА" in clock
 	pause_button.get_node("PauseIcon").texture=HudArt.icon("play" if _paused else "pause")
-	pause_button.get_node("PauseText").text="Пауза";pause_button.tooltip_text="Продолжить · Space" if _paused else "Тактическая пауза · Space"
+	pause_button.get_node("PauseText").text="Старт" if _paused else "Пауза";pause_button.tooltip_text="Продолжить · Space" if _paused else "Тактическая пауза · Space"
 	var regex:=RegEx.new();regex.compile("[0-9]{2}:[0-9]{2}");var found:RegExMatch=regex.search(clock);time_label.text=found.get_string() if found else clock
 	time_bar.tooltip_text=clock;weather_label.text="На улице: %s%d°C"%["+" if temperature>=0 else "−",abs(roundi(temperature))]
 	evacuation.text="До эвакуации: [color=#d6a35c]%d %s[/color]"%[maxi(0,days),_days_word(maxi(0,days))]
@@ -147,7 +150,7 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		var id:String=a.id;var b:Button=actor_buttons[id];var p:Dictionary=card_parts[id]
 		var health:float=float(a.get("health",0));var critical:String=str(a.get("critical",""));var injured:bool=health<65 or "ран" in critical.to_lower() or "кровотеч" in critical.to_lower()
 		var description:Dictionary=_task(str(a.get("task","Ожидание")),injured,health)
-		p.name.text=str(a.get("name",id))+" —";p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon)
+		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon)
 		p.task.add_theme_color_override("font_color",Color("c96057") if injured else Color("c4bda5"));p.task_icon.modulate=Color("c75a50") if injured else Color.WHITE
 		p.image.texture=a.get("portrait") if a.get("portrait") is Texture2D else Portrait.texture(str(a.get("portrait_id","")))
 		b.disabled=health<=0;HudArt.button(b,id in selected)
@@ -158,7 +161,11 @@ func _card(a:Dictionary)->void:
 	var image:=TextureRect.new();image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;image.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(image)
 	var shade:=ColorRect.new();var shader:=Shader.new();shader.code="shader_type canvas_item; void fragment(){ COLOR=vec4(0.02,0.025,0.02,smoothstep(0.0,0.48,UV.x)*0.82); }";var material:=ShaderMaterial.new();material.shader=shader;shade.material=material;shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(shade)
 	var name_label:=_label(b,"",18);var task_icon:=_image(b,"bed");var task_label:=_label(b,"",17)
-	card_parts[id]={"image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label}
+	var health:=ProgressBar.new();health.max_value=100;health.show_percentage=false;health.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	health.add_theme_stylebox_override("background",ThemeSource.style(Color("#111719"),Color("#3a4040"),0))
+	health.add_theme_stylebox_override("fill",ThemeSource.style(Color("#91a88b"),Color("#91a88b"),0))
+	b.add_child(health)
+	card_parts[id]={"image":image,"shade":shade,"name":name_label,"task_icon":task_icon,"task":task_label,"health":health}
 
 func _task(value:String,injured:bool,health:float)->Dictionary:
 	if health<=0:return {"text":"погиб","icon":"cross"}

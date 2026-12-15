@@ -77,6 +77,7 @@ func _ready() -> void:
 	page_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_margin.add_child(page_scroll)
+	resized.connect(_layout_page)
 	_quit_dialog = ConfirmationDialog.new()
 	_quit_dialog.title = "Выйти из игры?"
 	_quit_dialog.dialog_text = "Закрыть No One Sleeps Alone?"
@@ -130,10 +131,18 @@ func _page(id: String) -> VBoxContainer:
 	page_scroll.scroll_vertical = 0
 	page_scroll.scroll_horizontal = 0
 	page = v
+	_layout_page()
 	if settings.menu_motion:
 		v.modulate.a = 0.0
 		v.create_tween().tween_property(v,"modulate:a",1.0,0.18)
 	return v
+
+func _layout_page() -> void:
+	if not is_instance_valid(root_margin):return
+	var target:float=1000.0 if page_name=="settings" else 1440.0 if page_name=="roster" else size.x
+	var margin:=roundi(maxf(32.0,(size.x-target)*.5))
+	root_margin.add_theme_constant_override("margin_left",margin)
+	root_margin.add_theme_constant_override("margin_right",margin)
 
 func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
 	var heading := UI.label(title,42)
@@ -317,12 +326,12 @@ func show_campaign() -> void:
 func show_roster() -> void:
 	if roster == null: return
 	var v := _page("roster")
-	_heading(v,"ВЫЖИВШИЕ","Сформируйте группу. Переброс отдельного персонажа не меняет остальных.")
+	_heading(v,"ВАША ГРУППА","Выберите выжившего, изучите навыки и подготовьте группу к эвакуации.")
 	var columns := HBoxContainer.new()
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(columns)
 	var left := UI.panel(columns)
-	left.custom_minimum_size.x = 215
+	left.custom_minimum_size.x = 245
 	left.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(UI.label("ГРУППА",20,UI.AMBER))
 	for i in range(roster.size()):
@@ -340,7 +349,7 @@ func show_roster() -> void:
 		left.add_child(b)
 	var p = roster.member(selected)
 	var center := UI.panel(columns)
-	center.custom_minimum_size.x = 245
+	center.custom_minimum_size.x = 320
 	center.add_child(UI.label(p.full_name(),24))
 	center.add_child(UI.wrap_label("%d лет  /  %s" % [p.age,p.profession_name],UI.AMBER))
 	var preview := preload("res://scripts/ui/avatar_preview.gd").new()
@@ -349,9 +358,10 @@ func show_roster() -> void:
 	preview.configure(p.to_dict(), selected)
 	const Clothes = preload("res://scripts/characters/civilian_models.gd")
 	center.add_child(UI.wrap_label(Clothes.LABELS[Clothes.outfit(p.to_dict())], UI.TEXT, 15))
-	center.add_child(UI.button("ПЕРЕБРОСИТЬ",func(): roster.reroll(selected); show_roster()))
+	center.add_child(UI.wrap_label("Перетащите модель ЛКМ для осмотра.",UI.MUTED,14))
+	center.add_child(UI.button("СГЕНЕРИРОВАТЬ ЗАНОВО",func(): roster.reroll(selected); show_roster()))
 	var right := UI.panel(columns)
-	right.custom_minimum_size.x = 375
+	right.custom_minimum_size.x = 400
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -503,38 +513,38 @@ func _finish_intro() -> void:
 
 func show_settings() -> void:
 	var v := _page("settings")
-	_heading(v,"НАСТРОЙКИ")
+	_heading(v,"НАСТРОЙКИ","Изображение, звук, управление и внешний вид интерфейса.")
 	var tabs := HBoxContainer.new()
 	v.add_child(tabs)
-	for item in [["video","ГРАФИКА"],["audio","ЗВУК"],["controls","УПРАВЛЕНИЕ"],["game","ИГРА"]]:
+	for item in [["video","ГРАФИКА"],["audio","ЗВУК"],["controls","УПРАВЛЕНИЕ"],["game","ИНТЕРФЕЙС"]]:
 		var b := UI.button(item[1],_select_settings.bind(item[0]))
 		if _settings_tab == item[0]: UI.accent(b)
 		tabs.add_child(b)
 	var content := UI.panel(v)
+	content.get_parent().size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	content.add_theme_constant_override("separation",14)
 	match _settings_tab:
 		"video":
+			content.add_child(UI.label("ЭКРАН",23,UI.AMBER))
+			content.add_child(UI.wrap_label("Разрешение и режим отображения. Настройки применяются кнопкой ниже.",UI.MUTED))
 			var modes := OptionButton.new()
 			for size in Settings.RESOLUTIONS: modes.add_item("%d × %d" % [size.x,size.y])
 			modes.select(settings.resolution_index)
 			modes.item_selected.connect(func(i): settings.resolution_index=i)
 			_setting_row(content,"Разрешение окна",modes)
-			var scales := OptionButton.new()
-			var closest := 0
-			for i in range(Settings.UI_SCALES.size()):
-				scales.add_item("%d%%" % roundi(Settings.UI_SCALES[i]*100.0))
-				if absf(Settings.UI_SCALES[i]-settings.ui_scale) < absf(Settings.UI_SCALES[closest]-settings.ui_scale): closest = i
-			scales.select(closest)
-			scales.item_selected.connect(func(i): settings.ui_scale = Settings.UI_SCALES[i])
-			_setting_row(content,"Масштаб интерфейса",scales)
-			_toggle(content,"Анимации меню и снег",settings.menu_motion,func(value): settings.menu_motion=value)
 			_toggle(content,"Полноэкранный режим",settings.fullscreen,func(value): settings.fullscreen=value)
 			_toggle(content,"Вертикальная синхронизация",settings.vsync,func(value): settings.vsync=value)
 		"audio":
+			content.add_child(UI.label("ГРОМКОСТЬ",23,UI.AMBER))
+			content.add_child(UI.wrap_label("Изменения звука слышны сразу. Примените, чтобы сохранить.",UI.MUTED))
 			_volume(content,"Общая громкость",settings.master_volume,func(value): settings.master_volume=value; settings.apply_audio())
 			_volume(content,"Громкость музыки",settings.music_volume,func(value): settings.music_volume=value; settings.apply_audio())
 			_volume(content,"Эффекты",settings.effects_volume,func(value): settings.effects_volume=value; settings.apply_audio())
 		"controls":
+			content.add_child(UI.label("ГОРЯЧИЕ КЛАВИШИ",23,UI.AMBER))
+			content.add_child(UI.wrap_label("Нажмите на клавишу справа, чтобы переназначить действие.",UI.MUTED))
 			var scroll := ScrollContainer.new()
+			scroll.custom_minimum_size.y=clampf(size.y*.48,230,460)
 			scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			content.add_child(scroll)
 			var rows := VBoxContainer.new()
@@ -545,11 +555,21 @@ func show_settings() -> void:
 				var b := UI.button(OS.get_keycode_string(_controls_service.binding(action)))
 				b.pressed.connect(_capture_key.bind(action,b))
 				_setting_row(rows,_binding_label(action),b)
-			rows.add_child(UI.wrap_label("ЛКМ — выбор. ПКМ — приказ или действия объекта. Shift + ПКМ — очередь приказов. Esc — закрыть окно или открыть меню.",UI.MUTED))
+			rows.add_child(UI.wrap_label("ЛКМ — выбор, Ctrl + ЛКМ — группа. ПКМ по полу — идти, Ctrl + ПКМ — бежать, Alt + ПКМ — в присяде (частный дом). Shift + ПКМ — очередь. ПКМ по предмету — действия. Esc — закрыть окно.",UI.MUTED))
 			rows.add_child(UI.button("СБРОСИТЬ КЛАВИШИ",func(): _controls_service.reset_bindings(); _controls_service.save_bindings(); show_settings()))
 		"game":
-			content.add_child(UI.wrap_label("Язык: русский.",UI.MUTED))
-	_gap(content)
+			content.add_child(UI.label("ЧИТАЕМОСТЬ И АНИМАЦИЯ",23,UI.AMBER))
+			content.add_child(UI.wrap_label("Размер элементов и движение декоративного фона меню.",UI.MUTED))
+			var scales := OptionButton.new()
+			var closest := 0
+			for i in range(Settings.UI_SCALES.size()):
+				scales.add_item("%d%%" % roundi(Settings.UI_SCALES[i]*100.0))
+				if absf(Settings.UI_SCALES[i]-settings.ui_scale) < absf(Settings.UI_SCALES[closest]-settings.ui_scale): closest = i
+			scales.select(closest)
+			scales.item_selected.connect(func(i): settings.ui_scale = Settings.UI_SCALES[i])
+			_setting_row(content,"Масштаб интерфейса",scales)
+			_toggle(content,"Анимации меню и снег",settings.menu_motion,func(value): settings.menu_motion=value)
+			content.add_child(UI.wrap_label("Язык интерфейса: русский.",UI.MUTED))
 	var result := UI.label("",15,UI.AMBER)
 	content.add_child(result)
 	var buttons := HBoxContainer.new()
@@ -569,6 +589,7 @@ func _select_settings(id: String) -> void:
 func _setting_row(v: VBoxContainer,name: String,control: Control) -> void:
 	var row := HBoxContainer.new()
 	v.add_child(row)
+	row.custom_minimum_size.y=46
 	var title := UI.label(name,17)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)

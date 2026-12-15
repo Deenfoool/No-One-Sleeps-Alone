@@ -178,11 +178,12 @@ func _unhandled_input(event:InputEvent)->void:
 	if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		camera.fov=clampf(camera.fov+(-3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 3),24,70);return
 	var at:Vector2=event.position
-	for id in pawns:
-		if camera.unproject_position(pawns[id].global_position+Vector3(0,.8,0)).distance_to(at)<22:
-			if event.button_index==MOUSE_BUTTON_LEFT:_select(id,event.ctrl_pressed)
-			elif event.button_index==MOUSE_BUTTON_RIGHT:_dossier(id)
-			return
+	var picked := _pick_pawn(at)
+	if not picked.is_empty():
+		if event.button_index==MOUSE_BUTTON_LEFT:_select(picked,event.ctrl_pressed)
+		elif event.button_index==MOUSE_BUTTON_RIGHT:_companion_context(picked,at)
+		get_viewport().set_input_as_handled()
+		return
 	if event.button_index!=MOUSE_BUTTON_RIGHT:return
 	# Thin doors are easier to select by their actual projected interaction positions.
 	var h=session as HouseSession
@@ -202,7 +203,6 @@ func _unhandled_input(event:InputEvent)->void:
 		if obj.get_meta("hall",false):p.x=7.7
 	else:p.y+=.02
 	_move_selected(p,event)
-	status.text="Приказ перемещения принят."
 
 func _depart(_location:String,_members:Array[String])->void:
 	status.text="Вылазки доступны в техническом полигоне; эта сцена проверяет дом и переходы между этажами."
@@ -222,4 +222,8 @@ func _build_transitions()->void:
 		_box_collision(scenery,Vector3(12.275,y+rise/2-.09,1.025),Vector3(.75,.18,3.15),1)
 
 func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
-	for id in selected:session.request_move(id,p,event.shift_pressed)
+	if selected.is_empty():return
+	var accepted:bool=false
+	for id in selected:
+		accepted=session.request_move(id,p,event.shift_pressed) or accepted
+	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."

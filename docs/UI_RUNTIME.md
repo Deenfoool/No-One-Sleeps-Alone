@@ -41,3 +41,9 @@ Soundscape autoload: menu/home/site context, persistent real-time audio, fade be
 Статус: реализовано, тесты геометрии HUD/живых данных/сигналов/большой группы/фокуса/ограничений zoom и сохранения камеры добавлены в `test_ui.gd` и `test_cottage_actions.gd`. Визуальный просмотр Forward+ выполнен на 1600×900. Ручная приёмка владельцем ожидается: структура HUD повторяет референс, изображения портретов и фактический одноэтажный дом остаются игровыми, полное попиксельное совпадение не заявляется. База коммита 6a132ff, изменения локальные без коммита.
 
 Проверка 12.12 завершена: импорт Godot 4.7.2 и общий прогон — 38/41; прежние сбои `test_action_ai`, `test_dialogue_content`, `test_recruitment` сохраняются. После последней настройки положения камеры и вертикального выравнивания ресурсов отдельно повторены `test_ui` и `test_cottage_actions`: failures=0, без SCRIPT ERROR/ERROR. Фактический снимок Forward+ 1600×900: `work/reference-hud-runtime.png`; логи `work/reference-hud-final-ui.log`, `work/reference-hud-final-cottage_actions.log`, `work/reference-hud-regressions/`. Игра оставлена открытой. Ручная приёмка и CI не подтверждены.
+
+
+## 15.12.2026 — usability correction
+- Click on the full projected character/capsule, selected characters have a world-space ring. Ctrl-click adds/removes group members. Right-click on floor in the cottage directly issues walk, Ctrl+RMB run, Alt+RMB crouch; Shift queues. Context menus retain object actions and have a close button, Escape and outside-click dismissal.
+- Centered, bounded modal windows; compact contextual actions; restrained shared charcoal theme, clearer portrait cards with live health bars, labeled resources and visible pause/resume state. Settings centered with real interface options, character creation retains 3D inspection and individual reroll.
+- Source mesh defects, garment fit, and house art/detail require visual Blender/Godot review; not declared fixed. Local/CI visual validation pending.

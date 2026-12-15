@@ -73,6 +73,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hud()
 	_build_tutorial()
+	resized.connect(_layout_window)
 
 func _build_tutorial() -> void:
 	_tutorial_panel = PanelContainer.new()
@@ -158,19 +159,19 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	if is_instance_valid(_tutorial_panel): _tutorial_panel.hide()
 	_overlay = PanelContainer.new()
 	add_child(_overlay)
-	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.offset_left = 100
-	_overlay.offset_right = -100
-	_overlay.offset_top = 34
-	_overlay.offset_bottom = -_hud.size.y-44*_reference.scale_factor
+	_overlay.add_theme_stylebox_override("panel",UI.window_style())
+	_layout_window()
 	var main := VBoxContainer.new()
 	_overlay.add_child(main)
 	var header := HBoxContainer.new()
 	main.add_child(header)
-	var heading := UI.label(title,25)
+	var heading := UI.label(title,24)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(heading)
-	header.add_child(UI.button("×",_dismiss_window))
+	var close := UI.button("×",_dismiss_window)
+	close.custom_minimum_size=Vector2(36,36)
+	close.tooltip_text="Закрыть · Esc"
+	header.add_child(close)
 	var line := ColorRect.new()
 	line.color = UI.RED
 	line.custom_minimum_size.y = 2
@@ -183,6 +184,31 @@ func _open_window(id: String,title: String) -> VBoxContainer:
 	_window.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_window)
 	return _window
+
+func _layout_window() -> void:
+	if not is_instance_valid(_overlay):return
+	var desired_width:float=920.0
+	var desired_height:float=660.0
+	match _window_name:
+		"pause":desired_width=440;desired_height=590
+		"map":desired_width=1120;desired_height=730
+		"inventory","journal","tasks":desired_width=720;desired_height=510
+		"dialogue":desired_width=820;desired_height=620
+		"save_slots","load_slots":desired_width=760;desired_height=600
+	var usable_height:=maxf(220.0,size.y-_hud.size.y-44.0)
+	var w:=minf(desired_width,maxf(240.0,size.x-40.0))
+	var h:=minf(desired_height,usable_height)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_overlay.position=Vector2((size.x-w)*.5,maxf(12.0,(usable_height-h)*.5+12.0))
+	_overlay.size=Vector2(w,h)
+
+func _input(event:InputEvent)->void:
+	if not is_instance_valid(_context):return
+	if event.is_action_pressed("ui_cancel"):
+		close_context()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and not _context.get_global_rect().has_point(event.position):
+		close_context()
 
 func show_dossier(profile: Dictionary,state: Dictionary,relations: Array = [],extra: Dictionary = {}) -> void:
 	var v := _open_window("dossier",str(profile.get("first_name",""))+" "+str(profile.get("last_name","")))
@@ -701,14 +727,25 @@ func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogu
 	close_context()
 	_context = PanelContainer.new()
 	add_child(_context)
-	_context.custom_minimum_size.x = 320
+	_context.add_theme_stylebox_override("panel",UI.window_style())
+	var column := VBoxContainer.new()
+	_context.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var heading := UI.wrap_label(title,UI.TEXT,19)
+	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	var dismiss:=UI.button("×",close_context)
+	dismiss.custom_minimum_size=Vector2(32,32)
+	header.add_child(dismiss)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(minf(440.0,size.x*0.9),minf(size.y*0.8,maxf(100.0,55.0+actions.size()*54.0+(145.0 if not dialogue.is_empty() else 0.0))))
-	_context.add_child(scroll)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(minf(350.0,size.x*0.85),minf(size.y*0.55,maxf(46.0,actions.size()*40.0+(110.0 if not dialogue.is_empty() else 0.0))))
+	column.add_child(scroll)
 	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation",4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(v)
-	v.add_child(UI.label(title,20))
 	if not dialogue.is_empty(): v.add_child(UI.wrap_label(dialogue,UI.AMBER))
 	for action in actions:
 		var id: String = str(action.get("id",""))
@@ -718,6 +755,8 @@ func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogu
 		if duration > 0: text += "   %d мин" % duration
 		var b := UI.button(text,_request_action.bind(actor,id),not bool(action.get("enabled",false)))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size.y=36
+		b.add_theme_font_size_override("font_size",18)
 		b.tooltip_text = str(action.get("reason",""))
 		v.add_child(b)
 	_context.position = at

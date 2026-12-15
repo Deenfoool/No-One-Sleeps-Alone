@@ -291,6 +291,7 @@ func _avatar_portrait(profile: Dictionary) -> Texture2D:
 	return _avatar_portraits[id].get_texture()
 
 func _update_hud() -> void:
+	_sync_selection_markers()
 	_hud_key = _hud_state_key()
 	var actors: Array = []
 	for p in session.profiles:
@@ -345,6 +346,58 @@ func _toggle_tactical_pause() -> void:
 	session.clock.toggle_tactical_pause()
 	if not session.clock.tactical_paused: session.onboarding.mark("resume")
 	_update_hud()
+
+# Pick the entire projected body, not a single 22-pixel point. Physics capsules
+# win in the authored house; the projection also handles the primitive site view.
+func _pick_pawn(at: Vector2) -> String:
+	var ray := PhysicsRayQueryParameters3D.create(camera.project_ray_origin(at),camera.project_ray_origin(at)+camera.project_ray_normal(at)*300.0,8)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		for id in pawns:
+			if hit.collider == pawns[id] and session.actor_zone(id) == zone and session.group.get_state(id).is_alive():
+				return id
+	var nearest: String = ""
+	var best: float = INF
+	var depth: float = INF
+	for id in pawns:
+		var node: Node3D = pawns[id]
+		if not node.is_visible_in_tree() or session.actor_zone(id) != zone or not session.group.get_state(id).is_alive(): continue
+		var visual := node.get_node_or_null("HumanoidVisual")
+		var height: float = float(visual.get("height_m")) if visual != null else 1.2
+		var feet: Vector3 = node.global_position if node is CharacterBody3D else node.global_position-Vector3.UP*.6
+		var head: Vector3 = feet+Vector3.UP*height
+		if camera.is_position_behind(feet) or camera.is_position_behind(head): continue
+		var a := camera.unproject_position(feet)
+		var b := camera.unproject_position(head)
+		var length := a.distance_to(b)
+		var radius := clampf(length*.24,14.0,65.0)
+		var score := at.distance_to(Geometry2D.get_closest_point_to_segment(at,a,b))/radius
+		var z := camera.global_position.distance_squared_to(feet)
+		if score <= 1.0 and (score < best-.05 or (absf(score-best)<=.05 and z<depth)):
+			nearest=id;best=score;depth=z
+	return nearest
+
+func _sync_selection_markers() -> void:
+	for id in pawns:
+		var pawn: Node3D = pawns[id]
+		var marker := pawn.get_node_or_null("SelectionRing") as MeshInstance3D
+		if marker == null:
+			marker=MeshInstance3D.new()
+			marker.name="SelectionRing"
+			var ring := TorusMesh.new()
+			ring.inner_radius=.29
+			ring.outer_radius=.36
+			ring.rings=32
+			ring.ring_segments=8
+			marker.mesh=ring
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color=Color("#e9c27d")
+			marker.material_override=mat
+			marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pawn.add_child(marker)
+			marker.position.y=.045 if pawn is CharacterBody3D else -.55
+		marker.visible=id in selected and session.actor_zone(id)==zone and session.group.get_state(id).is_alive()
 
 func _select(id: String,additive: bool) -> void:
 	if not session.group.get_state(id).is_alive(): return
@@ -754,13 +807,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT and zone == "home" and not session.external.public_visit().is_empty() and camera.unproject_position(Vector3(Session.EXIT.x,0.5,Session.EXIT.y)).distance_to(at) < 48:
 			_context("exit",at)
 			return
-		var nearest: String = ""
-		var distance: float = 32.0
-		for id in pawns:
-			var node: Node3D = pawns[id]
-			if not node.visible: continue
-			var d: float = camera.unproject_position(node.global_position).distance_to(at)
-			if d < distance: nearest = id; distance = d
+		var nearest := _pick_pawn(at)
 		if not nearest.is_empty():
 			if event.button_index == MOUSE_BUTTON_LEFT: _select(nearest,event.ctrl_pressed)
 			elif event.button_index == MOUSE_BUTTON_RIGHT: _companion_context(nearest,at)
