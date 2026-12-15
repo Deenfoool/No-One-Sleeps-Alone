@@ -223,6 +223,21 @@ func run() -> void:
 	hud.show_pause()
 	check(hud._overlay.size.x < hud.size.x*.65,"pause window is compact")
 	hud.show_loading("Загрузка",0.5)
+	hud.close_window()
+	requests.clear()
+	var recipe_action := "stove|recipe:cook_meals|0"
+	var recipe_info := {"kind":"stove","actor_name":"Алексей","integrity":80.0,"stock":{"raw_food":2,"water":1}}
+	var recipe_actions := [{"id":recipe_action,"label":"Приготовить еду","minutes":22,"enabled":true},{"id":"stove|recipe:boil_water|0","label":"Очистить воду","minutes":20,"enabled":true}]
+	hud.show_station("a","Кухня",recipe_info,recipe_actions,Vector2(600,400))
+	var cook := hud._context.find_child("Recipe_cook_meals",true,false) as Button
+	var boil := hud._context.find_child("Recipe_boil_water",true,false) as Button
+	check(cook != null and not cook.disabled and boil != null and boil.disabled,"recipe costs gate production")
+	if cook != null: cook.pressed.emit()
+	check(requests == [["a",recipe_action,false]] and not is_instance_valid(hud._context),"production uses original action id")
+	hud.show_station("a","Печь",{"kind":"heater","actor_name":"Алексей","integrity":100,"on":false,"temperature":5.5,"burn":0,"stock":{"wood":2}},[{"id":"heater|switch_on|0","label":"Включить","minutes":1,"enabled":true}],Vector2.ZERO)
+	var switch_on := hud._context.find_child("StationAction_switch_on",true,false) as Button
+	check(switch_on != null and not switch_on.disabled,"heater exposes real operation")
+	hud.close_context()
 	hud.show_context("a","Шкаф",[{"id":"search","label":"Обыскать","enabled":true}],Vector2.ZERO)
 	var outside_click:=InputEventMouseButton.new()
 	outside_click.button_index=MOUSE_BUTTON_LEFT

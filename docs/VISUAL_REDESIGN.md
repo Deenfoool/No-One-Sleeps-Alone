@@ -27,3 +27,8 @@ Do not mark an interface or scene finished solely because it runs. Verify legibi
 - Shared item art covers all catalog IDs, including condition variants that reuse the base illustration. Original SVG illustrations are schematic placeholders for later painted item art.
 - Construction uses a selected authored anchor and five illustrated blueprint cards, with per-material availability and disabled placement for insufficient resources. Existing progress, work and cancellation commands remain intact.
 - Added regression assertions for command arguments, selection retention and construction resource gating. No engine execution or screenshot review was performed in this change.
+
+## Third implementation: stations
+- Contextual station panel for stove, workbench and heater. Production displays output, actual actor-specific duration, resource icons, stock versus cost and available orders. Heater displays switch state, room temperature, fuel burn reserve and existing commands. All commands go through the original action signal; Shift still appends.
+- Preview, family house and village cottage use the same station presentation when an authored object of a supported kind exists. No extra fixtures or recipe logic were added. The larger contextual panel remains above the HUD and closes after an order or outside click.
+- Added headless UI assertions for recipe stock gating, action IDs, and heater controls. Still requires engine execution and graphical review.

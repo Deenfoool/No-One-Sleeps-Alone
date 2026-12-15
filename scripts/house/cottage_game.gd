@@ -244,8 +244,9 @@ func _context(target:String,at:Vector2)->void:
 	for offer in session.group.ai.available_offers(id):
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
-		options.append({"id":offer.id,"label":"Подложить дрова" if verb=="refuel" else LABELS.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable})
-	hud.show_context(id,session.object_labels.get(target,target),options,at)
+		options.append({"id":offer.id,"label":LABELS.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
+	var title := str(session.object_labels.get(target,target))
+	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
 
 func _physics_process(delta:float)->void:
 	super._physics_process(delta)

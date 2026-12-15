@@ -6,6 +6,7 @@ const DutyPanel = preload("res://scripts/ui/duty_panel.gd")
 const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
 const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
 const ItemArt = preload("res://scripts/ui/item_art.gd")
+const StationPanel = preload("res://scripts/ui/station_panel.gd")
 var _inventory_selection: Dictionary = {}
 var _construction_selection: Dictionary = {}
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
@@ -714,6 +715,35 @@ func _dialogue_action(actor: String,action: String) -> void:
 	close_window()
 	action_requested.emit(actor,action,false)
 
+func show_station(actor: String,title: String,info: Dictionary,actions: Array,at: Vector2) -> void:
+	close_context()
+	_context = PanelContainer.new()
+	add_child(_context)
+	_context.add_theme_stylebox_override("panel",UI.window_style())
+	var column := VBoxContainer.new()
+	_context.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var heading := UI.wrap_label(title,UI.TEXT,24)
+	heading.add_theme_font_override("font",UI.heading_font())
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	var dismiss := UI.button("×",close_context)
+	dismiss.custom_minimum_size = Vector2(36,36)
+	dismiss.tooltip_text = "Закрыть · Esc"
+	header.add_child(dismiss)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var available_height := maxf(120.0,size.y-_hud.size.y-105.0)
+	scroll.custom_minimum_size = Vector2(minf(470.0,maxf(200.0,size.x-52.0)),minf(530.0,available_height))
+	column.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	StationPanel.build(content,info,actions,func(id: String): _request_action(actor,id))
+	_context.position = at
+	_clamp_context.call_deferred()
+
 func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogue: String = "") -> void:
 	close_context()
 	_context = PanelContainer.new()
@@ -755,7 +785,8 @@ func show_context(actor: String,title: String,actions: Array,at: Vector2,dialogu
 
 func _clamp_context() -> void:
 	if not is_instance_valid(_context): return
-	_context.position = Vector2(clampf(_context.position.x,0.0,maxf(0.0,size.x-_context.size.x)),clampf(_context.position.y,0.0,maxf(0.0,size.y-_context.size.y)))
+	var bottom := size.y-(_hud.size.y if is_instance_valid(_hud) and _hud.visible else 0.0)
+	_context.position = Vector2(clampf(_context.position.x,0.0,maxf(0.0,size.x-_context.size.x)),clampf(_context.position.y,0.0,maxf(0.0,bottom-_context.size.y)))
 
 func _request_action(actor: String,id: String) -> void:
 	action_requested.emit(actor,id,Input.is_key_pressed(KEY_SHIFT))

@@ -168,8 +168,9 @@ func _context(target:String,at:Vector2)->void:
 	for offer in h.group.ai.available_offers(id):
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
-		options.append({"id":offer.id,"label":{"open":"Открыть","close":"Закрыть","switch_on":"Включить","switch_off":"Выключить","repair":"Ремонт","barricade":"Забаррикадировать"}.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable})
-	hud.show_context(id,h.object_labels.get(target,target),options,at)
+		options.append({"id":offer.id,"label":LABELS.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
+	var title := str(h.object_labels.get(target,target))
+	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
 
 func _unhandled_input(event:InputEvent)->void:
 	if zone!="home" or not event is InputEventMouseButton:super._unhandled_input(event);return

@@ -593,6 +593,7 @@ func _context(target: String,at: Vector2) -> void:
 			id = actor
 			break
 	if id.is_empty(): return
+	if zone == "home": session._refresh(id)
 	var objects: Dictionary = session.site_objects() if zone == "site" else session.home_objects()
 	var actions: Array = []
 	var offers: Array = session.group.ai.available_offers(id)
@@ -678,7 +679,22 @@ func _context(target: String,at: Vector2) -> void:
 			if not session._refugee_at(id,person): continue
 			var line: String = session.external.dialogue(person)
 			if not line.is_empty(): dialogue.append(str(session.external.people[person]["profile"]["first_name"])+": "+line)
-	hud.show_context(id,objects[target][1] if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый"),actions,at,"\n\n".join(dialogue))
+	var title: String = str(objects[target][1]) if objects.has(target) else ("Выход / посланник" if target == "exit" else "Заражённый")
+	if not _show_station_context(id,target,title,actions,at):
+		hud.show_context(id,title,actions,at,"\n\n".join(dialogue))
+
+func _show_station_context(actor: String,target: String,title: String,actions: Array,at: Vector2) -> bool:
+	if zone != "home": return false
+	var shelter = session.home.shelter
+	var obj = shelter.get_object(target)
+	if obj == null or obj.kind not in ["stove","heater","workbench"]: return false
+	var info: Dictionary = {"kind":obj.kind,"integrity":obj.integrity,"on":obj.switched_on,"electric":obj.electric,"stock":shelter.stock.snapshot(),"temperature":shelter.room(obj.room_id).get("temperature",0.0),"actor_name":session._profile(actor).get("first_name",actor),"power":shelter.power_fraction(target)}
+	for device in shelter.infrastructure_info()["devices"]:
+		if device["id"] == target:
+			info["burn"] = device["burn"]
+			break
+	hud.show_station(actor,title,info,actions,at)
+	return true
 
 func _pause() -> void:
 	if not modal_pause:
