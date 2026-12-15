@@ -581,14 +581,15 @@ func _duties_data() -> Dictionary:
 				skill.append(str(level))
 				skill_detail.append("%s: %d/20" % [skill_names[skill_id],level])
 			var reason:String=""
+			var short_state:String="—"
 			var running:=false
 			if not state.is_alive():reason="Персонаж погиб."
 			elif key=="guard" and not session.guard_supported():reason="Оборона этого убежища ещё не подключена."
-			elif place!="home":reason="Персонаж вне убежища."
+			elif place!="home":reason="Персонаж вне убежища.";short_state="Вне дома"
 			elif not ai.get("enabled",false):reason="Управление временно отключено."
-			elif not ai.get("autonomous",true):reason="Обычная автономия отключена."
+			elif not ai.get("autonomous",true):reason="Обычная автономия отключена.";short_state="Авто выкл."
 			elif policy.priority(id,key)==0:reason="Обязанность не назначена."
-			elif key=="guard" and session.clock.period() not in ["Ночь","Сумерки"]:reason="Дежурство назначается на ночь."
+			elif key=="guard" and session.clock.period() not in ["Ночь","Сумерки"]:reason="Дежурство назначается на ночь.";short_state="До ночи"
 			else:
 				var count:=0
 				var needed:=0
@@ -598,9 +599,9 @@ func _duties_data() -> Dictionary:
 				for offer in offers:
 					if policy.applies_to(offer,session.home.shelter)!=key:continue
 					count+=1
+					running=running or active.get("action_id","")==offer.id
 					if not (key=="guard" or policy.demand(offer,session.home.shelter)):continue
 					needed+=1
-					running=running or active.get("action_id","")==offer.id
 					var availability:Dictionary=session.group.ai.order_availability(id,offer,session.group._contexts.get(id))
 					if availability.get("enabled",false):
 						if availability.get("waiting",false):waiting+=1
@@ -611,13 +612,20 @@ func _duties_data() -> Dictionary:
 						if code=="target_unavailable":
 							detail=str(session.home.actions.describe_action(id,offer.target_id,offer.id.get_slice("|",1)).get("reason",detail))
 						if not detail.is_empty() and detail not in blocked:blocked.append(detail)
-				if running:reason="Выполняет эту обязанность."
-				elif count==0:reason="Нет подходящего оборудования или точки работы."
-				elif needed==0:reason="Сейчас нет требуемой работы: запас, температура или состояние в норме либо защищён резерв."
-				elif ready>0:reason="Работа доступна. ИИ учитывает нужды, приказы, риск и расстояние."
-				elif waiting>0:reason="Ожидает освобождения оборудования."
-				else:reason="; ".join(blocked) if not blocked.is_empty() else "Работа пока недоступна."
-			jobs[key]={"skill":"/".join(skill) if not skill.is_empty() else "—","skill_detail":"; ".join(skill_detail),"reason":reason,"active":running}
+				if running:
+					short_state="Работает"
+					reason="Выполняет работу по приказу." if active.get("player",false) else "Выполняет эту обязанность."
+				elif count==0:
+					short_state="Нет места";reason="Нет подходящего оборудования или точки работы."
+				elif needed==0:
+					short_state="Не нужна";reason="Сейчас нет требуемой работы: запас, температура или состояние в норме либо защищён резерв."
+				elif ready>0:
+					short_state="Доступно";reason="Работа доступна. ИИ учитывает нужды, приказы, риск и расстояние."
+				elif waiting>0:
+					short_state="Занято";reason="Ожидает освобождения оборудования."
+				else:
+					short_state="Нет доступа";reason="; ".join(blocked) if not blocked.is_empty() else "Работа пока недоступна."
+			jobs[key]={"skill":"/".join(skill) if not skill.is_empty() else "—","skill_detail":"; ".join(skill_detail),"reason":reason,"active":running,"status":short_state}
 		var decision:String=_task_label(id,active)
 		if active.is_empty():decision=Session.Explain.reason(str(ai.get("last_reason","no_available_action")))
 		actors.append({"id":id,"name":p["first_name"],"portrait":_avatar_portrait(p),"portrait_id":p["appearance"].get("portrait_id",""),"task":_task_label(id,active),"decision":decision,"location":{"home":"Убежище","site":"Вылазка","road":"В пути"}.get(place,place),"alive":state.is_alive(),"ai_enabled":ai.get("enabled",false) and place!="road","autonomous":ai.get("autonomous",false),"priorities":policy.priorities.get(id,{}).duplicate(),"jobs":jobs})

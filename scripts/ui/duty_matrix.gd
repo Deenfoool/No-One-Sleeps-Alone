@@ -21,7 +21,7 @@ var _updating:bool=false
 func build(data: Dictionary,priority: Callable,autonomy: Callable,reserves: Callable,water: Callable,dossier: Callable) -> void:
 	_priority=priority;_autonomy=autonomy;_reserves=reserves;_water=water;_dossier=dossier
 	add_theme_constant_override("separation",10)
-	add_child(UI.wrap_label("ЛКМ — повысить номер приоритета, ПКМ — в обратную сторону. 1 — высший, 4 — низший, — выключено. Навык, потребности и расстояние также влияют на выбор работы.",UI.MUTED,17))
+	add_child(UI.wrap_label("ЛКМ — следующий приоритет, ПКМ — предыдущий. 1 — высший, 4 — низший, — выключено. Под номером: навык и состояние работы. Навыки, потребности и расстояние влияют на выбор ИИ.",UI.MUTED,17))
 	var legend:=HBoxContainer.new()
 	add_child(legend)
 	for i in [1,2,3,4,0]:
@@ -59,7 +59,7 @@ func build(data: Dictionary,priority: Callable,autonomy: Callable,reserves: Call
 		_targets[id]=spin
 		var stock:=UI.label("",16,UI.MUTED);card.add_child(stock);_stock_labels[id]=stock
 		spin.value_changed.connect(_target_changed.bind(id))
-	add_child(UI.wrap_label("Запасы общие для группы. Цели еды и воды управляют производством, резерв дров ограничивает автоматический расход. Резерв горючего используется как целевой показатель запаса.",UI.MUTED,15))
+	add_child(UI.wrap_label("Запасы общие для группы. Цели еды и воды управляют производством, резерв дров ограничивает назначения, но включённая печь продолжает расходовать топливо. Резерв горючего — целевой показатель запаса.",UI.MUTED,15))
 	refresh(data)
 
 func _target_changed(value:float,id:String)->void:
@@ -113,12 +113,13 @@ func _rebuild(actors:Array)->void:
 			var cell:=VBoxContainer.new();cell.add_theme_constant_override("separation",2);_grid.add_child(cell)
 			var button:=UI.button("");button.name="DutyCell_"+id+"_"+key;button.custom_minimum_size=Vector2(83,42);cell.add_child(button)
 			var skill:=UI.label("",14,UI.MUTED);skill.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;cell.add_child(skill)
+			var state:=UI.label("",13,UI.MUTED);state.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;cell.add_child(state)
 			button.pressed.connect(_cycle.bind(id,key,1))
 			button.gui_input.connect(func(event):
 				if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 					button.accept_event()
 					if not button.disabled:_cycle(id,key,-1))
-			cells[key]={"button":button,"skill":skill,"value":0}
+			cells[key]={"button":button,"skill":skill,"state":state,"value":0,"style_key":""}
 		_rows[id]={"identity":identity,"task":task,"auto":auto,"cells":cells}
 
 func _cycle(actor:String,job:String,delta:int)->void:
@@ -163,10 +164,14 @@ func refresh(data:Dictionary)->void:
 			var button:Button=cell["button"]
 			cell["value"]=p
 			button.disabled=blocked or not actor.get("alive",true)
-			_paint(button,p,blocked)
+			var style_key: String=str(p)+":"+str(blocked)
+			if cell["style_key"]!=style_key:
+				cell["style_key"]=style_key;_paint(button,p,blocked)
 			var status:Dictionary=actor.get("jobs",{}).get(key,{})
-			cell["skill"].text=str(status.get("skill","—"))
-			cell["skill"].add_theme_color_override("font_color",UI.GREEN if status.get("active",false) else UI.MUTED)
+			cell["skill"].text="Навык "+str(status.get("skill","—"))
+			var short_state:String=str(status.get("status","—"))
+			cell["state"].text="Не готово" if blocked else short_state
+			cell["state"].add_theme_color_override("font_color",UI.GREEN if status.get("active",false) else (UI.AMBER if short_state in ["Занято","Нет доступа","Нет места"] else UI.MUTED))
 			button.tooltip_text=job[1]+" · "+LEVELS[p]+"\n"+str(status.get("reason","Нет данных"))+"\n"+str(status.get("skill_detail",""))
 	for key in _targets:
 		var goal:int=int(data.get("targets",{}).get(key,0))

@@ -49,7 +49,7 @@ func demand(offer,world) -> bool:
 		"recipe:cook_meals":return world.stock.amount("meal")<meal_target
 		"recipe:melt_snow":return world.stock.amount("water")<water_target and world.stock.amount("dirty_water")<3 and world.stock.amount("wood")>=wood_reserve+2
 		"recipe:boil_water":return world.stock.amount("water")<water_target and world.stock.amount("wood")>wood_reserve
-		"recipe:split_firewood":return world.stock.amount("wood")<wood_reserve and world.stock.can_apply(Recipes.entry("split_firewood")["cost"])
+		"recipe:split_firewood":return world.stock.amount("wood")<wood_reserve
 		"refuel":return obj.kind=="heater" and not obj.electric and obj.switched_on and float(world.room(obj.room_id).get("temperature",0.0))<20.0 and int(world._burn.get(obj.id,0))<=15 and world.stock.amount("wood")>wood_reserve
 		"switch_on":return obj.kind=="heater" and not obj.switched_on and float(world.room(obj.room_id).get("temperature",0.0))<18.0 and (world.powered if obj.electric else world.stock.amount("wood")>wood_reserve or int(world._burn.get(obj.id,0))>0)
 		"switch_off":return obj.kind=="heater" and obj.switched_on and float(world.room(obj.room_id).get("temperature",0.0))>=23.0

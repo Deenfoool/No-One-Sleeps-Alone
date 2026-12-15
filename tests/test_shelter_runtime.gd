@@ -17,6 +17,7 @@ func _initialize() -> void:
 	test_execution()
 	test_competing_meals()
 	test_runtime()
+	test_duty_demand()
 	print("Shelter tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
@@ -224,3 +225,27 @@ func check(ok: bool,label: String) -> void:
 	if not ok:
 		failures += 1
 		push_error(label)
+
+func test_duty_demand() -> void:
+	var w:=Shelter.new()
+	w.add_room("room",15.0)
+	for o in [object("stove","stove"),object("bench","workbench"),object("lamp","lamp",true),object("heater","heater")]:w.add_object(o)
+	var ai:=AI.new()
+	var actions:=Actions.new(w,ai)
+	var s:=person("a")
+	ai.register_actor(s)
+	ai.configure("a",true)
+	actions.register_actor(s)
+	actions.set_location("a","room")
+	actions.set_access("a",{"stove":{},"bench":{},"lamp":{},"heater":{}})
+	for job in ["cooking","heating"]:actions.duties.set_priority("a",job,1)
+	w.stock.add("raw_food",2)
+	w.stock.add("water",1)
+	var by_id:Dictionary={}
+	for offer in actions.offers_for("a"):by_id[offer.id]=offer
+	check(by_id["stove|recipe:cook_meals|0"].assigned,"cooking priority promotes real recipe")
+	check(actions.duties.demand(by_id["bench|recipe:split_firewood|0"],w) and not by_id["bench|recipe:split_firewood|0"].enabled,"missing materials do not hide demand")
+	check(actions.duties.applies_to(by_id["lamp|switch_on|0"],w).is_empty(),"lamp switch is not heating")
+	w.stock.add("meal",8)
+	for offer in actions.offers_for("a"):
+		if offer.id=="stove|recipe:cook_meals|0":check(not offer.assigned and not actions.duties.demand(offer,w),"target reached stops cooking duty")
