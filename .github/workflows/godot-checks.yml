@@ -21,6 +21,8 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+      - name: Validate resources and Git LFS checkout
+        run: python3 tools/check_godot.py --resources-only
       - name: Install pinned Godot
         shell: bash
         run: |
@@ -30,7 +32,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/${archive%.zip}"
           echo "GODOT_BIN=$RUNNER_TEMP/godot/${archive%.zip}" >> "$GITHUB_ENV"
-      - name: Import and run all project tests
+      - name: Import, load all scripts and run isolated project tests
         run: python3 tools/check_godot.py
       - name: Upload diagnostics
         if: always()
