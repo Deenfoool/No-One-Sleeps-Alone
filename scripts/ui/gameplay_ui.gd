@@ -219,7 +219,7 @@ func _layout_window() -> void:
 		"factions":desired_width=880;desired_height=650
 		"save_slots","load_slots":desired_width=760;desired_height=600
 	var rail_height := _hud.size.y if is_instance_valid(_hud) and _hud.visible else 0.0
-	var plaque_height := 44.0*size.x/1672.0 if rail_height>0 else 0.0
+	var plaque_height := 39.0*_reference.scale_factor if rail_height>0 else 0.0
 	var usable_height:=maxf(120.0,size.y-rail_height-plaque_height-32.0)
 	var w:=minf(desired_width,maxf(240.0,size.x-40.0))
 	var h:=minf(desired_height,usable_height)

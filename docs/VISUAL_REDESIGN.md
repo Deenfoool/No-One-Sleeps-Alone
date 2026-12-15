@@ -124,3 +124,5 @@ Validation tooling: resource/LFS preflight, engine script load stage, per-suite 
 ## UI polish: typography and assets
 - Retain the bundled OFL Roboto Condensed and Oswald fonts. Consistent import/runtime MSDF 64px/range 12 and mipmaps, request tabular figures for numerical labels, 44-unit minimum general button height, contrast and focus/tooltip refinements.
 - Vendored 26 Lucide v0.468.0 icons with ISC license and provenance. Original path geometry, explicit white stroke, 96px intrinsic SVG size for downsampling. HUD semantic icon lookup uses the subset with cache; custom boards/ammunition remain. New original graphite surface for next HUD layout. Tests added for font configuration and Cyrillic. Engine not run.
+
+UI polish: rail height reduced from 138 to 104 design units (~119px at 1920x1080), compact cards, graphite layer, tabular resource numbers, shortened warnings. Width-and-height bounded scale and centered content on ultrawide. Tests cover 2560x1080 and 3440x1440 as well as existing resolutions. No rendered acceptance yet.

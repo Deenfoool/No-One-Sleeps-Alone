@@ -145,19 +145,22 @@ func run() -> void:
 	hud.update_hud({"meal":3},[{"id":"a","name":"Алексей","health":80.0,"task":"Отдых"}],"12:00",-15.0,30,"Выжить",selected)
 	check(hud._actor_buttons.has("a") and hud._resource_values["meal"].text == "3","real HUD data")
 	check(hud._actor_buttons["a"].custom_minimum_size.x >= 180 and hud._resource_values["meal"].get_theme_font_size("font_size") >= 23,"readable compact HUD")
-	for dimensions in [Vector2(1920,1080),Vector2(1600,900),Vector2(1280,720)]:
+	for dimensions in [Vector2(1920,1080),Vector2(1600,900),Vector2(1280,720),Vector2(2560,1080),Vector2(3440,1440)]:
 		hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);hud.size=dimensions
 		await process_frame;await process_frame;await process_frame
 		check(hud._hud.get_global_rect().end.y<=dimensions.y+.5,"HUD stays above bottom at "+str(dimensions))
 		var reference=hud._reference
-		var ratio:float=dimensions.x/1672.0
-		check(absf(hud._hud.size.y-138*ratio)<1,"compact bottom rail proportions")
-		check(reference.action_buttons.map.button.position.is_equal_approx(Vector2(1385,12)*ratio),"map aligned with action rail")
-		check(reference.time_bar.position.is_equal_approx(Vector2(454,-42)*ratio),"raised campaign clock")
+		var ratio:float=minf(dimensions.x/1672.0,dimensions.y/940.5)
+		var left:float=(dimensions.x-1672.0*ratio)*.5
+		check(absf(hud._hud.size.y-104*ratio)<1,"compact bottom rail proportions")
+		check(reference.action_buttons.map.button.position.is_equal_approx(Vector2(1385,8)*ratio+Vector2(left,0)),"map aligned with action rail")
+		check(reference.time_bar.position.is_equal_approx(Vector2(454,-38)*ratio+Vector2(left,0)),"raised campaign clock")
 		check(reference.resource_panel.get_global_rect().end.x<reference.portrait_scroll.get_global_rect().position.x,"resources and portraits do not overlap")
 		check(reference.portrait_scroll.get_global_rect().end.x<reference.action_buttons.tasks.button.get_global_rect().position.x,"portraits leave action buttons clear")
 		for b in hud._hud.find_children("*","Button",true,false):
 			check(b.get_global_rect().end.y<=dimensions.y+.5,"bottom controls remain visible: "+b.text)
+	hud.size=Vector2(1920,1080)
+	await process_frame;await process_frame
 	var view=hud._reference
 	check(view.resources.columns==7 and view.resource_values.size()==7 and view.resource_values.has("wood"),"seven live resources including firewood")
 	check(view.time_label.text=="12:00" and "15" in view.weather_label.text,"live time and weather")

@@ -8,7 +8,8 @@ const Art=preload("res://scripts/ui/menu_art.gd")
 const PRIMARY=["meal","water","wood","medicine","boards","fuel","ammo"]
 const TITLES={"meal":"Готовая еда","water":"Вода","wood":"Дрова","medicine":"Лекарства","boards":"Доски","fuel":"Топливо","ammo":"Боезапас"}
 const BASE_WIDTH := 1672.0
-const RAIL_HEIGHT := 138.0
+const RAIL_HEIGHT := 104.0
+const DESIGN_HEIGHT := 940.5
 const CARD_WIDTH := 184.0
 var owner_ui:Control
 var panel:PanelContainer
@@ -36,6 +37,7 @@ var notice:Label
 var notice_seconds:float=0
 var actors:Array=[]
 var scale_factor:float=1
+var rail_left:float=0
 var last_ids:Array=[]
 var cached_stock:Dictionary={}
 var _paused:bool=false
@@ -49,6 +51,15 @@ func bind(ui:Control)->void:
 	panel=PanelContainer.new();panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE);panel.add_theme_stylebox_override("panel",HudArt.box("panel"))
 	content=Control.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;panel.add_child(content)
+	var graphite:=TextureRect.new()
+	graphite.name="GraphiteSurface"
+	graphite.texture=preload("res://assets/ui/themes/graphite_rail.svg")
+	graphite.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	graphite.stretch_mode=TextureRect.STRETCH_SCALE
+	graphite.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	graphite.modulate.a=.42
+	content.add_child(graphite)
+	graphite.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resource_panel=Panel.new();resource_panel.add_theme_stylebox_override("panel",HudArt.box("panel"));content.add_child(resource_panel)
 	resource_scroll=ScrollContainer.new();resource_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;resource_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;resource_panel.add_child(resource_scroll)
 	resources=GridContainer.new();resources.columns=PRIMARY.size();resources.add_theme_constant_override("h_separation",0);resources.size_flags_vertical=Control.SIZE_SHRINK_CENTER;resource_scroll.add_child(resources)
@@ -56,6 +67,8 @@ func bind(ui:Control)->void:
 		var cell:=VBoxContainer.new();cell.alignment=BoxContainer.ALIGNMENT_CENTER;cell.add_theme_constant_override("separation",3);resources.add_child(cell)
 		var image:=_image(cell,id)
 		var amount:=_label(cell,"0",22);amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		amount.add_theme_font_override("font",ThemeSource.numeric_font())
+		cell.mouse_filter=Control.MOUSE_FILTER_STOP
 		var name_label:=_label(cell,{"meal":"Еда","water":"Вода","wood":"Дрова","medicine":"Мед.","boards":"Доски","fuel":"Топл.","ammo":"Патроны"}[id],13)
 		name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		resource_values[id]=amount;resource_cells[id]={"cell":cell,"icon":image,"name":name_label}
@@ -97,78 +110,81 @@ func _label(parent:Node,value:String,font_size:int)->Label:
 
 func _rect(node:Control,rect:Rect2)->void:
 	node.position=rect.position*scale_factor;node.size=rect.size*scale_factor
+	if node.get_parent()==content:node.position.x+=rail_left
 
 func layout()->void:
 	if panel==null:return
-	scale_factor=maxf(.01,size.x/BASE_WIDTH)
+	scale_factor=maxf(.01,minf(size.x/BASE_WIDTH,size.y/DESIGN_HEIGHT))
+	rail_left=maxf(0,(size.x-BASE_WIDTH*scale_factor)*.5)
 	panel.offset_top=-RAIL_HEIGHT*scale_factor;panel.offset_bottom=0
-	_rect(resource_panel,Rect2(10,12,432,114))
-	_rect(resource_scroll,Rect2(6,0,420,114))
-	resources.custom_minimum_size.y=114*scale_factor
+	_rect(resource_panel,Rect2(10,8,432,88))
+	_rect(resource_scroll,Rect2(6,0,420,88))
+	resources.custom_minimum_size.y=88*scale_factor
 	for i in range(1,PRIMARY.size()):
-		_rect(resource_panel.get_node("ResourceDivider"+str(i)),Rect2(6+60*i,26,1,62))
+		_rect(resource_panel.get_node("ResourceDivider"+str(i)),Rect2(6+60*i,15,1,58))
 	for id in PRIMARY:
-		resource_cells[id].cell.custom_minimum_size=Vector2(60,114)*scale_factor
-		resource_cells[id].icon.custom_minimum_size=Vector2(29,29)*scale_factor
+		resource_cells[id].cell.custom_minimum_size=Vector2(60,88)*scale_factor
+		resource_cells[id].cell.add_theme_constant_override("separation",1)
+		resource_cells[id].icon.custom_minimum_size=Vector2(25,25)*scale_factor
 		resource_values[id].add_theme_font_size_override("font_size",maxi(17,roundi(23*scale_factor)))
 		resource_cells[id].name.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
-	_rect(portrait_scroll,Rect2(454,12,778,114))
+	_rect(portrait_scroll,Rect2(454,8,778,88))
 	portraits.add_theme_constant_override("separation",roundi(8*scale_factor))
 	for id in card_parts:_layout_card(id)
 	var i:int=0
 	for key in ["tasks","map","journal"]:
 		var part:Dictionary=action_buttons[key]
-		_rect(part.button,Rect2(1246+i*139,12,131,52))
-		_rect(part.icon,Rect2(10,15,23,23))
-		_rect(part.label,Rect2(37,0,89,52))
+		_rect(part.button,Rect2(1246+i*139,8,131,41))
+		_rect(part.icon,Rect2(10,10,21,21))
+		_rect(part.label,Rect2(36,0,90,41))
 		part.label.add_theme_font_size_override("font_size",maxi(13,roundi(18*scale_factor)))
 		i+=1
-	_rect(pause_button,Rect2(1246,73,170,53))
-	_rect(pause_button.get_node("PauseIcon"),Rect2(17,16,22,22))
-	_rect(pause_button.get_node("PauseText"),Rect2(48,0,115,53))
-	pause_button.get_node("PauseText").add_theme_font_size_override("font_size",maxi(15,roundi(21*scale_factor)))
+	_rect(pause_button,Rect2(1246,55,170,41))
+	_rect(pause_button.get_node("PauseIcon"),Rect2(17,10,21,21))
+	_rect(pause_button.get_node("PauseText"),Rect2(48,0,115,41))
+	pause_button.get_node("PauseText").add_theme_font_size_override("font_size",maxi(15,roundi(20*scale_factor)))
 	i=0
 	for rate in [1,2,4]:
-		_rect(speed_buttons[rate],Rect2(1426+i*78,73,70,53))
-		speed_buttons[rate].add_theme_font_size_override("font_size",maxi(15,roundi(21*scale_factor)))
+		_rect(speed_buttons[rate],Rect2(1426+i*78,55,70,41))
+		speed_buttons[rate].add_theme_font_size_override("font_size",maxi(15,roundi(20*scale_factor)))
 		i+=1
-	_rect(time_bar,Rect2(454,-42,778,44))
-	_rect(time_bar.get_node("ClockIcon"),Rect2(20,10,23,23))
-	_rect(day_label,Rect2(52,0,75,44))
-	_rect(time_label,Rect2(134,0,86,44))
-	_rect(time_bar.get_node("WeatherIcon"),Rect2(245,8,21,28))
-	_rect(weather_label,Rect2(276,0,170,44))
-	_rect(time_bar.get_node("BusIcon"),Rect2(472,8,29,26))
-	_rect(evacuation,Rect2(510,8,256,30))
-	_rect(time_bar.get_node("Divider0"),Rect2(230,10,1,24))
-	_rect(time_bar.get_node("Divider1"),Rect2(456,10,1,24))
+	_rect(time_bar,Rect2(454,-38,778,39))
+	_rect(time_bar.get_node("ClockIcon"),Rect2(20,8,23,23))
+	_rect(day_label,Rect2(52,0,75,39))
+	_rect(time_label,Rect2(134,0,86,39))
+	_rect(time_bar.get_node("WeatherIcon"),Rect2(245,7,21,25))
+	_rect(weather_label,Rect2(276,0,170,39))
+	_rect(time_bar.get_node("BusIcon"),Rect2(472,6,29,25))
+	_rect(evacuation,Rect2(510,6,256,30))
+	_rect(time_bar.get_node("Divider0"),Rect2(230,9,1,21))
+	_rect(time_bar.get_node("Divider1"),Rect2(456,9,1,21))
 	for label in [time_label,weather_label]:
 		label.add_theme_font_size_override("font_size",maxi(15,roundi(21*scale_factor)))
+	time_label.add_theme_font_override("font",ThemeSource.heading_font())
 	day_label.add_theme_font_size_override("font_size",maxi(12,roundi(16*scale_factor)))
 	day_label.add_theme_color_override("font_color",ThemeSource.MUTED)
 	evacuation.add_theme_font_size_override("normal_font_size",maxi(14,roundi(19*scale_factor)))
 	evacuation.add_theme_color_override("default_color",ThemeSource.TEXT)
 	logo.hide()
-	_rect(notice,Rect2(450,maxf(0.0,size.y/scale_factor-RAIL_HEIGHT-84),772,34))
+	_rect(notice,Rect2(450,maxf(0.0,size.y/scale_factor-RAIL_HEIGHT-78),772,34))
+	notice.position.x=(size.x-notice.size.x)*.5
 	notice.add_theme_font_size_override("font_size",maxi(15,roundi(19*scale_factor)))
-
 
 func _layout_card(id:String)->void:
 	var p:Dictionary=card_parts[id];var b:Button=actor_buttons[id]
-	b.custom_minimum_size=Vector2(CARD_WIDTH,108)*scale_factor
-	_rect(p.image,Rect2(3,3,68,102))
-	_rect(p.shade,Rect2(54,3,17,102))
-	_rect(p.name,Rect2(76,6,104,25))
-	_rect(p.health,Rect2(77,34,98,6))
-	_rect(p.health_text,Rect2(77,42,98,18))
-	_rect(p.task_icon,Rect2(77,67,18,18))
-	_rect(p.task,Rect2(99,60,81,31))
-	_rect(p.alert,Rect2(77,88,103,17))
+	b.custom_minimum_size=Vector2(CARD_WIDTH,77)*scale_factor
+	_rect(p.image,Rect2(3,3,59,71))
+	_rect(p.shade,Rect2(47,3,15,71))
+	_rect(p.name,Rect2(67,3,111,21))
+	_rect(p.health,Rect2(67,26,72,5))
+	_rect(p.health_text,Rect2(143,19,37,18))
+	_rect(p.task_icon,Rect2(67,36,16,16))
+	_rect(p.task,Rect2(87,32,93,24))
+	_rect(p.alert,Rect2(67,55,112,18))
 	p.name.add_theme_font_size_override("font_size",maxi(13,roundi(18*scale_factor)))
 	p.health_text.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
 	p.task.add_theme_font_size_override("font_size",maxi(12,roundi(15*scale_factor)))
-	p.alert.add_theme_font_size_override("font_size",maxi(10,roundi(12*scale_factor)))
-
+	p.alert.add_theme_font_size_override("font_size",maxi(11,roundi(13*scale_factor)))
 
 func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:int,task:String,selected:Array[String])->void:
 	actors=roster.duplicate(true);cached_stock=stock.duplicate();tasks_label.text=task
@@ -204,14 +220,16 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		var description:Dictionary=_task(str(a.get("task","Ожидание")),injured,health)
 		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon)
 		p.health_text.text="%d%%" % roundi(health)
+		p.health_text.add_theme_font_override("font",ThemeSource.numeric_font())
 		p.health_text.add_theme_color_override("font_color",ThemeSource.RED if injured else ThemeSource.MUTED)
 		p.health.add_theme_stylebox_override("fill",HudArt.health_fill(injured))
-		p.alert.text="ПОГИБ" if health<=0 else ("РАНЕН" if injured else ("ТРЕБУЕТ ВНИМАНИЯ" if not critical.is_empty() else ""))
+		p.alert.text="ПОГИБ" if health<=0 else ("РАНЕН" if injured else ("ВНИМАНИЕ" if not critical.is_empty() else ""))
 		p.alert.add_theme_color_override("font_color",ThemeSource.RED if injured else ThemeSource.AMBER)
 		p.task.add_theme_color_override("font_color",ThemeSource.MUTED if health<=0 else ThemeSource.TEXT)
 		p.task_icon.modulate=ThemeSource.MUTED if health<=0 else Color.WHITE
 		p.image.texture=a.get("portrait") if a.get("portrait") is Texture2D else Portrait.texture(str(a.get("portrait_id","")))
 		b.disabled=health<=0;HudArt.button(b,id in selected)
+		p.image.modulate=Color(.55,.55,.55,1) if health<=0 else Color.WHITE
 		b.tooltip_text="%s · здоровье %d%%\n%s%s"%[a.get("name",id),roundi(health),a.get("task",""),("\n"+critical) if not critical.is_empty() else ""]
 
 func _card(a:Dictionary)->void:
