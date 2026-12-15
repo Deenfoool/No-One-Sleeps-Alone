@@ -38,26 +38,50 @@ static func progress(actor: Dictionary) -> Dictionary:
 	if action.get("phase","") not in ["work","result"] or total<=0:return {}
 	return {"value":clampf(1.0-float(remaining)/float(total),0.0,1.0),"remaining":maxi(0,remaining),"token":str(action.get("token",""))}
 
-static func task_icon(actor: Dictionary) -> String:
+const VERBS := {
+	"recipe:cook_meals":["готовит","meal"],
+	"recipe:melt_snow":["топит снег","water"],
+	"recipe:boil_water":["очищает воду","water"],
+	"recipe:split_firewood":["рубит дрова","wood"],
+	"recipe:saw_boards":["пилит доски","hammer"],
+	"recipe:make_bandage":["делает бинт","medicine"],
+	"recipe:salvage_components":["разбирает металл","work"],
+	"refuel":["добавляет дрова","wood"],
+	"warm":["греется","wood"],
+	"switch_on":["включает","settings"],
+	"switch_off":["выключает","settings"],
+	"radio_check":["слушает эфир","radio"],
+	"access_storage":["открывает склад","pack"],
+	"search":["обыскивает","pack"],
+	"repair":["чинит","hammer"],
+	"open":["открывает","work"],
+	"close":["закрывает","work"],
+	"insulate":["утепляет","hammer"],
+	"barricade":["укрепляет","hammer"],
+	"unbarricade":["снимает доски","hammer"]
+}
+const KINDS := {
+	"eat":["ест","meal"],"drink":["пьёт","drink"],"sleep":["спит","bed"],
+	"rest":["отдыхает","bed"],"warm":["греется","wood"],"move":["идёт","walk"],
+	"run":["бежит","walk"],"escape":["отступает","walk"],"treat":["лечится","medicine"],
+	"defend":["защищается","guard"],"watch":["дежурит","guard"]
+}
+
+static func task_display(actor: Dictionary) -> Dictionary:
+	if float(actor.get("health",100))<=0:return {"text":"погиб","icon":"cross"}
 	var action:Dictionary=actor.get("action",{})
-	if actor.get("zone","")=="road" or action.get("phase","")=="travel":return "walk"
+	if actor.get("zone","")=="road":return {"text":"в пути","icon":"walk"}
+	if action.get("phase","")=="travel":return {"text":"идёт к цели","icon":"walk"}
 	var id:String=str(action.get("action_id",""))
-	if id.begins_with("build:work:"):return "hammer"
-	if "recipe:cook_meals" in id:return "meal"
-	if "recipe:melt_snow" in id or "recipe:boil_water" in id:return "water"
-	if "refuel" in id:return "wood"
-	if "radio_check" in id:return "radio"
-	if "search" in id or "take:" in id or "access_storage" in id:return "pack"
-	match str(action.get("kind","")):
-		"eat":return "meal"
-		"drink":return "drink"
-		"sleep","rest":return "bed"
-		"warm":return "wood"
-		"move","run","escape":return "walk"
-		"treat":return "medicine"
-		"defend","watch":return "guard"
-		"work","interact":return "work"
-	return ""
+	if id.begins_with("build:work:"):return {"text":"строит","icon":"hammer"}
+	var verb:String=id.get_slice("|",2 if id.begins_with("site:") else 1)
+	if verb.begins_with("take:"):return {"text":"собирает","icon":"pack"}
+	if verb.begins_with("leave:"):return {"text":"складывает","icon":"pack"}
+	var pair:Array=VERBS.get(verb,[])
+	if pair.is_empty():pair=KINDS.get(str(action.get("kind","")),[])
+	if not pair.is_empty():return {"text":pair[0],"icon":pair[1]}
+	if not action.is_empty():return {"text":str(actor.get("task","Выполняет действие")).to_lower(),"icon":"work"}
+	return {}
 
 static func color(level: int) -> Color:
 	return UI.RED if level>=3 else (UI.AMBER if level==2 else UI.MUTED)

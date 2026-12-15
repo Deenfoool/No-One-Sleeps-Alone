@@ -195,6 +195,10 @@ func run() -> void:
 	check(view.actor_buttons.person0==original,"adding a recruit preserves previous cards")
 	check(view.card_parts.person0.alert.text=="ЗАМЕРЗАЕТ" and view.card_parts.person0.key.text=="1","actual critical state and bound shortcut")
 	check(view.card_parts.person0.progress.visible and is_equal_approx(view.card_parts.person0.progress.value,75.0),"actual work progress from remaining duration")
+	roster[0]["action"]["action_id"]="bench|recipe:split_firewood|0"
+	roster[1]["action"]={"phase":"work","duration":1,"remaining":1,"token":"person1:1","kind":"interact","action_id":"lamp|switch_on|0"}
+	hud.update_hud({"meal":1},roster,"Д1 14:36 · ×1",-15,24,"Цель",selected,{"meal":8})
+	check(view.card_parts.person0.task.text=="рубит дрова" and view.card_parts.person1.task.text=="включает","actual action IDs distinguish firewood work and switch")
 	check(view.warning_button.visible and view.warnings.size()>=2,"critical and reserve alerts share one summary")
 	view.warning_button.pressed.emit()
 	check(hud._window_name=="tasks","alert opens full live details")

@@ -265,10 +265,11 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		warning_button.tooltip_text="\n".join(messages)+"\nНажмите для подробностей."
 	for a in roster:
 		var id:String=a.id;var b:Button=actor_buttons[id];var p:Dictionary=card_parts[id]
-		var health:float=float(a.get("health",0));var critical:String=str(a.get("critical",""));var injured:bool=health<65 or "ран" in critical.to_lower() or "кровотеч" in critical.to_lower()
-		var description:Dictionary=_task(str(a.get("task","Ожидание")),injured,health)
-		var icon_key:=Status.task_icon(a)
-		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon if icon_key.is_empty() else icon_key)
+		var health:float=float(a.get("health",0));var critical:String=str(a.get("critical",""))
+		var injured:bool=health<65 or "ongoing_damage" in a.get("flags",[])
+		var description:Dictionary=Status.task_display(a)
+		if description.is_empty():description=_task(str(a.get("task","Ожидание")),injured,health)
+		p.name.text=str(a.get("name",id));p.health.value=health;p.task.text=description.text;p.task_icon.texture=HudArt.icon(description.icon)
 		p.key.text=str(a.get("shortcut",""))
 		p.key_bg.visible=not p.key.text.is_empty();p.key.visible=p.key_bg.visible
 		var action:=Status.progress(a)
@@ -300,7 +301,10 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 	if selected!=previous_selection:
 		previous_selection=selected.duplicate()
 		if not selected.is_empty() and actor_buttons.has(selected.back()):
-			portrait_scroll.call_deferred("ensure_control_visible",actor_buttons[selected.back()])
+			_reveal_selected.call_deferred(selected.back())
+
+func _reveal_selected(id: String) -> void:
+	if is_instance_valid(portrait_scroll) and actor_buttons.has(id):portrait_scroll.ensure_control_visible(actor_buttons[id])
 
 func _card(a:Dictionary)->void:
 	var id:String=a.id;var b:=Button.new();b.clip_contents=true;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;portraits.add_child(b);b.pressed.connect(owner_ui._select.bind(id));b.pressed.connect(func():ThemeSource.sound(ThemeSource.CLICK));actor_buttons[id]=b
