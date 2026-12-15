@@ -290,6 +290,15 @@ func run() -> void:
 	check(bed!=null and not bed.disabled and generator!=null and generator.disabled,"blueprint resource availability")
 	if bed!=null: bed.pressed.emit()
 	check(build_events == [["place","build_a","bed"]],"blueprint card emits original build command")
+	var preview_button:=hud._window.find_child("Preview_generator",true,false) as Button
+	check(preview_button!=null,"blueprint preview selectable even without resources")
+	if preview_button!=null:preview_button.pressed.emit()
+	check(hud._construction_selection.get("blueprint")=="generator","preview preserves selection without placing")
+	var build_root=hud._window
+	hud.refresh_construction([{"slot":"build_a","site":{},"title":"Свободное место","total":0}],build_catalog.ENTRIES,{"boards":3,"cloth":2},"Алексей")
+	check(hud._window==build_root and hud._construction_selection.get("blueprint")=="generator","construction refresh retains window and blueprint")
+	var work_math=preload("res://scripts/construction/construction_state.gd")
+	check(work_math.estimated_work_minutes(60,0)==60 and work_math.estimated_work_minutes(60,20)==48,"estimate matches chunk rounding")
 	var dressing = preload("res://scripts/house/location_dressing.gd")
 	var dressing_parent := Node3D.new()
 	root.add_child(dressing_parent)

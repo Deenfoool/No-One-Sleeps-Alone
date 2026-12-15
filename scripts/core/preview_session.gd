@@ -597,7 +597,7 @@ func _build_offers(id: String) -> Array:
 		o.skill_level = skill
 		o.activity = "heavy_work"
 		o.travel_minutes = 12
-		o.duration_minutes = maxi(1,ceili(float(mini(left,Building.CHUNK))*(1.0-0.25*clampf(skill,0.0,20.0)/20.0)))
+		o.duration_minutes = Building.chunk_minutes(left,skill)
 		result.append(o)
 	return result
 

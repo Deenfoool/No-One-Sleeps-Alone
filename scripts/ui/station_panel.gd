@@ -15,7 +15,7 @@ static func build(root: VBoxContainer,info: Dictionary,actions: Array,request: C
 	summary.add_child(header)
 	var image := TextureRect.new()
 	var path := "res://assets/ui/icons/buildings/"+("heater" if kind=="stove" else kind)+".svg"
-	image.texture = load(path) as Texture2D
+	image.texture = load(path) as Texture2D if ResourceLoader.exists(path) else Art.texture("")
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2(50,48)
@@ -86,12 +86,16 @@ static func _recipe(parent: VBoxContainer,action: Dictionary,stock: Dictionary,r
 	model["detail"]="Результат: "+", ".join(products)
 	var ingredients:Array[String]=[]
 	var enough:=true
+	var batches:int=1000000000
 	for item in recipe["cost"]:
 		var have:int=int(stock.get(item,0))
 		var need:int=int(recipe["cost"][item])
 		enough=enough and have>=need
+		batches=mini(batches,floori(float(have)/maxf(1.0,float(need))))
 		ingredients.append("%s %d/%d" % [Items.ITEMS.get(item,item),have,need])
 	model["cost_text"]=", ".join(ingredients)
+	if not recipe["cost"].is_empty():model["detail"]+=" · По сырью: %d циклов" % batches
+	if recipe.get("power",false):model["detail"]+=" · Нужно питание"
 	model["enabled"]=bool(action.get("enabled",false)) and enough
 	if not enough:model["reason"]="Не хватает материалов."
 	Rows.row(parent,model,request,"Recipe_"+recipe_id)

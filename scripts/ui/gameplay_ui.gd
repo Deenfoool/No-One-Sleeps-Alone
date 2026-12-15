@@ -18,6 +18,8 @@ const HudIcons = preload("res://scripts/ui/reference_hud_skin.gd")
 const NarrativePanel = preload("res://scripts/ui/narrative_panel.gd")
 var _inventory_selection: Dictionary = {}
 var _construction_selection: Dictionary = {}
+var _construction_key:Array=[]
+var _construction_message:String=""
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
@@ -467,9 +469,22 @@ func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 		if device["electric"]: panel.add_child(UI.label("Потребление: %d Вт · питание %.0f%%" % [device["demand"],100.0*device["fraction"]],15))
 	v.add_child(UI.button("Обновить",func(): infrastructure_requested.emit()))
 
-func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "",blocker: String = "") -> void:
-	var v := _open_window("construction","Строительство")
-	ConstructionPanel.build(v,sites,entries,stock,actor,_construction_selection,func(verb: String,slot: String,blueprint: String): construction_command.emit(verb,slot,blueprint),func(): construction_requested.emit(),message,blocker)
+func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "",blocker: String = "",actor_id:String="") -> void:
+	if _window_name!="construction":_open_window("construction","СТРОИТЕЛЬСТВО")
+	_construction_message=message
+	_construction_key=[]
+	refresh_construction(sites,entries,stock,actor,blocker,actor_id)
+
+func refresh_construction(sites:Array,entries:Dictionary,stock:Dictionary,actor:String,blocker:String="",actor_id:String="")->void:
+	if _window_name!="construction" or not is_instance_valid(_window):return
+	var key:Array=[sites,stock,actor,blocker,actor_id,_construction_message]
+	if key==_construction_key:return
+	_construction_key=key.duplicate(true)
+	var scroll:=_window.get_parent() as ScrollContainer
+	var offset:int=scroll.scroll_vertical
+	for child in _window.get_children():_window.remove_child(child);child.queue_free()
+	ConstructionPanel.build(_window,sites,entries,stock,actor,_construction_selection,func(verb:String,slot:String,blueprint:String):construction_command.emit(verb,slot,blueprint),func():construction_requested.emit(),_construction_message,blocker)
+	scroll.set_deferred("scroll_vertical",offset)
 
 
 func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:

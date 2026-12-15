@@ -41,6 +41,15 @@ func action_id(slot: String) -> String:
 	if not sites.has(slot): return ""
 	return "build:work:%s:%d" % [slot,sites[slot]["generation"]]
 
+static func chunk_minutes(units:int,skill:float)->int:
+	return maxi(1,ceili(float(clampi(units,1,CHUNK))*(1.0-0.25*clampf(skill,0.0,20.0)/20.0)))
+
+static func estimated_work_minutes(units:int,skill:float)->int:
+	if units<=0:return 0
+	var chunks:=floori(float(units)/float(CHUNK))
+	var remainder:=units%CHUNK
+	return chunks*chunk_minutes(CHUNK,skill)+(chunk_minutes(remainder,skill) if remainder>0 else 0)
+
 func remaining(slot: String) -> int:
 	if not sites.has(slot) or sites[slot]["complete"]: return 0
 	return int(Catalog.entry(sites[slot]["blueprint"])["work"])-int(sites[slot]["progress"])

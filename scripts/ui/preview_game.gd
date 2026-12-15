@@ -372,7 +372,7 @@ func _sync_infected_markers(delta: float = 0.0) -> void:
 		_present_sim_actor(node,target,true,delta,.85)
 
 func _hud_state_key() -> Array:
-	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.is_paused(),session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size(),session.home.actions.duties.meal_target,session.home.actions.duties.water_target,session.home.actions.duties.wood_reserve,session.home.actions.duties.fuel_reserve]
+	return [session.clock.elapsed_minutes,session.clock.speed,session.clock.is_paused(),session.home.shelter.stock.revision,zone,selected.duplicate(),session.onboarding.revision,session.profiles.size(),session.home.actions.duties.meal_target,session.home.actions.duties.water_target,session.home.actions.duties.wood_reserve,session.home.actions.duties.fuel_reserve,session.construction.revision]
 
 func _refresh_hud_if_changed() -> void:
 	if _hud_key != _hud_state_key(): _update_hud()
@@ -411,6 +411,7 @@ func _update_hud() -> void:
 	hud.set_tutorial(session.onboarding.info())
 	_refresh_duties()
 	_refresh_dossier()
+	_refresh_construction()
 	if hud._window_name=="map":
 		var data := _map_data()
 		hud.refresh_map(data["locations"],data["actors"],data["active"],session.expedition_blocker())
@@ -767,12 +768,36 @@ func _builder() -> String:
 		if session.inventory_access(id) and session.actor_zone(id) == "home": return id
 	return ""
 
-func _construction_menu(message: String = "") -> void:
-	var actor := _builder()
-	var name := ""
+func _construction_data()->Dictionary:
+	var actor:=_builder()
+	var name:=""
+	var skill:float=0.0
 	for p in session.profiles:
-		if p["id"] == actor: name = str(p["first_name"])
-	hud.show_construction(session.construction_view(actor),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message,session.construction_blocker())
+		if p["id"]==actor:
+			name=str(p["first_name"]);skill=float(p.get("skills",{}).get("construction",0))
+	var sites:Array=session.construction_view(actor)
+	for entry in sites:
+		entry["skill"]=skill
+		entry["assigned"]=false
+		entry["worker"]=""
+		if entry["site"].is_empty() or entry["site"].get("complete",false):continue
+		var action:String=session.construction.action_id(entry["slot"])
+		for p in session.profiles:
+			var id:String=p["id"]
+			var ai:Dictionary=session.group.ai.snapshot(id)
+			if action==ai.get("active",{}).get("action_id",""):
+				entry["worker"]=str(p["first_name"])
+			if id==actor:entry["assigned"]=action==ai.get("active",{}).get("action_id","") or action in ai.get("queue",[])
+	return {"sites":sites,"stock":session.home.shelter.stock.snapshot(),"actor":name,"actor_id":actor,"blocker":session.construction_blocker()}
+
+func _construction_menu(message: String = "") -> void:
+	var data:=_construction_data()
+	hud.show_construction(data["sites"],BuildCatalog.ENTRIES,data["stock"],data["actor"],message,data["blocker"],data["actor_id"])
+
+func _refresh_construction()->void:
+	if hud._window_name!="construction":return
+	var data:=_construction_data()
+	hud.refresh_construction(data["sites"],BuildCatalog.ENTRIES,data["stock"],data["actor"],data["blocker"],data["actor_id"])
 
 func _construction_command(verb: String,slot: String,blueprint: String) -> void:
 	var ok: bool = session.build_command(_builder(),verb,slot,blueprint)
