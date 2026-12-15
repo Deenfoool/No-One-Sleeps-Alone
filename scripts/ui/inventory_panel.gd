@@ -10,6 +10,12 @@ const CATEGORIES:={"all":"Все","food":"Еда и вода","gear":"Экипи
 const FOOD:=["meal","raw_food","water","dirty_water"]
 const MEDICAL:=["medicine","bandage"]
 
+static func load_color(weight: float,capacity: float) -> Color:
+	if capacity<=0:return UI.MUTED if weight<=0 else UI.RED
+	if weight>=capacity:return UI.RED
+	if weight>=capacity*0.8:return UI.AMBER
+	return UI.GREEN
+
 static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command: Callable,back: Callable,message: String) -> void:
 	var weight:=float(info.get("weight",0))
 	var capacity:=float(info.get("capacity",0))
@@ -17,14 +23,21 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 	header.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	var headline:=HBoxContainer.new()
 	header.add_child(headline)
-	var load_text:=UI.label("Нагрузка  %.2f / %.2f кг" % [weight/1000.0,capacity/1000.0],23,UI.AMBER if weight>=capacity and capacity>0 else UI.TEXT)
+	var tint:=load_color(weight,capacity)
+	var load_text:=UI.label("Нагрузка  %.2f / %.2f кг" % [weight/1000.0,capacity/1000.0],23,tint)
+	load_text.name="InventoryLoad"
+	load_text.add_theme_font_override("font",UI.numeric_font())
 	headline.add_child(load_text)
-	var free:=UI.label("Свободно %.2f кг" % (float(info.get("free",0))/1000.0),18,UI.GREEN)
+	var free:=UI.label("Свободно %.2f кг" % (float(info.get("free",0))/1000.0),18,tint)
+	free.add_theme_font_override("font",UI.numeric_font())
 	free.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	free.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	headline.add_child(free)
 	var bar:=ProgressBar.new()
-	bar.max_value=maxf(1,capacity);bar.value=weight;bar.show_percentage=false;bar.custom_minimum_size.y=7
+	bar.name="InventoryLoadBar"
+	bar.max_value=maxf(1,capacity);bar.value=weight;bar.show_percentage=false;bar.custom_minimum_size.y=9
+	bar.add_theme_stylebox_override("fill",UI.style(tint,Color.TRANSPARENT,0))
+	bar.tooltip_text="Использовано %.0f%% вместимости" % (weight/capacity*100.0) if capacity>0 else "Нет доступной вместимости"
 	header.add_child(bar)
 	if int(info.get("reserved_weight",0))>0:header.add_child(UI.label("Личные вещи %.2f кг · добыча %.2f кг" % [float(info.get("personal_weight",0))/1000.0,float(info["reserved_weight"])/1000.0],16,UI.MUTED))
 	if not message.is_empty():root.add_child(UI.wrap_label(message,UI.AMBER,17))
@@ -43,8 +56,9 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 		description.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		row.add_child(description)
 		description.add_child(UI.label(SLOT_NAMES[slot],16,UI.MUTED))
-		description.add_child(UI.wrap_label(str(Catalog.ITEMS.get(id,"Пусто")),UI.TEXT,18))
-		var allowed:bool=not id.is_empty() and bool(info.get("at_home",false)) and bool(info.get("can_unequip",{}).get(slot,true))
+		description.add_child(UI.wrap_label(str(Catalog.ITEMS.get(id,"Пусто")),UI.MUTED if id.is_empty() else UI.TEXT,18))
+		if not id.is_empty():description.add_child(UI.label("%.2f кг" % (float(Catalog.WEIGHTS.get(id,0))/1000.0),15,UI.MUTED))
+		var allowed:bool=not id.is_empty() and bool(info.get("usable",false)) and bool(info.get("at_home",false)) and bool(info.get("can_unequip",{}).get(slot,true))
 		var remove:=UI.button("Снять",command.bind("unequip",slot,1,""),not allowed)
 		remove.name="Unequip_"+slot
 		remove.tooltip_text="Снять в личные вещи" if allowed else ("Менять экипировку можно в убежище, если хватает места." if not id.is_empty() else "Слот свободен")
@@ -210,11 +224,18 @@ static func _details(detail: VBoxContainer,info: Dictionary,state: Dictionary,co
 	var maximum:=UI.button("Макс.",func():amount.value=max_count,max_count<=0)
 	maximum.tooltip_text="Максимальное количество с учётом свободного веса" if source=="stock" else "Выбрать весь запас предмета"
 	qty.add_child(maximum)
+	var total:=UI.label("",16,UI.MUTED)
+	total.name="InventorySelectedWeight"
+	var grams:float=float(Catalog.WEIGHTS.get(id,0))
+	total.text="Выбрано: %.2f кг" % (grams*float(amount.value)/1000.0)
+	detail.add_child(total)
 	var actions:=VBoxContainer.new()
 	detail.add_child(actions)
 	_render_actions(actions,info,state,command)
 	amount.value_changed.connect(func(value:float):
-		state["quantity"]=roundi(value);_render_actions(actions,info,state,command))
+		state["quantity"]=roundi(value)
+		total.text="Выбрано: %.2f кг" % (grams*value/1000.0)
+		_render_actions(actions,info,state,command))
 
 static func _render_actions(parent: VBoxContainer,info: Dictionary,state: Dictionary,command: Callable) -> void:
 	_clear(parent)
