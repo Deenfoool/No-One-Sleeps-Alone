@@ -536,7 +536,7 @@ func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor:
 
 func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:
 	if _inventory_selection.get("actor","") != actor:
-		_inventory_selection = {"actor":actor,"source":"items","item":""}
+		_inventory_selection = {"actor":actor,"source":"items","item":"","quantity":1,"category":"all","search":""}
 	var v := _open_window("personal_inventory","Личные вещи / "+str(info.get("name","")))
 	InventoryPanel.build(v,info,_inventory_selection,func(verb: String,item: String,quantity: int,target: String): _personal_command(actor,verb,item,quantity,target),func(): personal_inventory_requested.emit(actor+":back"),message)
 

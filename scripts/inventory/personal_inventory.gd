@@ -69,7 +69,7 @@ func transfer(target,item: String,quantity: int) -> bool:
 	revision += 1
 	return true
 
-func equip(item: String) -> bool:
+func can_equip(item: String) -> bool:
 	if not Catalog.EQUIPMENT.has(item) or stock.amount(item) < 1: return false
 	var slot := str(Catalog.EQUIPMENT[item]["slot"])
 	var old := str(equipment.get(slot,""))
@@ -78,16 +78,26 @@ func equip(item: String) -> bool:
 	var next_capacity := capacity()
 	if slot == "back": next_capacity = POCKET_CAPACITY+int(Catalog.EQUIPMENT[item].get("capacity",0))
 	if weight()-int(Catalog.WEIGHTS[item])+Catalog.weight(output) > next_capacity: return false
-	if not stock.transact({item:1},output): return false
+	return stock.can_apply({item:1},output)
+
+func equip(item: String) -> bool:
+	if not can_equip(item):return false
+	var slot:=str(Catalog.EQUIPMENT[item]["slot"])
+	var old:=str(equipment.get(slot,""))
+	if not stock.transact({item:1},{} if old.is_empty() else {old:1}):return false
 	equipment[slot] = item
 	revision += 1
 	return true
 
-func unequip(slot: String) -> bool:
+func can_unequip(slot: String) -> bool:
 	if not equipment.has(slot): return false
 	var item := str(equipment[slot])
 	var next_capacity := POCKET_CAPACITY if slot == "back" else capacity()
-	if weight()+int(Catalog.WEIGHTS[item]) > next_capacity or not stock.add(item,1): return false
+	return weight()+int(Catalog.WEIGHTS[item])<=next_capacity and stock.can_apply({}, {item:1})
+
+func unequip(slot: String) -> bool:
+	if not can_unequip(slot):return false
+	if not stock.add(str(equipment[slot]),1):return false
 	equipment.erase(slot)
 	revision += 1
 	return true

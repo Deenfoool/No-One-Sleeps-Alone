@@ -236,6 +236,19 @@ func run() -> void:
 	check(inventory_events == [["a","use","meal",1,""],["a","take","water",1,""]],"inventory actions preserve command contract")
 	hud.show_personal_inventory("a",inventory_info,"Выполнено")
 	check(hud._window.find_child("Action_take_water",true,false)!=null,"inventory keeps selection on refresh")
+	var quantity:=hud._window.find_child("InventoryQuantity",true,false) as SpinBox
+	check(quantity!=null,"quantity picker exists")
+	if quantity!=null:quantity.value=2
+	var bulk:=hud._window.find_child("Action_take_water",true,false) as Button
+	check(bulk!=null and not bulk.disabled,"bulk action is available")
+	if bulk!=null:bulk.pressed.emit()
+	check(inventory_events.back()==["a","take","water",2,""],"bulk uses existing transaction contract")
+	var drag_rules=preload("res://scripts/ui/inventory_rules.gd")
+	var payload:Dictionary={"type":"nosa_inventory","actor":"a","source":"stock","item":"water","quantity":2}
+	check(drag_rules.drop_command(inventory_info,"a",payload,"items").get("quantity")==2,"drag uses same quantity")
+	check(drag_rules.drop_command(inventory_info,"b",payload,"items").is_empty(),"stale actor payload rejected")
+	payload["quantity"]=20
+	check(drag_rules.drop_command(inventory_info,"a",payload,"items").is_empty(),"overweight drag rejected")
 	var build_catalog = preload("res://scripts/construction/build_catalog.gd")
 	var build_events: Array = []
 	hud.construction_command.connect(func(verb,slot,blueprint): build_events.append([verb,slot,blueprint]))

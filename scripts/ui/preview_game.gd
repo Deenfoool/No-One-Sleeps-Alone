@@ -574,6 +574,20 @@ func _personal_inventory(id: String,message: String = "") -> void:
 		if p["id"] == id: name = str(p["first_name"])
 	var info: Dictionary = pack.snapshot()
 	info.merge({"name":name,"weight":pack.weight(),"capacity":pack.capacity(),"free":pack.free_weight(),"at_home":session.inventory_access(id) and session.actor_zone(id) == "home","storage_access":session.storage_access(id),"stock":session.home.shelter.stock.snapshot(),"peers":session.inventory_peers(id),"usable":session.inventory_access(id),"conditions":session.group.get_state(id).snapshot()["conditions"],"satiety":session.group.get_state(id).satiety,"hydration":session.group.get_state(id).hydration})
+	var gear_access:Dictionary={}
+	var equip_access:Dictionary={}
+	for slot in pack.equipment:gear_access[slot]=pack.can_unequip(slot)
+	for item in info["items"]:
+		if Items.EQUIPMENT.has(item):equip_access[item]=pack.can_equip(item)
+	info["can_unequip"]=gear_access
+	info["can_equip"]=equip_access
+	info["personal_weight"]=pack.weight()
+	info["reserved_weight"]=session.world.expeditions.reserved_weight(id)
+	info["free"]=maxi(0,pack.free_weight()-int(info["reserved_weight"]))
+	for peer in info["peers"]:
+		var peer_id:String=peer["id"]
+		var peer_pack=session.inventories[peer_id]
+		peer["free"]=maxi(0,peer_pack.free_weight()-session.world.expeditions.reserved_weight(peer_id))
 	var trip_id: String = session.world.expeditions.trip_of(id)
 	if not trip_id.is_empty():
 		info["cargo"] = session.world.expeditions.trip(trip_id).get("cargo",{})
