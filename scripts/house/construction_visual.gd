@@ -91,6 +91,11 @@ func _fixture(stage: Node3D,blueprint: String,slot: String) -> void:
 		"generator":
 			_box(stage,Vector3(0,.32,0),Vector3(.84,.55,.60),steel)
 			_box(stage,Vector3(0,.62,0),Vector3(.76,.11,.52),Color("#786d46"))
+			for x in [-.48,.48]:
+				for z in [-.34,.34]:_box(stage,Vector3(x,.34,z),Vector3(.045,.68,.045),steel)
+			for z in [-.34,.34]:_box(stage,Vector3(0,.68,z),Vector3(1.0,.045,.045),steel)
+			_box(stage,Vector3(.18,.37,.31),Vector3(.34,.20,.035),Color("#242a2c"))
+			for x in [.07,.24]:_box(stage,Vector3(x,.37,.34),Vector3(.05,.07,.025),Color("#b8b7a5"))
 		"lamp":
 			_box(stage,Vector3(0,.055,0),Vector3(.40,.11,.40),steel)
 			_box(stage,Vector3(0,.46,0),Vector3(.055,.90,.055),steel)

@@ -71,6 +71,13 @@ func check_authored(script: GDScript,house_id: String) -> void:
 	var slot: String="build_a"
 	var socket: Dictionary=a.build_sockets[slot]
 	var stock: Dictionary=a.home.shelter.stock.snapshot()
+	var blocked_door: String="Partition_1_Door" if house_id=="village_cottage" else "door_0b2dd054bb"
+	var blocked_slot: String="build_a" if house_id=="village_cottage" else "build_b"
+	var door=a.home.shelter.get_object(blocked_door)
+	if door!=null:
+		door.barricaded=true
+		check(not a.build_command(actor,"place",blocked_slot,"lamp") and a.home.shelter.stock.snapshot()==stock,house_id+" blocked route cannot reserve materials")
+		door.barricaded=false
 	check(not a.build_command(actor,"place",slot,"generator") and a.home.shelter.stock.snapshot()==stock,house_id+" incompatible blueprint never spends stock")
 	a.home.shelter.stock.add("metal",2)
 	a.home.shelter.stock.add("components",2)
@@ -79,6 +86,8 @@ func check_authored(script: GDScript,house_id: String) -> void:
 		a.free()
 		return
 	check(a.object_points[slot]==socket["approach"],house_id+" actual approach registered")
+	check(a.build_command(actor,"work",slot),house_id+" physical work order is registered")
+	a.group.ai.cancel_orders(actor)
 	check(not a._at_build_site(actor,slot),house_id+" cannot work from spawn")
 	a.positions3d[actor]=socket["approach"]
 	a.positions[actor]=Vector2(socket["approach"].x,socket["approach"].z)
@@ -86,9 +95,13 @@ func check_authored(script: GDScript,house_id: String) -> void:
 	a.positions3d[actor].y+=3.0
 	check(not a._at_build_site(actor,slot),house_id+" another floor cannot complete work")
 	a.positions3d[actor]=socket["approach"]
+	a.home.actions.set_location(actor,a.routes.room_at(socket["approach"]))
 	for i in range(3):check(a.construction.work(slot,a.home.shelter),house_id+" construction chunk")
 	var fixture=a.home.shelter.get_object(slot)
 	check(fixture!=null and fixture.room_id==a.routes.room_at(socket["approach"]),house_id+" fixture belongs to real room")
+	if house_id=="family_house":
+		check(a.construction.accepts("build_e","generator") and a.construction.anchor_defs["build_e"]["room"]=="yard",house_id+" generator has separate yard socket")
+	else:check(not a.construction.accepts("build_a","generator"),house_id+" generator withheld until exterior socket exists")
 	var copy=script.new()
 	root.add_child(copy)
 	check(copy.restore(a.save_data()),house_id+" constructed fixture snapshot")

@@ -130,6 +130,21 @@ func build_command(actor: String,verb: String,slot: String,blueprint: String = "
 func _at_build_site(id: String,slot: String) -> bool:
 	return actor_zone(id)=="home" and positions3d.has(id) and build_sockets.has(slot) and positions3d[id].distance_to(build_sockets[slot]["approach"])<.32
 
+func home_objects() -> Dictionary:
+	var result: Dictionary={}
+	for id in object_points:
+		var obj=home.shelter.get_object(id)
+		if obj==null:continue
+		var p: Vector3=object_points[id]
+		result[id]=[obj.kind,str(object_labels.get(id,id)),Vector2(p.x,p.z)]
+	for slot in construction.sites:
+		if not build_sockets.has(slot):continue
+		var site: Dictionary=construction.sites[slot]
+		var definition:=BuildCatalog.entry(site["blueprint"])
+		var p: Vector3=build_sockets[slot]["position"]
+		result[slot]=[definition["kind"] if site["complete"] else "construction",str(definition["title"]),Vector2(p.x,p.z)]
+	return result
+
 func _sync_build_targets() -> void:
 	for slot in build_sockets:
 		object_points.erase(slot)
