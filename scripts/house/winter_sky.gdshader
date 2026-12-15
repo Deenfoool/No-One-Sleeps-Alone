@@ -1,6 +1,8 @@
 shader_type sky;
 uniform float daylight = 0.0;
 uniform float dusk = 0.0;
+uniform float cloud_cover : hint_range(0.0,1.0) = 0.0;
+uniform float storm : hint_range(0.0,1.0) = 0.0;
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx)*0.1031);
@@ -30,8 +32,9 @@ void sky() {
 	}
 	float dist = length(p-vec2(.51,.148));
 	float moon = (1.-smoothstep(.013,.014,dist))*(.54+.42*noise2(p*215.)+.12*noise2(p*98.))+exp(-dist*26.)*.32;
-	c += (1.-daylight)*moon*vec3(.72,.85,1.0);
-	c = mix(c,high*.52,smoothstep(.22,.85,clouds)*.84);
+	c += (1.-daylight)*moon*vec3(.72,.85,1.0)*(1.0-cloud_cover*.95);
+	float cover=smoothstep(.34-cloud_cover*.24,.86-cloud_cover*.20,clouds);
+	c = mix(c,mix(high*.65,low*.66,storm*.65),cover*(.45+.50*cloud_cover));
 	float ridge = -.069+.04*noise2(vec2(p.x*11.,1.))+.012*noise2(vec2(p.x*140.,3.));
 	vec3 ground = mix(vec3(.013,.024,.044),vec3(.24,.31,.4),daylight);
 	ground *= (.60+.48*noise2(p*vec2(32.,150.)))*(1.-.85*smoothstep(.11,.31,-p.y));

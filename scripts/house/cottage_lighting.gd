@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SKY_SHADER=preload("res://scripts/house/winter_sky.gdshader")
+const Atmosphere=preload("res://scripts/house/winter_atmosphere.gd")
 # Measured centres just below the five shades, cellar and attic wall lights.
 const FIXTURES=[
 	[Vector3(-8.9,2.61,-.2),1.25,3.3,"ffca8e"],
@@ -22,6 +23,9 @@ var pane:=StandardMaterial3D.new()
 var shades:Array[StandardMaterial3D]=[]
 var last_minute:=-1
 var last_power:=-1.0
+var last_weather:Dictionary={}
+var last_fixture_power:Dictionary={}
+var last_configured:=false
 
 static func daylight(minutes:int)->float:
 	var t:=posmod(minutes,1440)
@@ -41,13 +45,13 @@ func build(parent:Node3D,house:Node3D)->void:
 	env.tonemap_white=4.0
 	env.ssao_enabled=true
 	env.ssao_radius=.48
-	env.ssao_intensity=2.1
+	env.ssao_intensity=1.65
 	env.ssao_power=1.45
 	env.ssao_detail=.72
 	env.ssao_light_affect=.43
 	env.ssao_sharpness=.87
 	env.glow_enabled=true
-	env.glow_intensity=.45
+	env.glow_intensity=.34
 	env.glow_bloom=.025
 	env.glow_hdr_threshold=1.2
 	env.adjustment_enabled=true
@@ -57,8 +61,8 @@ func build(parent:Node3D,house:Node3D)->void:
 	ground.name="SnowShadowReceiver"
 	var surface:=PlaneMesh.new()
 	surface.size=Vector2(90,60)
-	surface.subdivide_width=480
-	surface.subdivide_depth=200
+	surface.subdivide_width=320
+	surface.subdivide_depth=160
 	var material:=ShaderMaterial.new()
 	material.shader=preload("res://scripts/house/snow_ground.gdshader")
 	surface.material=material
@@ -110,26 +114,32 @@ func build(parent:Node3D,house:Node3D)->void:
 				mesh.set_surface_override_material(i,shade)
 				shades.append(shade)
 
-func update(minutes:int,power:float)->void:
+func update(minutes:int,power:float,weather:Dictionary={},fixture_power:Dictionary={})->void:
 	power=clampf(power,0,1)
-	if minutes==last_minute and is_equal_approx(last_power,power):return
+	var s:=Atmosphere.sample(minutes,weather)
+	if last_configured and minutes==last_minute and is_equal_approx(last_power,power) and s==last_weather and fixture_power==last_fixture_power:return
+	last_configured=true
 	last_minute=minutes
 	last_power=power
-	var day:=daylight(minutes)
-	var dusk:=4.0*day*(1.0-day)
-	sky_mat.set_shader_parameter("daylight",day)
-	sky_mat.set_shader_parameter("dusk",dusk)
+	last_weather=s
+	last_fixture_power=fixture_power.duplicate()
+	var day:=float(s["day"])
+	var dusk:=float(s["dusk"])
+	var cloud:=float(s["cloud"])
+	Atmosphere.apply_sky(sky_mat,s)
+	Atmosphere.apply_fog(environment,s,true)
 	environment.ambient_light_color=Color("94add9").lerp(Color("becfe1"),day)
-	environment.ambient_light_energy=lerpf(.22,.48,day)
+	environment.ambient_light_energy=lerpf(.24,.48,day)*(1.0-.18*cloud)
 	key.light_color=Color("abcaff").lerp(Color("fff1d2"),day).lerp(Color("ffb480"),dusk*.56)
-	key.light_energy=lerpf(.17,.61,day)
-	fill.light_energy=.45+.21*power+.09*day
+	key.light_energy=lerpf(.19,.61,day)*(1.0-.45*cloud)
+	fill.light_energy=.28+.16*power+.08*day
 	fill.light_color=Color("acc6f5").lerp(Color("ffdfc2"),power*.73)
 	for i in bulbs.size():
-		bulbs[i].visible=power>.001
-		bulbs[i].light_energy=FIXTURES[i][1]*power*(1.0-.52*day)
+		var supplied:=clampf(float(fixture_power.get(i,power)),0,1)
+		bulbs[i].visible=supplied>.001
+		bulbs[i].light_energy=FIXTURES[i][1]*supplied*(1.0-.52*day)
 	for m in shades:m.emission_energy_multiplier=power*1.72
-	for light in bounce:light.light_energy=lerpf(.14,.55,day)
+	for light in bounce:light.light_energy=lerpf(.11,.50,day)*(1.0-.45*cloud)
 	pane.albedo_color=Color("405779").lerp(Color("adbfcd"),day)
 	pane.emission=Color("455f83").lerp(Color("bfd9ee"),day)
 	pane.emission_energy_multiplier=.45+day*.55

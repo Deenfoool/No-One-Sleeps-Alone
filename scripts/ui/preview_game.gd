@@ -14,6 +14,8 @@ const LocationDressing = preload("res://scripts/house/location_dressing.gd")
 const SimActor = preload("res://scripts/house/house_actor.gd")
 const SimVisual = preload("res://scripts/characters/humanoid_visual.gd")
 const VisualMotion = preload("res://scripts/characters/locomotion_policy.gd")
+const Atmosphere = preload("res://scripts/house/winter_atmosphere.gd")
+var atmosphere := Atmosphere.new()
 var session := Session.new()
 var hud
 var camera := Camera3D.new()
@@ -67,6 +69,7 @@ func _ready() -> void:
 	light.light_energy = 1.4
 	light.light_color = Color("#e6cfaa")
 	add_child(light)
+	atmosphere.setup(environment,light)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = HUD.instantiate()
@@ -142,6 +145,7 @@ func _ready() -> void:
 			camera.rotation = view["camera_rotation"]
 			camera.fov = clampf(view["fov"],Framing.MIN_FOV,Framing.MAX_FOV)
 	_rebuild()
+	_update_atmosphere()
 	_last_autosave_minute = session.clock.elapsed_minutes
 	_ready_ok = true
 	get_node("/root/Soundscape").set_context(zone,session.weather.weather.wind)
@@ -221,11 +225,17 @@ func _process(delta: float) -> void:
 				node.interaction = "interact"
 		_present_sim_actor(node,target,present,delta,1.05 if mode=="run" else .85)
 	_sync_infected_markers(delta)
+	_update_atmosphere()
 	_sync_selection_markers()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute >= (10 if session.ironman else _launch_service.AUTOSAVE_MINUTES):
 		_last_autosave_minute = session.clock.elapsed_minutes
 		status.text = "Автосохранение выполнено." if _launch_service.autosave_game(_save_payload()) else _launch_service.last_error
+
+func _update_atmosphere() -> void:
+	if session.weather.weather==null: return
+	var reading: bool = is_instance_valid(hud) and hud._window_name in ["dialogue","council"]
+	atmosphere.update(session.clock.elapsed_minutes,session.weather.weather.snapshot(),session.clock.tactical_paused or reading,float(session.clock.speed),zone=="home")
 
 func _box(parent: Node3D,pos: Vector3,dimensions: Vector3,color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -280,6 +290,7 @@ func _rebuild() -> void:
 		var node := _sim_actor(p,Vector3(pos.x,0,pos.y),str(p["first_name"]),true)
 		node.visible = session.actor_zone(p["id"])==zone and session.group.get_state(p["id"]).is_alive()
 		pawns[p["id"]] = node
+	atmosphere.build_snow(scenery,Vector3.ZERO,7.0,-7.0,-3.0,3.0,6.0)
 
 func _sim_actor(profile: Dictionary,at: Vector3,label: String,domestic_enabled: bool) -> SimActor:
 	var node := SimActor.new()

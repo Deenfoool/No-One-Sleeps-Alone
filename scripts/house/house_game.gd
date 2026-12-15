@@ -23,9 +23,7 @@ func _ready()->void:
 	if not _ready_ok:return
 	if not restored_view:camera.position=camera_goal;camera.look_at(Vector3(-4,2,0))
 	else:camera_goal=camera.position
-	for child in get_children():
-		if child is WorldEnvironment:child.environment.ambient_light_energy=.4
-		if child is DirectionalLight3D:child.light_energy=.7
+	_update_atmosphere()
 	
 	switch_button.text="ДОМ BLENDER / МАГАЗИН"
 	status.text="Дом Blender · ПКМ по комнате — идти; ПКМ по двери — действия"
@@ -90,7 +88,10 @@ func _rebuild()->void:
 		label.font_size=22;label.pixel_size=.008
 		actor.arrived.connect(_actor_arrived.bind(p.id));pawns[p.id]=actor
 	_room_targets()
-	LocationDressing.new().dress_house(scenery, str(h.manifest.get("location_id",""))=="village_cottage")
+	var cottage:bool=str(h.manifest.get("location_id",""))=="village_cottage"
+	LocationDressing.new().dress_house(scenery,cottage)
+	if cottage: atmosphere.build_snow(scenery,Vector3.ZERO,10.5,-8.0,-4.0,2.2,8.0)
+	else: atmosphere.build_snow(scenery,Vector3(-5,0,0),30.0,-12.0,-5.0,3.0,11.0)
 
 func _ramp(a:Vector3,b:Vector3,width:float)->void:
 	var vertices:=PackedVector3Array([a+Vector3(0,0,-width/2),b+Vector3(0,0,-width/2),b+Vector3(0,0,width/2),a+Vector3(0,0,width/2)])
@@ -138,7 +139,7 @@ func _physics_process(_delta:float)->void:
 func _process(delta:float)->void:
 	if not _ready_ok:return
 	if zone!="home":super._process(delta);return
-	if session.clock.elapsed_minutes<43200:session.clock.advance_frame(delta,43200)
+	if session.clock.elapsed_minutes<43200 and hud._window_name not in ["dialogue","council"]:session.clock.advance_frame(delta,43200)
 	if not modal_pause and not is_instance_valid(settings_menu) and not _confirm.visible:
 		var direction:=Vector3(Input.get_action_strength("camera_right")-Input.get_action_strength("camera_left"),Input.get_action_strength("camera_up")-Input.get_action_strength("camera_down"),0)
 		camera_goal+=direction*delta*maxf(5,camera.position.z*.25)
@@ -150,6 +151,7 @@ func _process(delta:float)->void:
 	for id in lamp_nodes:
 		var o=session.home.shelter.get_object(id)
 		lamp_nodes[id].visible=o!=null and o.switched_on and session.home.shelter.powered
+	_update_atmosphere()
 	_refresh_hud_if_changed()
 	if not modal_pause and session.clock.elapsed_minutes-_last_autosave_minute>=_launch_service.AUTOSAVE_MINUTES:
 		_last_autosave_minute=session.clock.elapsed_minutes;_launch_service.save_game(_save_payload(),"ironman" if session.ironman else "auto")

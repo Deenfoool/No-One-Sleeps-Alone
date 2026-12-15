@@ -143,7 +143,7 @@ func _rebuild()->void:
 func _refresh_light()->void:
 	var shelter=session.home.shelter
 	var power:=float(shelter.power_state.get("fraction",1.0 if shelter.grid_power or shelter.powered else 0.0))
-	lighting.update(session.clock.elapsed_minutes,power)
+	lighting.update(session.clock.elapsed_minutes,power,session.weather.weather.snapshot())
 
 func _process(delta:float)->void:
 	super._process(delta)
