@@ -12,6 +12,15 @@ func run()->void:
 	var data:Dictionary={"version":2,"seed":1042,"house":"family_house","minute":0,"speed":1,"profiles":Roster.new(1042).snapshot()}
 	var session:=Session.new();check(session.restore(data),"house setup")
 	var first_id: String = session.profiles[0].id
+	check(session.group.ai.snapshot(first_id)["autonomous"],"authored survivors have ordinary autonomy by default")
+	var second_id:String=session.profiles[1].id
+	var second_position:Vector3=session.positions3d[second_id]
+	check(session._social_near(first_id,second_id),"same-room neighbors may interact")
+	session.positions3d[second_id].y+=3.3
+	check(not session._social_near(first_id,second_id),"social interaction cannot cross floors")
+	session.positions3d[second_id]=second_position
+	var meeting:String=session._council_target(first_id)
+	check(not session.routes.route(session.positions3d[first_id],session.points[meeting]).is_empty(),"council has authored gathering point")
 	check(not session.storage_access(first_id),"unbound storage returns false, not a null point error")
 	var fixture_approach = session.fixture_approach(AABB(Vector3(-6,0,-1.7),Vector3(.8,1.8,.7)))
 	check(fixture_approach is Vector3 and session.bind_authored_fixture("family_fridge",fixture_approach),"bind fridge from actual mesh bounds")

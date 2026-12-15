@@ -45,6 +45,8 @@ signal slot_save_requested(slot: String)
 signal slot_load_requested(slot: String)
 signal slot_back_requested
 signal duty_changed(actor: String,job: String,priority: int)
+signal autonomy_changed(actor: String,enabled: bool)
+signal orders_cancel_requested(actor: String)
 signal combat_mode_changed(actor: String,mode: String)
 signal reserve_changed(meals: int,wood: int,fuel: int)
 signal water_target_changed(value: int)
@@ -327,6 +329,22 @@ func add_dossier_policy(v: VBoxContainer,actor: String,extra: Dictionary) -> voi
 	var decision := UI.panel(v)
 	decision.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	decision.add_child(UI.wrap_label(str(extra.get("decision","—")),UI.TEXT,18))
+	if extra.has("ai_enabled"):
+		var toggle:=CheckButton.new()
+		toggle.name="AutonomyToggle"
+		toggle.text="Самостоятельные действия и обязанности"
+		toggle.button_pressed=bool(extra.get("autonomous",true))
+		toggle.disabled=not bool(extra["ai_enabled"])
+		toggle.toggled.connect(func(value):autonomy_changed.emit(actor,value))
+		decision.add_child(toggle)
+		decision.add_child(UI.wrap_label("Критические потребности остаются приоритетными даже без обычной автономии.",UI.MUTED,15))
+		UI.section(v,"Очередь приказов")
+		var queued: Array=extra.get("queue_labels",[])
+		if queued.is_empty():v.add_child(UI.label("Нет ожидающих приказов",16,UI.MUTED))
+		for i in range(queued.size()):v.add_child(UI.wrap_label("%d. %s" % [i+1,queued[i]],UI.TEXT,17))
+		var cancel:=UI.button("Отменить приказы",func():close_window();orders_cancel_requested.emit(actor),not bool(extra["ai_enabled"]))
+		cancel.name="CancelOrders"
+		v.add_child(cancel)
 	DutyPanel.build(v,extra,func(job: String,value: int): duty_changed.emit(actor,job,value))
 	UI.section(v,"Общие запасы убежища")
 	v.add_child(UI.wrap_label("Эти значения действуют для всей группы.",UI.MUTED,16))

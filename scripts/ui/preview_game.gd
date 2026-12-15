@@ -121,6 +121,11 @@ func _ready() -> void:
 	hud.slot_load_requested.connect(_choose_load)
 	hud.slot_back_requested.connect(_pause)
 	hud.duty_changed.connect(func(actor,job,value): session.home.actions.duties.set_priority(actor,job,value); session._refresh(actor))
+	hud.autonomy_changed.connect(func(actor,value):
+		if session.actor_zone(actor)!="road" and session.group.ai.set_autonomous(actor,value):session._refresh(actor))
+	hud.orders_cancel_requested.connect(func(actor):
+		if session.apply_command({"kind":"cancel","actor":actor}):status.text="Приказы отменены."
+		_update_hud())
 	hud.reserve_changed.connect(func(meals,wood,fuel): session.home.actions.duties.set_targets(meals,wood,fuel))
 	hud.water_target_changed.connect(func(value): session.home.actions.duties.set_water_target(value))
 	hud.combat_mode_changed.connect(func(actor,mode): session.group.ai.set_combat_mode(actor,mode); session._refresh(actor))
@@ -401,7 +406,11 @@ func _update_hud() -> void:
 func _task_label(id: String,active: Dictionary) -> String:
 	if not session.group.get_state(id).is_alive(): return "Погиб"
 	if session.actor_zone(id) == "road": return "В пути"
-	if active.is_empty(): return "Ожидание"
+	if active.is_empty():
+		var reason: String=str(session.group.ai.snapshot(id).get("last_reason",""))
+		if reason=="waiting_for_slot":return "Ждёт предмет"
+		if reason=="waiting_for_retry":return "Ждёт повторной попытки"
+		return "Ожидание"
 	if active.get("phase") == "travel": return "Идёт к цели"
 	var action := str(active.get("action_id",""))
 	if action == "home:council:gather": return "Ждёт собрания"
@@ -504,6 +513,17 @@ func _focus(id: String) -> void:
 	Framing.focus(camera,Vector3(p.x,0.6,p.y))
 	_select(id,false)
 
+func _queued_action_label(action: String) -> String:
+	if action.begins_with("preview:move:") or action.begins_with("site:route:"):return "Перемещение"
+	if action.begins_with("build:work:"):return "Строительство"
+	if action.begins_with("home:council:"):return "Совет группы"
+	if action.begins_with("dialogue:") or action.begins_with("social:"):return "Общение"
+	if action.begins_with("personal:"):return "Использовать личные припасы"
+	var verb:=action.get_slice("|",2 if action.begins_with("site:") else 1)
+	if verb.begins_with("take:"):return "Собрать "+str(Items.ITEMS.get(verb.trim_prefix("take:"),verb))
+	if verb.begins_with("treat:"):return "Обработать травму"
+	return str(LABELS.get(verb,action))
+
 func _dossier(id: String) -> void:
 	for p in session.profiles:
 		if p["id"] == id:
@@ -514,7 +534,10 @@ func _dossier(id: String) -> void:
 				if other["id"] == id: continue
 				var r: Dictionary = session.group.social.relationship(id,other["id"])
 				relations.append({"id":other["id"],"name":other["first_name"],"label":r.get("label","neutral"),"trust":r["trust"],"affinity":r["affinity"],"attachment":r["attachment"],"can_comfort":session._comfort_available(id,other["id"]),"can_talk":session._group_dialogue_safe(id,other["id"])})
-			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
+			var ai_state: Dictionary=session.group.ai.snapshot(id)
+			var queue_labels:Array[String]=[]
+			for action in ai_state.get("queue",[]):queue_labels.append(_queued_action_label(str(action)))
+			hud.show_dossier(p,session.group.get_state(id).snapshot(),relations,{"ai_enabled":ai_state.get("enabled",false),"autonomous":ai_state.get("autonomous",true),"queue_labels":queue_labels,"guard_supported":session.guard_supported(),"portrait":_avatar_portrait(p),"demand":session.agency.records.get(id,{}),"demand_text":Session.Agency.line(str(session.agency.records.get(id,{}).get("reason",""))),"decision":Session.Explain.describe(session.group.ai.snapshot(id)),"priorities":session.home.actions.duties.priorities.get(id,{}),"meal_target":session.home.actions.duties.meal_target,"wood_reserve":session.home.actions.duties.wood_reserve,"fuel_reserve":session.home.actions.duties.fuel_reserve,"water_target":session.home.actions.duties.water_target,"critical_enabled":session.critical.enabled,"combat_mode":session.group.ai.combat_mode(id),"life_log":session.life_log.get(id,[]),"memories":session.group.social.memories(id),"names":names,"personal":true})
 			return
 
 func _storage_arrived(id: String,_storage_id: String) -> void:

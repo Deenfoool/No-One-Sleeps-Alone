@@ -36,7 +36,8 @@ static func build(parent: VBoxContainer,extra: Dictionary,changed: Callable) -> 
 		description.add_theme_constant_override("separation",2)
 		row.add_child(description)
 		description.add_child(UI.label(job[1],20))
-		description.add_child(UI.wrap_label(job[2],UI.MUTED,15))
+		var supported:bool=id!="guard" or bool(extra.get("guard_supported",true))
+		description.add_child(UI.wrap_label(job[2] if supported else "Физическое дежурство в этом убежище ещё не подключено.",UI.MUTED if supported else UI.AMBER,15))
 		var choices := HBoxContainer.new()
 		choices.add_theme_constant_override("separation",4)
 		choices.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -48,6 +49,7 @@ static func build(parent: VBoxContainer,extra: Dictionary,changed: Callable) -> 
 			button.name = "Priority_"+id+"_"+str(value)
 			button.custom_minimum_size = Vector2(40,38)
 			button.toggle_mode = true
+			button.disabled = not supported
 			button.button_group = group
 			button.button_pressed = current == value
 			button.tooltip_text = str(job[1])+" · "+LEVELS[value]

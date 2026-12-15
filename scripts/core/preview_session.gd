@@ -880,7 +880,7 @@ func conversation_data(actor: String,kind: String,contact: String) -> Dictionary
 	if not inventory_access(actor) or group._contexts[actor].perceived_threat >= 0.25: return {}
 	if kind == "group": return _group_dialogue_data(actor,contact)
 	if kind == "visitor":
-		if actor_zone(actor) != "home" or positions[actor].distance_to(EXIT) >= 0.01 or external.public_visit().get("id","") != contact: return {}
+		if not _actor_at_exit(actor,"home") or external.public_visit().get("id","") != contact: return {}
 	else:
 		if actor_zone(actor) != "site" or world.site_actions.position(actor).get("point","") != "shop_box": return {}
 		if kind == "refugee" and not _refugee_at(actor,contact): return {}
@@ -910,7 +910,7 @@ func _order_failed(actor: String,action: String,reason: String) -> void:
 	if reason.begins_with("refuse_"):
 		_log(str(p.get("first_name",actor))+": «"+Agency.line(reason,"hot_tempered" in p.get("negative_traits",[]) or "aggressive" in p.get("negative_traits",[]))+"»")
 		critical_alert.emit(str(p.get("first_name",actor))+": "+Explain.reason(reason))
-	else: _log(actor+": "+action+" / "+Explain.reason(reason))
+	else: _log(str(p.get("first_name",actor))+": "+action+" / "+Explain.reason(reason))
 
 func _agency_changed(id: String,reason: String,phase: String) -> void:
 	var p := _profile(id)
@@ -958,6 +958,15 @@ func gather_council() -> bool:
 	_log("Группа собирается в центре убежища. Подождите, пока все подойдут.")
 	return true
 
+func _council_near(a: String,b: String) -> bool:
+	return positions.has(a) and positions.has(b) and positions[a].distance_to(positions[b])<=3.5
+
+func _council_target(_actor: String) -> String:
+	return "grid_0_0"
+
+func guard_supported() -> bool:
+	return true
+
 func _council_members(actor: String) -> Dictionary:
 	if not inventory_access(actor) or actor_zone(actor) != "home" or not _council_gatherable(): return {}
 	if int(defense.info()["inside"]) > 0 or int(defense.info()["nearby"]) > 0: return {}
@@ -967,7 +976,7 @@ func _council_members(actor: String) -> Dictionary:
 		var id := str(p["id"])
 		var st = group.get_state(id)
 		if not st.is_alive(): continue
-		if not residents.has(id) or residents[id].distance_to(positions[actor]) > 3.5 or group._contexts[id].perceived_threat >= 0.25: return {}
+		if not residents.has(id) or not _council_near(actor,id) or group._contexts[id].perceived_threat >= 0.25: return {}
 		var active: Dictionary = group.ai.snapshot(id)["active"]
 		if active.get("kind","") in ["sleep","escape","defend"] or active.get("phase","") == "travel": return {}
 		var traits: Array = []
@@ -997,7 +1006,7 @@ func _council_offers(actor: String) -> Array:
 	if not council.ready(clock.elapsed_minutes) or not _council_gatherable(): return result
 	var gather := Offer.new()
 	gather.id = "home:council:gather"
-	gather.target_id = "grid_0_0"
+	gather.target_id = _council_target(actor)
 	gather.slot_id = "home:council:waiting:"+actor
 	gather.kind = "interact"
 	gather.activity = "rest"
@@ -1258,7 +1267,7 @@ func _result(id: String,token: String,action: String) -> void:
 			if action.begins_with("home:visitor:"):
 				var visit_id := action.get_slice(":",2)
 				var verb := action.get_slice(":",3)
-				ok = positions[id].distance_to(EXIT) < 0.01 and group._contexts[id].perceived_threat < 0.25 and external.visit_decide(factions,visit_id,verb,inventories[id])
+				ok = _actor_at_exit(id,"home") and group._contexts[id].perceived_threat < 0.25 and external.visit_decide(factions,visit_id,verb,inventories[id])
 				if ok: _moral_choice(id,visit_id,verb)
 				_conversation_outcome(id,"visitor",visit_id,verb,ok)
 			elif action == "home:watch": ok = positions[id].distance_to(point("home",Defense.WINDOW)) < 0.01

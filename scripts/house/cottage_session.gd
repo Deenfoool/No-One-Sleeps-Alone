@@ -81,6 +81,9 @@ func _register_lights() -> void:
 		object_points[id]=p
 		object_labels[id]="Свет · "+str(["Прихожая","Кухня","Гостиная","Спальня","Санузел","Погреб","Чердак"][i])
 
+func _council_center() -> Vector3:
+	return Vector3(-2.2,.60,.65)
+
 func _home_exit_position() -> Vector3:
 	# Indoor threshold in the clear porch corridor. Road travel begins here.
 	return Vector3(-9.1,.60,.5)

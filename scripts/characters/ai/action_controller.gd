@@ -98,6 +98,13 @@ func submit_order(id: String, action_id: String, append: bool = false) -> bool:
 	if not state.is_alive() or not a["offers"].has(action_id): return false
 	if not queue.submit(action_id,append): return false
 	if not append: a["replace"] = true
+	# Explicit new orders may retry a path; autonomous retries still respect cooldown.
+	a["retry"].erase(action_id)
+	return true
+
+func set_autonomous(id: String,value: bool) -> bool:
+	if not enabled(id): return false
+	_agents[id]["autonomous"]=value
 	return true
 
 func cancel_orders(id: String, cancel_active: bool = true) -> bool:
@@ -108,6 +115,7 @@ func cancel_orders(id: String, cancel_active: bool = true) -> bool:
 	a["replace"] = false
 	if cancel_active and not a["active"].is_empty() and bool(a["active"]["player"]):
 		_finish(id,"cancelled",false)
+	elif a["active"].is_empty(): a["last_reason"]="cancelled"
 	return true
 
 func sync_time(minute: int) -> bool:
@@ -142,11 +150,13 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 			_finish(id,refusal,false,true)
 		elif invalid:
 			_finish(id,"target_unavailable",false,true)
+		elif not bool(active["player"]) and active_tier < Policy.CRITICAL_TIER and (not live.autonomous or not bool(a["autonomous"])):
+			_finish(id,"duty_no_longer_needed",false)
 		elif not bool(active["player"]) and ((offer.kind == "defend" and combat_mode(id) != "defend") or (combat_mode(id) == "hold" and active_tier < Policy.CRITICAL_TIER)):
 			_finish(id,"cancelled",false)
 		elif danger and offer.kind != "escape" and not (offer.kind == "defend" and (bool(active["player"]) or combat_mode(id) == "defend") and state.fear < 90.0):
 			_finish(id,"interrupted_by_danger",true)
-		elif bool(a["replace"]) and active_tier < Policy.CRITICAL_TIER:
+		elif bool(a["replace"]) and active_tier < Policy.CRITICAL_TIER and not candidate.is_empty() and bool(candidate["player"]):
 			_finish(id,"replaced_by_order",false)
 		elif not candidate.is_empty() and int(candidate["tier"]) > active_tier:
 			_finish(id,"interrupted_by_higher_priority",true)
@@ -159,8 +169,13 @@ func tick_actor(id: String, context: Context, social: Social) -> void:
 		_start(id,candidate)
 	elif danger:
 		a["last_reason"] = "danger_no_reachable_escape"
+	elif not a["queue"].front().is_empty():
+		var pending: Offer = a["offers"].get(a["queue"].front()) as Offer
+		if pending!=null and not reservations.available(pending.slot_id):a["last_reason"]="waiting_for_slot"
+		elif int(a["retry"].get(a["queue"].front(),0))>current_minute:a["last_reason"]="waiting_for_retry"
+		else:a["last_reason"]="waiting_for_order"
 	else:
-		if a["last_reason"] in ["started","no_available_action",""]:
+		if a["last_reason"] in ["started","no_available_action","waiting_for_slot","waiting_for_retry","waiting_for_order",""]:
 			a["last_reason"] = "no_available_action"
 
 func _choose(id: String, context: Context, social: Social, danger: bool) -> Dictionary:
@@ -173,7 +188,9 @@ func _choose(id: String, context: Context, social: Social, danger: bool) -> Dict
 	while not head.is_empty():
 		var pending: Offer = offers.get(head) as Offer
 		var refusal := "" if pending == null else _refusal(id,state,context,pending)
-		if pending != null and pending.enabled and pending.reachable and refusal.is_empty(): break
+		# A queued resource-dependent action is revalidated at its turn, not while
+		# the previous order is still making the required resource.
+		if pending != null and pending.reachable and refusal.is_empty() and (pending.enabled or (not a["active"].is_empty() and not bool(a["replace"]))): break
 		queue.pop_front()
 		a["last_reason"] = "target_unavailable" if refusal.is_empty() else refusal
 		order_failed.emit(id,head,str(a["last_reason"]))

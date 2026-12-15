@@ -50,7 +50,7 @@ func setup(data:Dictionary)->bool:
 	for i in range(profiles.size()):
 		var id:String=profiles[i].id;positions3d[id]=Vector3(-10+i*.9,.02,.7)
 		positions[id]=Vector2(positions3d[id].x,positions3d[id].z)
-		home.actions.set_location(id,"living");group.ai.configure(id,true,false);_refresh(id)
+		home.actions.set_location(id,"living");group.ai.configure(id,true,true);_refresh(id)
 	return true
 
 func _routes(where:String)->Array:
@@ -233,6 +233,36 @@ func inventory_peers(id: String) -> Array:
 			result.append({"id":other,"name":str(p["first_name"])})
 	return result
 
+func guard_supported() -> bool:
+	# The preview combat/window geometry has no physical equivalent here yet.
+	return false
+
+func _council_center() -> Vector3:
+	return Vector3(-8.1,.02,.65)
+
+func _council_target(actor: String) -> String:
+	var index:=0
+	for p in profiles:
+		if p["id"]==actor:break
+		index+=1
+	var center:=_council_center()
+	var target:="council_"+actor
+	points[target]=center+Vector3((index%4-1.5)*.62,0,float(index/4)*.50)
+	return target
+
+func _same_room_near(a: String,b: String,distance: float) -> bool:
+	if not positions3d.has(a) or not positions3d.has(b):return false
+	var x:Vector3=positions3d[a]
+	var y:Vector3=positions3d[b]
+	return absf(x.y-y.y)<=.4 and routes.room_at(x)==routes.room_at(y) and x.distance_to(y)<=distance
+
+func _social_near(a: String,b: String) -> bool:
+	if not super._social_near(a,b):return false
+	return actor_zone(a)!="home" or _same_room_near(a,b,1.5)
+
+func _council_near(a: String,b: String) -> bool:
+	return _same_room_near(a,b,3.5)
+
 func _refresh(id:String)->void:
 	if actor_zone(id)!="home":super._refresh(id);return
 	if group.get_state(id)==null or not group.get_state(id).is_alive():return
@@ -252,6 +282,13 @@ func _refresh(id:String)->void:
 		known[target]={"travel":maxi(1,ceili(length/1.2)),"reachable":not path.is_empty()}
 	home.actions.set_access(id,known)
 	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));offers.append_array(_personal_offers(id))
+	offers.append_array(_social_offers(id))
+	var gathering:Array=_council_offers(id)
+	for offer in gathering:
+		if offer.id=="home:council:gather":
+			offer.reachable=positions3d.has(id) and not routes.route(positions3d[id],points[offer.target_id],blocked).is_empty()
+			offer.travel_minutes=45
+	offers.append_array(gathering)
 	for offer in _build_offers(id):
 		offer.reachable=_build_reachable(id,offer.target_id)
 		offer.travel_minutes=45

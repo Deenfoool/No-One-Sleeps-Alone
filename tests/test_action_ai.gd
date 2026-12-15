@@ -15,6 +15,9 @@ func _initialize() -> void:
 	test_replacement_and_no_escape()
 	test_clock()
 	test_invalid_replacement()
+	test_occupied_replacement()
+	test_duty_cancel()
+	test_queued_prerequisite()
 	print("Action AI: failures=",failures)
 	quit(0 if failures == 0 else 1)
 
@@ -212,3 +215,75 @@ func test_invalid_replacement() -> void:
 	tick(ai,"a",c,2)
 	check(task(ai,"a").get("token","") == token,"invalid replacement does not cancel valid action")
 	check(ai.snapshot("a")["queue"].is_empty(),"invalid command removed")
+
+func test_occupied_replacement() -> void:
+	var ai:=AI.new()
+	var a:=person("a")
+	var b:=person("b")
+	var c:=Context.new()
+	var work:=offer("work","work","bench",4)
+	var bed:=offer("bed","sleep","bed",4)
+	setup(ai,a,[work,bed],false)
+	setup(ai,b,[bed],false)
+	ai.submit_order("a","work")
+	ai.submit_order("b","bed")
+	tick(ai,"a",c,1)
+	tick(ai,"b",c,1)
+	var old:String=task(ai,"a")["token"]
+	ai.submit_order("a","bed")
+	tick(ai,"a",c,2)
+	check(task(ai,"a").get("token")==old and ai.snapshot("a")["queue"]==["bed"],"busy replacement retains useful current work")
+	ai.cancel_orders("b")
+	tick(ai,"a",c,3)
+	check(task(ai,"a").get("action_id")=="bed","replacement starts when slot released")
+
+func test_duty_cancel() -> void:
+	var ai:=AI.new()
+	var a:=person("a")
+	var c:=Context.new()
+	var work:=offer("duty","work","bench",5)
+	work.assigned=true
+	work.duty_bonus=48.0
+	setup(ai,a,[work])
+	tick(ai,"a",c,1)
+	check(task(ai,"a").get("action_id")=="duty","assigned duty starts")
+	work.autonomous=false
+	work.assigned=false
+	ai.set_offers("a",[work])
+	tick(ai,"a",c,2)
+	check(task(ai,"a").is_empty() and ai.reservations.snapshot().is_empty(),"disabled duty releases work slot")
+	work.autonomous=true
+	work.assigned=true
+	ai.set_offers("a",[work])
+	tick(ai,"a",c,3)
+	ai.set_autonomous("a",false)
+	tick(ai,"a",c,4)
+	check(task(ai,"a").is_empty(),"ordinary autonomy stops")
+	a.satiety=2.0
+	var food:=offer("food","eat","food")
+	ai.set_offers("a",[food])
+	tick(ai,"a",c,5)
+	check(task(ai,"a").get("kind")=="eat","critical hunger still works")
+
+func test_queued_prerequisite() -> void:
+	var ai:=AI.new()
+	var a:=person("a")
+	var c:=Context.new()
+	var cook:=offer("cook","work","stove",2)
+	var meal:=offer("meal","eat","shelf",2)
+	setup(ai,a,[cook,meal],false)
+	ai.submit_order("a","cook")
+	ai.submit_order("a","meal",true)
+	tick(ai,"a",c,1)
+	meal.enabled=false
+	ai.set_offers("a",[cook,meal])
+	var token:String=task(ai,"a")["token"]
+	ai.report_arrival("a",token,true)
+	tick(ai,"a",c,2)
+	check(ai.snapshot("a")["queue"]==["meal"],"later action waits for current producer")
+	tick(ai,"a",c,3)
+	meal.enabled=true
+	ai.set_offers("a",[cook,meal])
+	ai.report_result("a",token,true)
+	tick(ai,"a",c,4)
+	check(task(ai,"a").get("action_id")=="meal","queued prerequisite is rechecked after production")

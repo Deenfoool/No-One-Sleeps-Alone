@@ -47,6 +47,9 @@ func apply(actor: String,offer,world) -> void:
 	elif verb == "recipe:split_firewood":
 		job = "heating"
 		wanted = world.stock.amount("wood") < wood_reserve and world.stock.can_apply(Recipes.entry("split_firewood")["cost"])
+	elif verb == "refuel" and obj.kind == "heater" and not obj.electric:
+		job = "heating"
+		wanted = obj.switched_on and float(world.room(obj.room_id).get("temperature",0.0)) < 20.0 and int(world._burn.get(obj.id,0)) <= 15 and world.stock.amount("wood") > wood_reserve
 	elif verb == "switch_on" and obj.kind == "heater":
 		job = "heating"
 		wanted = float(world.room(obj.room_id).get("temperature",0.0)) < 18.0 and (world.powered if obj.electric else world.stock.amount("wood") > wood_reserve or int(world._burn.get(obj.id,0)) > 0)
@@ -59,6 +62,9 @@ func apply(actor: String,offer,world) -> void:
 	elif verb == "recipe:make_bandage":
 		job = "craft"
 		wanted = world.stock.amount("bandage") < 2
+	elif verb == "recipe:salvage_components":
+		job = "craft"
+		wanted = world.stock.amount("components") < 2
 	var p: int = priority(actor,job)
 	if p > 0 and wanted and offer.enabled:
 		offer.autonomous = true
