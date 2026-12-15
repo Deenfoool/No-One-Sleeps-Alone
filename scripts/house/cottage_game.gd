@@ -40,6 +40,7 @@ func _unhandled_input(event:InputEvent)->void:
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 			if not _pick_pawn(event.position).is_empty():
 				super._unhandled_input(event);return
+			if _try_build_pick(event.position):return
 			if zone=="home":
 				var origin:=camera.project_ray_origin(event.position)
 				var ray:=camera.project_ray_normal(event.position)
@@ -249,7 +250,7 @@ func _move_selected(p:Vector3,event:InputEventMouseButton)->void:
 	status.text="Приказ перемещения принят." if accepted else "Путь недоступен."
 
 func _context(target:String,at:Vector2)->void:
-	if zone!="home":super._context(target,at);return
+	if zone!="home" or session.build_sockets.has(target):super._context(target,at);return
 	if selected.is_empty():return
 	var id:String=selected[0]
 	if session.actor_zone(id)!="home" or not session.group.get_state(id).is_alive():return
@@ -280,6 +281,7 @@ func _physics_process(delta:float)->void:
 				elif task.target_id=="cottage_heater" and task.action_id.get_slice("|",1) in ["switch_on","refuel"]:
 					var handle:Vector3=stove_handle.global_transform*stove_handle.get_aabb().get_center() if is_instance_valid(stove_handle) else Vector3(1.35,1.1,-1.97)
 					actor.interaction_plan={"kind":"fuel","token":task.token,"wood":Vector3(.96,1.01,-2.38),"handle":handle-Vector3(.07,0,0)}
+		_apply_build_pose(actor,task)
 		if not session.group.get_state(id).is_alive():actor.interaction="death"
 		session.presentation_states[id]=actor.get_node("HumanoidVisual").domestic.snapshot()
 	if doors.has("Stove_Firebox_Door"):

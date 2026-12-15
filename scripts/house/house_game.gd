@@ -1,5 +1,7 @@
 extends "res://scripts/ui/preview_game.gd"
 const HouseSession=preload("res://scripts/house/house_session.gd")
+const BuildVisual=preload("res://scripts/house/construction_visual.gd")
+var building_visual: BuildVisual
 const Actor=preload("res://scripts/house/house_actor.gd")
 const HumanoidVisual=preload("res://scripts/characters/humanoid_visual.gd")
 const Door=preload("res://scripts/house/house_door.gd")
@@ -117,6 +119,11 @@ func _build_home_scene()->void:
 		lamp.light_color=Color(data.color[0],data.color[1],data.color[2]);lamp_nodes["lamp_"+str(i)]=lamp
 	for p in h.profiles: _spawn_home_actor(p,scenery,pawns)
 	_room_targets()
+	building_visual=BuildVisual.new()
+	building_visual.name="ConstructionFixtures"
+	scenery.add_child(building_visual)
+	building_visual.configure(h.build_sockets)
+	building_visual.sync(h.construction.sites,h.home.shelter)
 	_tag(scenery,"ВЫХОД НА ВЫЛАЗКУ",h._home_exit_position()+Vector3(0,1.05,0))
 	var cottage:bool=str(h.manifest.get("location_id",""))=="village_cottage"
 	LocationDressing.new().dress_house(scenery,cottage)
@@ -211,9 +218,12 @@ func _physics_process(_delta:float)->void:
 		if h.travel3d.has(id):
 			if not h.travel3d[id].issued:actor.follow(h.travel3d[id].path);h.travel3d[id].issued=true
 		elif not actor.route.is_empty():actor.stop()
+		actor.interaction=""
+		_apply_build_pose(actor,h.group.ai.snapshot(id).get("active",{}))
 
 func _process(delta:float)->void:
 	if not _ready_ok:return
+	if is_instance_valid(building_visual):building_visual.sync(session.construction.sites,session.home.shelter)
 	for id in doors:
 		var o=session.home.shelter.get_object(id)
 		if o!=null:doors[id].set_open(o.opened)
@@ -254,6 +264,28 @@ func _save_payload() -> Dictionary:
 				data.state.session.positions[id]=Vector2(p.x,p.z)
 	return data
 
+func _try_build_pick(at: Vector2) -> bool:
+	if zone!="home" or not is_instance_valid(building_visual):return false
+	var slot:=building_visual.pick(camera,at)
+	if slot.is_empty():return false
+	if not session.construction.sites.has(slot):
+		hud._construction_selection["slot"]=slot
+		_construction_menu()
+	else:_context(slot,at)
+	return true
+
+func _apply_build_pose(actor: Actor,task: Dictionary) -> void:
+	var slot:=str(task.get("target_id",""))
+	if task.get("phase","")!="work" or not session.build_sockets.has(slot):return
+	var socket: Dictionary=session.build_sockets[slot]
+	var center: Vector3=socket["position"]
+	var direction:=center-actor.global_position
+	actor.interaction_yaw=atan2(direction.x,direction.z)
+	actor.interaction="interact"
+	if task.get("kind","")=="sleep":
+		actor.interaction="sleep"
+		actor.interaction_position=center+Vector3(0,.48,0)
+
 func _context(target:String,at:Vector2)->void:
 	if zone!="home":super._context(target,at);return
 	if selected.is_empty():return
@@ -264,7 +296,8 @@ func _context(target:String,at:Vector2)->void:
 	for offer in h.group.ai.available_offers(id):
 		if offer.target_id!=target:continue
 		var verb:String=offer.id.get_slice("|",1)
-		options.append({"id":offer.id,"label":LABELS.get(verb,verb),"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
+		var caption: String="Продолжить строительство" if offer.id.begins_with("build:work:") else str(LABELS.get(verb,verb))
+		options.append({"id":offer.id,"label":caption,"minutes":offer.duration_minutes,"enabled":offer.enabled and offer.reachable,"reason":"" if offer.enabled and offer.reachable else "Действие недоступно или нет пути"})
 	var title := str(h.object_labels.get(target,target))
 	if not _show_station_context(id,target,title,options,at): hud.show_context(id,title,options,at)
 
@@ -282,6 +315,7 @@ func _unhandled_input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.button_index!=MOUSE_BUTTON_RIGHT:return
+	if _try_build_pick(at):return
 	# Thin doors are easier to select by their actual projected interaction positions.
 	var h=session as HouseSession
 	for d in h.manifest.doors:

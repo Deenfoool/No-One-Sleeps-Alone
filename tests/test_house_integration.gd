@@ -13,7 +13,7 @@ func run()->void:
 	var session:=Session.new();check(session.restore(data),"house setup")
 	var first_id: String = session.profiles[0].id
 	check(not session.storage_access(first_id),"house without authored storage returns false, not a null point error")
-	check(session.expedition_blocker().is_empty() and not session.construction_blocker().is_empty(),"house has an expedition exit; construction still gated")
+	check(session.expedition_blocker().is_empty() and session.construction_blocker().is_empty(),"house exposes expedition exit and building sockets")
 	check(not session.routes.route(session.positions3d[first_id],session._home_exit_position()).is_empty(),"authored exit is reachable in route graph")
 	check(not session._actor_at_exit(first_id,"home"),"actor does not teleport to exit")
 	var from:=Vector3(-8,0,.75);var to:=Vector3(-8,3.3,.75)

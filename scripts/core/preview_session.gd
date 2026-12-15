@@ -557,6 +557,13 @@ func home_objects() -> Dictionary:
 		result[slot] = [def["kind"] if site["complete"] else "construction",str(def["title"])+( "" if site["complete"] else " · стройка"),Building.ANCHORS[slot]]
 	return result
 
+func construction_view(_actor: String) -> Array:
+	return construction.view()
+
+func _at_build_site(id: String,slot: String) -> bool:
+	var target = point("home",slot)
+	return actor_zone(id)=="home" and target!=null and positions[id].distance_to(target)<.01
+
 func build_command(actor: String,verb: String,slot: String,blueprint: String = "") -> bool:
 	if verb!="cancel" and not construction_blocker().is_empty(): return false
 	if not inventory_access(actor) or actor_zone(actor) != "home": return false
@@ -1265,14 +1272,13 @@ func _result(id: String,token: String,action: String) -> void:
 		if construction.action_id(slot) != action:
 			group.ai.report_result(id,token,false,"world_requirements_changed")
 			return
-		var target = point("home",slot)
-		var ok: bool = actor_zone(id) == "home" and target != null and positions[id].distance_to(target) < 0.01 and construction.work(slot,home.shelter)
+		var ok: bool = _at_build_site(id,slot) and construction.work(slot,home.shelter)
 		group.ai.report_result(id,token,ok,"world_requirements_changed")
 		if ok:
 			for p in profiles: _refresh(p["id"])
 			if construction.remaining(slot) > 0 and group.ai.snapshot(id)["queue"].is_empty():
 				group.ai.submit_order(id,action,true)
-			elif construction.remaining(slot) == 0: _log("Строительство завершено: "+str(home_objects()[slot][1]))
+			elif construction.remaining(slot) == 0: _log("Строительство завершено: "+str(BuildCatalog.entry(construction.sites[slot]["blueprint"]).get("title",slot)))
 		return
 	if action.begins_with("personal:"):
 		if not group.ai.can_report_result(id,token) or group.ai.snapshot(id)["active"].get("action_id","") != action: return

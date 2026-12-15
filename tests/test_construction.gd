@@ -54,5 +54,43 @@ func run() -> void:
 	check(b.group.ai.snapshot(actor) == a.group.ai.snapshot(actor),"order preserved")
 	b.free()
 	a.free()
+	check_authored(preload("res://scripts/house/house_session.gd"),"family_house")
+	check_authored(preload("res://scripts/house/cottage_session.gd"),"village_cottage")
 	print("Construction tests: failures=",failures)
 	quit(0 if failures == 0 else 1)
+
+func check_authored(script: GDScript,house_id: String) -> void:
+	var a=script.new()
+	root.add_child(a)
+	var data: Dictionary={"version":2,"seed":42,"profiles":Roster.new(42).snapshot(),"house":house_id,"minute":0,"speed":1}
+	if not a.restore(data):
+		check(false,house_id+" setup")
+		a.free()
+		return
+	var actor: String=a.profiles[0].id
+	var slot: String="build_a"
+	var socket: Dictionary=a.build_sockets[slot]
+	var stock: Dictionary=a.home.shelter.stock.snapshot()
+	check(not a.build_command(actor,"place",slot,"generator") and a.home.shelter.stock.snapshot()==stock,house_id+" incompatible blueprint never spends stock")
+	a.home.shelter.stock.add("metal",2)
+	a.home.shelter.stock.add("components",2)
+	check(a.build_command(actor,"place",slot,"lamp"),house_id+" reserve at authored socket")
+	if not a.construction.sites.has(slot):
+		a.free()
+		return
+	check(a.object_points[slot]==socket["approach"],house_id+" actual approach registered")
+	check(not a._at_build_site(actor,slot),house_id+" cannot work from spawn")
+	a.positions3d[actor]=socket["approach"]
+	a.positions[actor]=Vector2(socket["approach"].x,socket["approach"].z)
+	check(a._at_build_site(actor,slot),house_id+" physical approach accepted")
+	a.positions3d[actor].y+=3.0
+	check(not a._at_build_site(actor,slot),house_id+" another floor cannot complete work")
+	a.positions3d[actor]=socket["approach"]
+	for i in range(3):check(a.construction.work(slot,a.home.shelter),house_id+" construction chunk")
+	var fixture=a.home.shelter.get_object(slot)
+	check(fixture!=null and fixture.room_id==a.routes.room_at(socket["approach"]),house_id+" fixture belongs to real room")
+	var copy=script.new()
+	root.add_child(copy)
+	check(copy.restore(a.save_data()),house_id+" constructed fixture snapshot")
+	copy.free()
+	a.free()

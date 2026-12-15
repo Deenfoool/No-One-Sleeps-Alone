@@ -1,5 +1,7 @@
 extends "res://scripts/core/preview_session.gd"
 const Routes=preload("res://scripts/house/house_routes.gd")
+const Sockets=preload("res://scripts/house/construction_sockets.gd")
+var build_sockets: Dictionary = {}
 var manifest:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/house/house_manifest.json"))
 var routes:=Routes.new()
 var points:Dictionary={}
@@ -41,6 +43,7 @@ func setup(data:Dictionary)->bool:
 		object_points[obj.id]=p
 	home.shelter.grid_power=true
 	points["exit"]=_home_exit_position()
+	_configure_build_sockets()
 	for i in range(profiles.size()):
 		var id:String=profiles[i].id;positions3d[id]=Vector3(-10+i*.9,.02,.7)
 		positions[id]=Vector2(positions3d[id].x,positions3d[id].z)
@@ -99,8 +102,42 @@ func apply_command(cmd: Dictionary,record: bool = true) -> bool:
 			_refresh(id)
 	return super.apply_command(cmd,record)
 
+func _configure_build_sockets() -> void:
+	build_sockets=Sockets.for_house(str(manifest.get("location_id","family_house")))
+	var definitions: Dictionary = {}
+	for slot in build_sockets:
+		var socket: Dictionary = build_sockets[slot]
+		var room: String = routes.room_at(socket["approach"])
+		definitions[slot]={"room":room,"label":socket["label"],"allowed":socket["allowed"]}
+	construction.configure_anchors(definitions)
+
 func construction_blocker() -> String:
-	return "Для этого убежища ещё не размечены места строительства."
+	return "" if not build_sockets.is_empty() else "Нет размеченных строительных мест."
+
+func _build_reachable(id: String,slot: String) -> bool:
+	if not build_sockets.has(slot) or not positions3d.has(id) or not inventory_access(id) or actor_zone(id)!="home" or id in pending_departure.get("members",[]): return false
+	return not routes.route(positions3d[id],build_sockets[slot]["approach"],_blocked_doors()).is_empty()
+
+func construction_view(actor: String) -> Array:
+	var view: Array = construction.view()
+	for entry in view: entry["reachable"]=_build_reachable(actor,str(entry["slot"]))
+	return view
+
+func build_command(actor: String,verb: String,slot: String,blueprint: String = "") -> bool:
+	if verb!="cancel" and not _build_reachable(actor,slot): return false
+	return super.build_command(actor,verb,slot,blueprint)
+
+func _at_build_site(id: String,slot: String) -> bool:
+	return actor_zone(id)=="home" and positions3d.has(id) and build_sockets.has(slot) and positions3d[id].distance_to(build_sockets[slot]["approach"])<.32
+
+func _sync_build_targets() -> void:
+	for slot in build_sockets:
+		object_points.erase(slot)
+		object_labels.erase(slot)
+		if not construction.sites.has(slot): continue
+		var site: Dictionary = construction.sites[slot]
+		object_points[slot]=build_sockets[slot]["approach"]
+		object_labels[slot]=str(BuildCatalog.entry(site["blueprint"]).get("title",slot))+("" if site["complete"] else " · стройка")
 
 func storage_access(id: String) -> bool:
 	if not inventory_access(id) or actor_zone(id)!="home" or not positions3d.has(id): return false
@@ -129,10 +166,18 @@ func inventory_peers(id: String) -> Array:
 func _refresh(id:String)->void:
 	if actor_zone(id)!="home":super._refresh(id);return
 	if group.get_state(id)==null or not group.get_state(id).is_alive():return
+	_sync_build_targets()
 	var known:Dictionary={}
-	for target in object_points:known[target]={"travel":45}
+	for target in object_points:
+		if home.shelter.get_object(target)!=null:
+			known[target]={"travel":45}
 	home.actions.set_access(id,known)
-	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));offers.append_array(_personal_offers(id));group.ai.set_offers(id,offers)
+	var offers:Array=home.actions.offers_for(id);offers.append_array(_routes("home"));offers.append_array(_personal_offers(id))
+	for offer in _build_offers(id):
+		offer.reachable=_build_reachable(id,offer.target_id)
+		offer.travel_minutes=45
+		offers.append(offer)
+	group.ai.set_offers(id,offers)
 
 func request_move(id:String,p:Vector3,append:bool)->bool:
 	if not p.is_finite() or not positions3d.has(id):return false
@@ -144,6 +189,7 @@ func _travel(id:String,token:String,target:String)->void:
 	if actor_zone(id)!="home" or target=="personal:self":super._travel(id,token,target);return
 	var p:Vector3
 	if points.has(target):p=points[target]
+	elif build_sockets.has(target) and construction.sites.has(target):p=build_sockets[target]["approach"]
 	elif object_points.has(target):p=object_points[target]
 	else:group.ai.report_arrival(id,token,false);return
 	var path:Array=routes.route(positions3d[id],p,_blocked_doors())
@@ -192,5 +238,6 @@ func restore(data:Dictionary)->bool:
 		positions3d=h.positions.duplicate();points=h.points.duplicate();travel3d=h.travel.duplicate(true);_point_serial=int(h.get("serial",0))
 		points["exit"]=_home_exit_position()
 		for id in travel3d:travel3d[id].issued=false
+		_sync_build_targets()
 		for p in profiles:_refresh(p.id)
 	return true

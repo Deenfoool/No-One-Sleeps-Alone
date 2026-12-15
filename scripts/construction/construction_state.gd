@@ -9,10 +9,21 @@ const CHUNK := 10
 var sites: Dictionary = {}
 var revision: int = 0
 var serial: int = 0
+var anchor_defs: Dictionary = {}
+
+func _init() -> void:
+	for slot in ANCHORS:
+		anchor_defs[slot]={"room":"room","label":slot.trim_prefix("build_").to_upper(),"allowed":Catalog.ENTRIES.keys()}
+
+func configure_anchors(definitions: Dictionary) -> void:
+	anchor_defs=definitions.duplicate(true)
+
+func accepts(slot: String,blueprint: String) -> bool:
+	return anchor_defs.has(slot) and blueprint in anchor_defs[slot].get("allowed",[])
 
 func place(slot: String,blueprint: String,world: Shelter) -> bool:
 	var def := Catalog.entry(blueprint)
-	if world == null or not ANCHORS.has(slot) or sites.has(slot) or world.get_object(slot) != null or def.is_empty() or world.room("room").is_empty(): return false
+	if world == null or not accepts(slot,blueprint) or sites.has(slot) or world.get_object(slot) != null or def.is_empty() or world.room(str(anchor_defs[slot]["room"])).is_empty(): return false
 	if not world.stock.transact(def["cost"]): return false
 	serial += 1
 	sites[slot] = {"generation":serial,"blueprint":blueprint,"progress":0,"reserved":def["cost"].duplicate(),"complete":false}
@@ -44,7 +55,7 @@ func work(slot: String,world: Shelter) -> bool:
 		var obj := Obj.new()
 		obj.id = slot
 		obj.kind = def["kind"]
-		obj.room_id = "room"
+		obj.room_id = str(anchor_defs[slot]["room"])
 		obj.electric = def["electric"]
 		if not world.add_object(obj): return false
 		site["complete"] = true
@@ -55,10 +66,10 @@ func work(slot: String,world: Shelter) -> bool:
 
 func view() -> Array:
 	var result := []
-	for slot in ANCHORS:
+	for slot in anchor_defs:
 		var site: Dictionary = sites.get(slot,{})
 		var def := Catalog.entry(str(site.get("blueprint","")))
-		result.append({"slot":slot,"site":site.duplicate(true),"title":def.get("title","Свободное место"),"total":def.get("work",0)})
+		result.append({"slot":slot,"site":site.duplicate(true),"title":def.get("title","Свободное место"),"total":def.get("work",0),"label":anchor_defs[slot]["label"],"room":anchor_defs[slot]["room"],"allowed":anchor_defs[slot]["allowed"].duplicate()})
 	return result
 
 func snapshot() -> Dictionary:
@@ -79,19 +90,19 @@ func restore(data: Variant,world: Shelter) -> bool:
 	var records: Dictionary = raw["sites"]
 	var generations := {}
 	for slot in records:
-		if not ANCHORS.has(slot) or not records[slot] is Dictionary: return false
+		if not anchor_defs.has(slot) or not records[slot] is Dictionary: return false
 		var site: Dictionary = records[slot]
 		var generation = site.get("generation")
 		if typeof(generation) != TYPE_INT or generation <= 0 or generation > raw["serial"] or generations.has(generation): return false
 		generations[generation] = true
 		var def := Catalog.entry(str(site.get("blueprint","")))
-		if def.is_empty() or typeof(site.get("progress")) != TYPE_INT or not site.get("complete") is bool or not site.get("reserved") is Dictionary: return false
+		if not accepts(slot,str(site.get("blueprint",""))) or world.room(str(anchor_defs[slot]["room"])).is_empty() or def.is_empty() or typeof(site.get("progress")) != TYPE_INT or not site.get("complete") is bool or not site.get("reserved") is Dictionary: return false
 		if site["progress"] < 0 or site["progress"] > def["work"] or site["progress"] % CHUNK != 0: return false
 		var obj := world.get_object(slot)
 		if site["complete"]:
-			if site["progress"] != def["work"] or not site["reserved"].is_empty() or obj == null or obj.kind != def["kind"] or obj.room_id != "room" or obj.electric != def["electric"]: return false
+			if site["progress"] != def["work"] or not site["reserved"].is_empty() or obj == null or obj.kind != def["kind"] or obj.room_id != anchor_defs[slot]["room"] or obj.electric != def["electric"]: return false
 		elif site["progress"] >= def["work"] or site["reserved"] != def["cost"] or obj != null: return false
-	for slot in ANCHORS:
+	for slot in anchor_defs:
 		if world.get_object(slot) != null and not records.has(slot): return false
 	sites = records.duplicate(true)
 	serial = raw["serial"]

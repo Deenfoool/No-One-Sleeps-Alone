@@ -25,6 +25,7 @@ func setup(data:Dictionary)->bool:
 	for id in FIXTURES:
 		var f:Dictionary=FIXTURES[id];var obj:=Obj.new();obj.id=id;obj.kind=f.kind;obj.room_id=routes.room_at(f.point)
 		home.shelter.add_object(obj);object_points[id]=f.point;object_labels[id]=f.label
+	_configure_build_sockets()
 	for i in range(profiles.size()):
 		var id:String=profiles[i].id;positions3d[id]=Vector3(-3.3+i*.65,.62,.5);positions[id]=Vector2(positions3d[id].x,.5)
 		home.actions.set_location(id,"living");_refresh(id)

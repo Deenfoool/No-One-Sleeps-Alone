@@ -598,7 +598,7 @@ func _construction_menu(message: String = "") -> void:
 	var name := ""
 	for p in session.profiles:
 		if p["id"] == actor: name = str(p["first_name"])
-	hud.show_construction(session.construction.view(),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message,session.construction_blocker())
+	hud.show_construction(session.construction_view(actor),BuildCatalog.ENTRIES,session.home.shelter.stock.snapshot(),name,message,session.construction_blocker())
 
 func _construction_command(verb: String,slot: String,blueprint: String) -> void:
 	var ok: bool = session.build_command(_builder(),verb,slot,blueprint)

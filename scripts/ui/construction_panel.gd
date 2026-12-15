@@ -22,7 +22,7 @@ static func build(root: VBoxContainer,sites: Array,entries: Dictionary,stock: Di
 	if sites.is_empty():
 		root.add_child(UI.wrap_label("В этом убежище нет доступных строительных мест.",UI.MUTED))
 		return
-	var slots := HBoxContainer.new()
+	var slots := HFlowContainer.new()
 	root.add_child(slots)
 	var content := VBoxContainer.new()
 	root.add_child(content)
@@ -34,7 +34,7 @@ static func build(root: VBoxContainer,sites: Array,entries: Dictionary,stock: Di
 		var slot := str(entry["slot"])
 		var site: Dictionary = entry["site"]
 		var status := "Свободно" if site.is_empty() else ("Готово" if site.get("complete",false) else "В работе")
-		var button := UI.button(slot.trim_prefix("build_").to_upper()+" · "+status)
+		var button := UI.button(str(entry.get("label",slot.trim_prefix("build_").to_upper()))+" · "+status)
 		button.name = "BuildSlot_"+slot
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
@@ -53,6 +53,9 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 	var slot := str(entry["slot"])
 	state["slot"] = slot
 	var site: Dictionary = entry["site"]
+	var reachable: bool = bool(entry.get("reachable",true))
+	if not reachable and not actor.is_empty():
+		content.add_child(UI.wrap_label("Выбранный персонаж не может добраться до этого места.",UI.RED,17))
 	if not site.is_empty():
 		var card := UI.panel(content)
 		card.add_child(_illustration(str(site.get("blueprint",""))))
@@ -64,7 +67,7 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 		card.add_child(bar)
 		card.add_child(UI.label("Готово" if site["complete"] else "%d / %d ед. работы" % [site["progress"],entry["total"]],18,UI.GREEN if site["complete"] else UI.TEXT))
 		if not site["complete"]:
-			card.add_child(UI.button("Продолжить работу",command.bind("work",slot,""),actor.is_empty() or not blocker.is_empty()))
+			card.add_child(UI.button("Продолжить работу",command.bind("work",slot,""),actor.is_empty() or not reachable or not blocker.is_empty()))
 			var cancel := UI.button("Отменить и вернуть материалы",command.bind("cancel",slot,""),actor.is_empty())
 			UI.danger(cancel)
 			card.add_child(cancel)
@@ -75,6 +78,7 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 	grid.columns = 2
 	content.add_child(grid)
 	for id in entries:
+		if entry.has("allowed") and id not in entry["allowed"]: continue
 		var def: Dictionary = entries[id]
 		var card := UI.panel(grid)
 		var heading := HBoxContainer.new()
@@ -99,7 +103,7 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cost.add_child(name)
 			cost.add_child(UI.label("%d / %d" % [available,needed],17,UI.GREEN if ok else UI.RED))
-		var action := UI.button("Разместить" if enough else "Не хватает материалов",command.bind("place",slot,str(id)),not enough or actor.is_empty() or not blocker.is_empty())
+		var action := UI.button("Разместить" if enough else "Не хватает материалов",command.bind("place",slot,str(id)),not enough or actor.is_empty() or not reachable or not blocker.is_empty())
 		action.tooltip_text = blocker
 		action.name = "Build_"+str(id)
 		if enough: UI.accent(action)
