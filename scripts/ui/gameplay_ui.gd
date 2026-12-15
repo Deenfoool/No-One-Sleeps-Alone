@@ -3,6 +3,11 @@ extends Control
 const Portraits = preload("res://scripts/ui/portrait_library.gd")
 const UI = preload("res://scripts/ui/survival_theme.gd")
 const DutyPanel = preload("res://scripts/ui/duty_panel.gd")
+const InventoryPanel = preload("res://scripts/ui/inventory_panel.gd")
+const ConstructionPanel = preload("res://scripts/ui/construction_panel.gd")
+const ItemArt = preload("res://scripts/ui/item_art.gd")
+var _inventory_selection: Dictionary = {}
+var _construction_selection: Dictionary = {}
 const Catalog = preload("res://scripts/inventory/item_catalog.gd")
 const Art = preload("res://scripts/ui/menu_art.gd")
 const CityMap = preload("res://scripts/ui/city_map.gd")
@@ -197,6 +202,7 @@ func _layout_window() -> void:
 		"map":desired_width=1120;desired_height=730
 		"inventory","journal","tasks":desired_width=740;desired_height=540
 		"dossier":desired_width=860;desired_height=650
+		"personal_inventory","construction":desired_width=930;desired_height=690
 		"dialogue":desired_width=820;desired_height=620
 		"save_slots","load_slots":desired_width=760;desired_height=600
 	var usable_height:=maxf(220.0,size.y-_hud.size.y-44.0)
@@ -468,83 +474,16 @@ func show_infrastructure(info: Dictionary,names: Dictionary) -> void:
 	v.add_child(UI.button("Обновить",func(): infrastructure_requested.emit()))
 
 func show_construction(sites: Array,entries: Dictionary,stock: Dictionary,actor: String,message: String = "") -> void:
-	var v := _open_window("construction","СТРОИТЕЛЬСТВО")
-	v.add_child(UI.wrap_label("Исполнитель: "+actor+". Материалы резервируются при размещении. Незаконченные этапы можно продолжить или отменить.",UI.MUTED))
-	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
-	for entry in sites:
-		var slot := str(entry["slot"])
-		var site: Dictionary = entry["site"]
-		var panel := UI.panel(v)
-		panel.add_child(UI.label("Место "+slot.trim_prefix("build_").to_upper()+" · "+str(entry["title"]),20,UI.AMBER))
-		if site.is_empty():
-			var choice := OptionButton.new()
-			var ids: Array = entries.keys()
-			for id in ids:
-				var def: Dictionary = entries[id]
-				var cost: Array[String] = []
-				for item in def["cost"]: cost.append("%s %d/%d" % [Catalog.ITEMS[item],stock.get(item,0),def["cost"][item]])
-				choice.add_item(str(def["title"])+" · "+", ".join(cost))
-			panel.add_child(choice)
-			panel.add_child(UI.button("Разместить чертёж",func(): construction_command.emit("place",slot,str(ids[choice.selected])),actor.is_empty()))
-		else:
-			var bar := ProgressBar.new()
-			bar.max_value = float(entry["total"])
-			bar.value = float(site["progress"])
-			panel.add_child(bar)
-			panel.add_child(UI.label("Готово" if site["complete"] else "%d / %d ед. работы" % [site["progress"],entry["total"]]))
-			if not site["complete"]:
-				panel.add_child(UI.button("Назначить выбранного героя",func(): construction_command.emit("work",slot,""),actor.is_empty()))
-				panel.add_child(UI.button("Отменить и вернуть материалы",func(): construction_command.emit("cancel",slot,""),actor.is_empty()))
-	v.add_child(UI.button("Обновить",func(): construction_requested.emit()))
+	var v := _open_window("construction","Строительство")
+	ConstructionPanel.build(v,sites,entries,stock,actor,_construction_selection,func(verb: String,slot: String,blueprint: String): construction_command.emit(verb,slot,blueprint),func(): construction_requested.emit(),message)
+
 
 func show_personal_inventory(actor: String,info: Dictionary,message: String = "") -> void:
-	var v := _open_window("personal_inventory","ЛИЧНЫЕ ВЕЩИ / "+str(info.get("name","")))
-	v.add_child(UI.label("Вес: %.2f / %.2f кг" % [float(info["weight"])/1000.0,float(info["capacity"])/1000.0],20,UI.AMBER))
-	if not message.is_empty(): v.add_child(UI.wrap_label(message,UI.AMBER))
-	var gear: Dictionary = info["equipment"]
-	v.add_child(UI.label("ЭКИПИРОВКА",20,UI.AMBER))
-	for slot in ["back","body","hand"]:
-		var item := str(gear.get(slot,""))
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		row.add_child(UI.label(str({"back":"Спина","body":"Одежда","hand":"Руки"}[slot])+": "+str(Catalog.ITEMS.get(item,"Пусто"))))
-		if not item.is_empty():
-			row.add_child(UI.button("Снять",_personal_command.bind(actor,"unequip",slot,1,""),not bool(info["at_home"])))
-	var items: Dictionary = info["items"]
-	v.add_child(UI.label("В РЮКЗАКЕ И КАРМАНАХ",20,UI.AMBER))
-	if items.is_empty(): v.add_child(UI.label("Пусто",16,UI.MUTED))
-	for item in items:
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],items[item]]))
-		if item == "meal": row.add_child(UI.button("Поесть · 5 мин",_personal_command.bind(actor,"use",item,1,""),not bool(info.get("usable",false)) or float(info.get("satiety",100.0)) >= 100.0))
-		if item in ["water","dirty_water"]:
-			row.add_child(UI.button("Пить · 3 мин" if item == "water" else "Пить грязную (болезнь!)",_personal_command.bind(actor,"use",item,1,""),not bool(info.get("usable",false)) or float(info.get("hydration",100.0)) >= 100.0))
-		if item == "medicine":
-			for condition in info.get("conditions",{}):
-				if not info["conditions"][condition].get("treated",false):
-					row.add_child(UI.button("Лечить · 15 мин: "+str(info["conditions"][condition]["kind"]),_personal_command.bind(actor,"use",item,1,str(condition)),not bool(info.get("usable",false)) or int(items.get("bandage",0)) < 1))
-		if Catalog.EQUIPMENT.has(item): row.add_child(UI.button("Надеть",_personal_command.bind(actor,"equip",item,1,""),not bool(info["at_home"])))
-		row.add_child(UI.button("На склад",_personal_command.bind(actor,"store",item,1,""),not bool(info["storage_access"])))
-		for peer in info["peers"]:
-			row.add_child(UI.button("Передать: "+str(peer["name"]),_personal_command.bind(actor,"transfer",item,1,str(peer["id"]))))
-	v.add_child(UI.label("ЗАПАСЫ УБЕЖИЩА",20,UI.AMBER))
-	if not bool(info["storage_access"]):
-		v.add_child(UI.wrap_label("Для обмена со складом подведите персонажа к стеллажу (ПКМ по полу рядом с ним).",UI.MUTED))
-	else:
-		for item in info["stock"]:
-			var row := HBoxContainer.new()
-			v.add_child(row)
-			row.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["stock"][item]]))
-			row.add_child(UI.button("Взять 1",_personal_command.bind(actor,"take",item,1,""),int(Catalog.WEIGHTS[item]) > int(info["free"])))
-	if info.has("cargo"):
-		v.add_child(UI.label("ОБЩИЙ ГРУЗ ВЫЛАЗКИ",20,UI.AMBER))
-		v.add_child(UI.label("%.2f / %.2f кг" % [float(info["cargo_weight"])/1000.0,float(info["cargo_capacity"])/1000.0]))
-		for item in info["cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["cargo"][item]]))
-		if info.has("owned_cargo"):
-			v.add_child(UI.label("НЕСЁТ ЭТОТ ПЕРСОНАЖ",18,UI.AMBER))
-			for item in info["owned_cargo"]: v.add_child(UI.label("%s × %d" % [Catalog.ITEMS[item],info["owned_cargo"][item]]))
-	v.add_child(UI.button("НАЗАД К ДОСЬЕ",func(): personal_inventory_requested.emit(actor+":back")))
+	if _inventory_selection.get("actor","") != actor:
+		_inventory_selection = {"actor":actor,"source":"items","item":""}
+	var v := _open_window("personal_inventory","Личные вещи / "+str(info.get("name","")))
+	InventoryPanel.build(v,info,_inventory_selection,func(verb: String,item: String,quantity: int,target: String): _personal_command(actor,verb,item,quantity,target),func(): personal_inventory_requested.emit(actor+":back"),message)
+
 
 func _personal_command(actor: String,verb: String,item: String,quantity: int,target: String) -> void:
 	personal_inventory_command.emit(actor,verb,item,quantity,target)
@@ -561,14 +500,7 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 		cell.custom_minimum_size.y = 82
 		var row := HBoxContainer.new()
 		cell.add_child(row)
-		var path := "res://assets/ui/icons/resources/"+str(id)+".svg"
-		if ResourceLoader.exists(path):
-			var icon := TextureRect.new()
-			icon.texture = load(path) as Texture2D
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.custom_minimum_size = Vector2(32,32)
-			row.add_child(icon)
+		row.add_child(ItemArt.image(str(id),Vector2(36,36)))
 		var count := UI.label(str(stock.get(id,0)),26,UI.TEXT if int(stock.get(id,0)) > 0 else UI.MUTED)
 		row.add_child(count)
 		cell.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.MUTED,16))

@@ -171,6 +171,34 @@ func run() -> void:
 		check(new_priority != null and new_priority.is_visible_in_tree(),"priority controls visible on duties tab")
 		if new_priority != null: new_priority.pressed.emit()
 		check(duty_events == [["a","cooking",1]],"direct priority emits original duty contract")
+	var item_art = preload("res://scripts/ui/item_art.gd")
+	var item_catalog = preload("res://scripts/inventory/item_catalog.gd")
+	for item_id in item_catalog.ITEMS:
+		check(item_art.texture(item_id) != null,"inventory illustration "+item_id)
+	var inventory_events: Array = []
+	hud.personal_inventory_command.connect(func(actor,verb,item,qty,target): inventory_events.append([actor,verb,item,qty,target]))
+	var inventory_info := {"name":"Алексей","weight":450,"capacity":10000,"free":9550,"equipment":{"back":"backpack"},"items":{"meal":1},"stock":{"water":3},"peers":[],"at_home":true,"storage_access":true,"usable":true,"satiety":50}
+	hud.show_personal_inventory("a",inventory_info)
+	var eat := hud._window.find_child("Action_use_meal",true,false) as Button
+	check(eat != null and not eat.disabled,"selected food has usable action")
+	if eat != null: eat.pressed.emit()
+	var stock_tab := hud._window.find_child("InventoryTab_stock",true,false) as Button
+	if stock_tab != null: stock_tab.pressed.emit()
+	var take := hud._window.find_child("Action_take_water",true,false) as Button
+	check(take != null and not take.disabled,"stock item can be taken")
+	if take != null: take.pressed.emit()
+	check(inventory_events == [["a","use","meal",1,""],["a","take","water",1,""]],"inventory actions preserve command contract")
+	hud.show_personal_inventory("a",inventory_info,"Выполнено")
+	check(hud._window.find_child("Action_take_water",true,false)!=null,"inventory keeps selection on refresh")
+	var build_catalog = preload("res://scripts/construction/build_catalog.gd")
+	var build_events: Array = []
+	hud.construction_command.connect(func(verb,slot,blueprint): build_events.append([verb,slot,blueprint]))
+	hud.show_construction([{"slot":"build_a","site":{},"title":"Свободное место","total":0}],build_catalog.ENTRIES,{"boards":3,"cloth":2},"Алексей")
+	var bed := hud._window.find_child("Build_bed",true,false) as Button
+	var generator := hud._window.find_child("Build_generator",true,false) as Button
+	check(bed!=null and not bed.disabled and generator!=null and generator.disabled,"blueprint resource availability")
+	if bed!=null: bed.pressed.emit()
+	check(build_events == [["place","build_a","bed"]],"blueprint card emits original build command")
 	check(CityData.locations().size() == 12,"all authored locations")
 	for loc in CityData.locations():
 		var center := Vector2.ZERO

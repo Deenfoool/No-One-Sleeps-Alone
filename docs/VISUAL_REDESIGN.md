@@ -21,3 +21,9 @@ Palette: #141a1e background, #222b30 cards, #39464d dividers, #e5e3db text, #a8b
 6. Visual regression screenshots from real scenes, plus gameplay tests; screenshots are a separate acceptance criterion from headless checks.
 
 Do not mark an interface or scene finished solely because it runs. Verify legibility, focus, layout, hierarchy and coherence in the actual game.
+
+## Second implementation
+- Personal inventory is a dedicated presentation component with equipment slots, weight bar, item tiles, item-specific actions, storage and expedition cargo views. Selection is preserved on controller refresh. Existing transaction checks remain authoritative.
+- Shared item art covers all catalog IDs, including condition variants that reuse the base illustration. Original SVG illustrations are schematic placeholders for later painted item art.
+- Construction uses a selected authored anchor and five illustrated blueprint cards, with per-material availability and disabled placement for insufficient resources. Existing progress, work and cancellation commands remain intact.
+- Added regression assertions for command arguments, selection retention and construction resource gating. No engine execution or screenshot review was performed in this change.
