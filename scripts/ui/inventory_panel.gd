@@ -57,7 +57,9 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 		row.add_child(description)
 		description.add_child(UI.label(SLOT_NAMES[slot],16,UI.MUTED))
 		description.add_child(UI.wrap_label(str(Catalog.ITEMS.get(id,"Пусто")),UI.MUTED if id.is_empty() else UI.TEXT,18))
-		if not id.is_empty():description.add_child(UI.label("%.2f кг" % (float(Catalog.WEIGHTS.get(id,0))/1000.0),15,UI.MUTED))
+		if not id.is_empty():
+			description.add_child(UI.label("%.2f кг" % (float(Catalog.WEIGHTS.get(id,0))/1000.0),15,UI.MUTED))
+			if not Art.condition(id).is_empty():description.add_child(UI.label(Art.condition(id),15,Art.condition_color(id)))
 		var allowed:bool=not id.is_empty() and bool(info.get("usable",false)) and bool(info.get("at_home",false)) and bool(info.get("can_unequip",{}).get(slot,true))
 		var remove:=UI.button("Снять",command.bind("unequip",slot,1,""),not allowed)
 		remove.name="Unequip_"+slot
@@ -69,7 +71,7 @@ static func build(root: VBoxContainer,info: Dictionary,state: Dictionary,command
 		_wire_drop(row,info,state,command,"equipment",slot,source_drag)
 		description.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		row.mouse_filter=Control.MOUSE_FILTER_STOP
-		row.tooltip_text="Перетащите вещь на слот или снимите её в личные вещи."
+		row.tooltip_text=("Свободный слот" if id.is_empty() else Art.item_tooltip(id,1))+"\nПеретащите подходящую вещь на слот."
 	var tabs:=HBoxContainer.new()
 	root.add_child(tabs)
 	var content:=VBoxContainer.new()
@@ -201,9 +203,7 @@ static func _details(detail: VBoxContainer,info: Dictionary,state: Dictionary,co
 	top.add_child(desc)
 	desc.add_child(UI.wrap_label(str(Catalog.ITEMS.get(id,id)),UI.TEXT,23))
 	desc.add_child(UI.wrap_label("%d шт. · %.2f кг/шт." % [count,float(Catalog.WEIGHTS.get(id,0))/1000.0],UI.MUTED,16))
-	if id.ends_with("_broken"):detail.add_child(UI.label("Состояние: сломано",17,UI.RED))
-	elif id.ends_with("_worn"):detail.add_child(UI.label("Состояние: изношено",17,UI.AMBER))
-	elif Catalog.WEAR_NEXT.has(id):detail.add_child(UI.label("Состояние: исправно",17,UI.GREEN))
+	if not Art.condition(id).is_empty():detail.add_child(UI.label("Состояние: "+Art.condition(id).to_lower(),17,Art.condition_color(id)))
 	if Catalog.EQUIPMENT.has(id):
 		var def:Dictionary=Catalog.EQUIPMENT[id]
 		if def.has("capacity"):detail.add_child(UI.label("Доп. вместимость: %.1f кг" % (float(def["capacity"])/1000.0),17,UI.GREEN))
@@ -261,9 +261,18 @@ static func _render_actions(parent: VBoxContainer,info: Dictionary,state: Dictio
 
 static func _drag_data(_at: Vector2,control: Control,state: Dictionary,source: String,item: String,art_id: String) -> Variant:
 	var count:int=1 if source=="equipment" or state.get("item")!=item else maxi(1,int(state.get("quantity",1)))
-	var preview:=HBoxContainer.new()
-	preview.add_child(Art.image(art_id,Vector2(48,48)))
-	preview.add_child(UI.label(str(Catalog.ITEMS.get(art_id,art_id))+" × "+str(count),18))
+	var preview:=PanelContainer.new()
+	preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	preview.add_theme_stylebox_override("panel",UI.window_style())
+	var row:=HBoxContainer.new()
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	preview.add_child(row)
+	row.add_child(Art.image(art_id,Vector2(48,48)))
+	var caption:=VBoxContainer.new()
+	caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.add_child(caption)
+	caption.add_child(UI.label(str(Catalog.ITEMS.get(art_id,art_id))+" × "+str(count),18))
+	caption.add_child(UI.label("%.2f кг" % (float(Catalog.WEIGHTS.get(art_id,0))*count/1000.0),16,UI.MUTED))
 	control.set_drag_preview(preview)
 	return {"type":"nosa_inventory","actor":str(state.get("actor","")),"source":source,"item":item,"quantity":count}
 
