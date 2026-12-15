@@ -228,7 +228,13 @@ func save_game(data: Dictionary,slot: String = "manual_1") -> bool:
 	payload["saved_at_ms"] = int(now*1000.0)
 	var primary: Dictionary = store.read_file(store._path(slot))
 	var keep_primary: bool = not primary.is_empty() and primary.get("slot") == slot and primary.get("version") == VERSION and primary.has("state") and valid(primary) and _restore_candidate(primary)
-	if not store.write(slot,payload,keep_primary):
+	var protected_suffix: String=""
+	if not keep_primary:
+		for candidate in _candidates(slot):
+			if candidate.get("source")=="temporary" and _restore_candidate(candidate["data"]):
+				protected_suffix=str(candidate.get("suffix",""))
+				break
+	if not store.write(slot,payload,keep_primary,protected_suffix):
 		last_error = "Не удалось записать файл сохранения."
 		return false
 	return true

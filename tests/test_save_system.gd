@@ -100,6 +100,8 @@ func run() -> void:
 	check(launch.save_game(a.save_data(),"manual_4"),"write after interrupted checkpoint")
 	check(not FileAccess.file_exists(crash_path+".tmp") and not FileAccess.file_exists(crash_path+".stage"),"promotion cleans temporary files")
 	check(launch.load_game("manual_4") and launch.pending["state"]==a.save_data()["state"],"new checkpoint survives recovery")
+	var recovery_candidates:=launch.store.candidates("manual_4")
+	check(recovery_candidates.size()==2 and recovery_candidates[1]["source"]=="backup" and recovery_candidates[1]["data"]["state"]==saved["state"],"verified recovery retained as backup")
 	check(not launch.save_game(saved,"../outside"),"slot whitelist")
 	check(not launch.load_game("manual_5"),"missing slot")
 	check(launch.pending.is_empty(),"failed load clears pending")

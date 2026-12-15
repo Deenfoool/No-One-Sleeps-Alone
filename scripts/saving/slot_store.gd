@@ -41,7 +41,7 @@ func candidates(slot: String) -> Array[Dictionary]:
 	for suffix in TEMP_SUFFIXES:
 		var data := read_file(path+suffix)
 		if not data.is_empty() and data.get("slot")==slot:
-			staged.append({"data":data,"recovered":true,"source":"temporary"})
+			staged.append({"data":data,"recovered":true,"source":"temporary","suffix":suffix})
 	staged.sort_custom(func(a,b):return int(a["data"].get("saved_at_ms",0))>int(b["data"].get("saved_at_ms",0)))
 	result.append_array(staged)
 	var backup:=read_file(path+".bak")
@@ -55,7 +55,7 @@ func exists(slot: String) -> bool:
 		if FileAccess.file_exists(_path(slot)+suffix):return true
 	return false
 
-func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
+func write(slot: String,data: Dictionary,keep_primary: bool = true,protected_suffix: String = "") -> bool:
 	if slot not in SLOTS or data.get("slot") != slot: return false
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory)) != OK: return false
 	var bytes := var_to_bytes(data)
@@ -65,7 +65,7 @@ func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 	var path := _path(slot)
 	var tmp := path+".tmp"
 	# Preserve a verified recovery file until the new primary is committed.
-	if not read_file(tmp).is_empty():tmp=path+".stage"
+	if protected_suffix==".tmp" or (protected_suffix!=".stage" and not read_file(tmp).is_empty()):tmp=path+".stage"
 	var bak := path+".bak"
 	var f := FileAccess.open(tmp,FileAccess.WRITE)
 	if f == null: return false
@@ -84,8 +84,16 @@ func write(slot: String,data: Dictionary,keep_primary: bool = true) -> bool:
 			if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(bak)) != OK: return false
 		elif DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path)) != OK: return false
+	# The new primary is committed. A semantically validated recovery becomes the backup.
+	var retain_suffix: String=""
+	if not keep_primary and protected_suffix in TEMP_SUFFIXES:
+		var protected_path: String=path+protected_suffix
+		if FileAccess.file_exists(protected_path):
+			var can_rotate: bool=not FileAccess.file_exists(bak) or DirAccess.remove_absolute(ProjectSettings.globalize_path(bak))==OK
+			if not can_rotate or DirAccess.rename_absolute(ProjectSettings.globalize_path(protected_path),ProjectSettings.globalize_path(bak))!=OK:
+				retain_suffix=protected_suffix
 	for suffix in TEMP_SUFFIXES:
-		if FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+		if suffix!=retain_suffix and FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	return true
 
 func erase(slot: String) -> bool:
