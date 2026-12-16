@@ -73,7 +73,7 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 		var top:=HBoxContainer.new();card.add_child(top)
 		_preview_model(top,str(site.get("blueprint","")))
 		var details:=VBoxContainer.new();details.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(details)
-		details.add_child(UI.label(str(entry["title"]),24))
+		details.add_child(UI.wrap_label(str(entry["title"]),UI.TEXT,24))
 		details.add_child(UI.wrap_label(str(DESCRIPTIONS.get(site.get("blueprint",""),"")),UI.MUTED,17))
 		if not site["complete"]:
 			var estimate:=Work.estimated_work_minutes(int(entry["total"])-int(site["progress"]),float(entry.get("skill",0)))
@@ -81,6 +81,9 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 			if not str(entry.get("worker","")).is_empty():details.add_child(UI.wrap_label("Исполнитель: "+str(entry["worker"]),UI.GREEN,17))
 			else:details.add_child(UI.label("Ожидает строителя",17,UI.MUTED))
 		var bar := ProgressBar.new()
+		bar.name="BuildProgress"
+		var tint:=UI.GREEN if site["complete"] else UI.COLD
+		bar.add_theme_stylebox_override("fill",UI.style(tint,Color.TRANSPARENT,0))
 		bar.max_value = maxf(1,float(entry["total"]))
 		bar.value = float(site["progress"])
 		bar.custom_minimum_size.y = 8
@@ -133,16 +136,21 @@ static func _select(content: VBoxContainer,entry: Dictionary,entries: Dictionary
 			var cost := HBoxContainer.new()
 			card.add_child(cost)
 			cost.add_child(Art.image(str(item),Vector2(24,22)))
-			var name := UI.label(str(Catalog.ITEMS.get(item,item)),16)
+			var name := UI.wrap_label(str(Catalog.ITEMS.get(item,item)),UI.TEXT,16)
 			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cost.add_child(name)
-			cost.add_child(UI.label("%d / %d" % [available,needed],17,UI.GREEN if ok else UI.RED))
+			var amount:=UI.label("%d / %d" % [available,needed],17,UI.GREEN if ok else UI.RED)
+			amount.add_theme_font_override("font",UI.numeric_font())
+			cost.add_child(amount)
+			if not ok:card.add_child(UI.wrap_label("Не хватает: %s × %d" % [Catalog.ITEMS.get(item,item),needed-available],UI.RED,15))
 		var preview_button:=UI.button("Предпросмотр",_choose_preview.bind(preview,state,str(id),entries,float(entry.get("skill",0))))
 		preview_button.name="Preview_"+str(id);card.add_child(preview_button)
-		var action := UI.button("Разместить" if enough else "Не хватает материалов",command.bind("place",slot,str(id)),not enough or actor.is_empty() or not reachable or not blocker.is_empty())
+		var reason:=blocker if not blocker.is_empty() else ("Выберите строителя" if actor.is_empty() else ("Нет пути к месту" if not reachable else ("Не хватает материалов" if not enough else "")))
+		var action := UI.button("Разместить" if reason.is_empty() else "Недоступно",command.bind("place",slot,str(id)),not reason.is_empty())
+		if not reason.is_empty():card.add_child(UI.wrap_label(reason,UI.AMBER,15))
 		action.tooltip_text = blocker if not blocker.is_empty() else ("Выберите строителя" if actor.is_empty() else ("Нет пути к месту" if not reachable else ("Не хватает материалов" if not enough else "Зарезервировать материалы и создать строительный проект")))
 		action.name = "Build_"+str(id)
-		if enough: UI.accent(action)
+		if not action.disabled: UI.accent(action)
 		card.add_child(action)
 
 static func _preview_model(parent:Control,id:String)->void:
