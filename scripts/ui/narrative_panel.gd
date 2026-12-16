@@ -70,7 +70,7 @@ static func dialogue(root: VBoxContainer,actor_name: String,graph: Dictionary,pa
 			if action:
 				button = UI.button("Принять решение" if enabled else "Недоступно",decide.bind(str(option["action"])),not enabled)
 				if enabled: UI.accent(button)
-				else: card.add_child(UI.wrap_label("Не выполнены игровые условия.",UI.RED,15))
+				else: card.add_child(UI.wrap_label(str(option.get("reason","Не выполнены игровые условия.")),UI.RED,15))
 			else:
 				var prior: Array = history.duplicate()
 				var lines: Array = page.get("lines",[])
@@ -102,6 +102,8 @@ static func journal(root: VBoxContainer,events: Array) -> void:
 	var search := LineEdit.new()
 	search.name = "JournalSearch"
 	search.placeholder_text = "Поиск по событиям или дню"
+	search.clear_button_enabled=true
+	search.custom_minimum_size.y=44
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(search)
 	var count := UI.label("",15,UI.MUTED)
