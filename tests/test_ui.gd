@@ -47,6 +47,8 @@ func run() -> void:
 	audio_settings.effects_volume = 0.8
 	audio_settings.apply_audio()
 	check(UI.build().get_stylebox("normal","Button") is StyleBoxFlat,"shared graphite button theme")
+	var field_focus:=UI.build().get_stylebox("focus","LineEdit") as StyleBoxFlat
+	check(field_focus!=null and field_focus.bg_color.a==0.0,"focused input preserves field content")
 	for state in ["normal","hover","active","disabled","panel","danger"]:
 		check(UI.metal(state).texture != null,"metal asset "+state)
 		var texture:Image=UI.metal(state).texture.get_image()
@@ -194,6 +196,7 @@ func run() -> void:
 	hud.update_hud({"meal":1},roster,"Д1 14:36 · ×1",-15,24,"Цель",selected,{"meal":8})
 	check(view.actor_buttons.person0==original,"adding a recruit preserves previous cards")
 	check(view.card_parts.person0.alert.text=="ЗАМЕРЗАЕТ" and view.card_parts.person0.key.text=="1","actual critical state and bound shortcut")
+	check(view.card_parts.person0.condition_icon.visible and view.card_parts.person0.severity_strip.color==UI.RED,"critical condition has icon and severity strip")
 	check(view.card_parts.person0.progress.visible and is_equal_approx(view.card_parts.person0.progress.value,75.0),"actual work progress from remaining duration")
 	roster[0]["action"]["action_id"]="bench|recipe:split_firewood|0"
 	roster[1]["action"]={"phase":"work","duration":1,"remaining":1,"token":"person1:1","kind":"interact","action_id":"lamp|switch_on|0"}
@@ -202,6 +205,11 @@ func run() -> void:
 	check(view.warning_button.visible and view.warnings.size()>=2,"critical and reserve alerts share one summary")
 	view.warning_button.pressed.emit()
 	check(hud._window_name=="tasks","alert opens full live details")
+	var task_body:=hud._window.find_child("LiveTasksBody",true,false) as VBoxContainer
+	var task_window=hud._window
+	var old_task_snapshot:Array=view._tasks_snapshot.duplicate(true)
+	hud.update_hud({"meal":2},roster,"Д1 14:37 · ×1",-15,24,"Новая цель",selected,{"meal":8})
+	check(task_body!=null and hud._window==task_window and view._tasks_snapshot!=old_task_snapshot,"open task window updates without reopening")
 	hud.close_window()
 	hud.show_inventory({"meal":3})
 	hud.show_dossier({"id":"a","first_name":"Алексей","age":30},{"health":80.0},[],{"priorities":{"cooking":2}})
@@ -241,6 +249,10 @@ func run() -> void:
 	var item_catalog = preload("res://scripts/inventory/item_catalog.gd")
 	for item_id in item_catalog.ITEMS:
 		check(item_art.texture(item_id) != null,"inventory illustration "+item_id)
+	var inventory_panel=preload("res://scripts/ui/inventory_panel.gd")
+	check(inventory_panel.load_color(8000,10000)==UI.AMBER and inventory_panel.load_color(10000,10000)==UI.RED and inventory_panel.load_color(7999,10000)==UI.GREEN,"load severity boundaries")
+	check(item_art.condition("knife_worn")=="Изношено" and item_art.condition_color("knife_broken")==UI.RED and item_art.condition("water").is_empty(),"item condition reflects catalog IDs")
+	check("2.00 кг" in item_art.item_tooltip("water",2),"stack tooltip includes actual mass")
 	var inventory_events: Array = []
 	hud.personal_inventory_command.connect(func(actor,verb,item,qty,target): inventory_events.append([actor,verb,item,qty,target]))
 	var inventory_info := {"name":"Алексей","weight":450,"capacity":10000,"free":9550,"equipment":{"back":"backpack"},"items":{"meal":1},"stock":{"water":3},"peers":[],"at_home":true,"storage_access":true,"usable":true,"satiety":50}
@@ -259,6 +271,8 @@ func run() -> void:
 	var quantity:=hud._window.find_child("InventoryQuantity",true,false) as SpinBox
 	check(quantity!=null,"quantity picker exists")
 	if quantity!=null:quantity.value=2
+	var weight_label:=hud._window.find_child("InventorySelectedWeight",true,false) as Label
+	check(weight_label!=null and "2.00 кг" in weight_label.text,"selection mass follows quantity")
 	var bulk:=hud._window.find_child("Action_take_water",true,false) as Button
 	check(bulk!=null and not bulk.disabled,"bulk action is available")
 	if bulk!=null:bulk.pressed.emit()
@@ -288,6 +302,7 @@ func run() -> void:
 	var bed := hud._window.find_child("Build_bed",true,false) as Button
 	var generator := hud._window.find_child("Build_generator",true,false) as Button
 	check(bed!=null and not bed.disabled and generator!=null and generator.disabled,"blueprint resource availability")
+	check(generator!=null and "Не хватает материалов" in generator.tooltip_text,"blocked blueprint explains missing resources")
 	if bed!=null: bed.pressed.emit()
 	check(build_events == [["place","build_a","bed"]],"blueprint card emits original build command")
 	var preview_button:=hud._window.find_child("Preview_generator",true,false) as Button
@@ -337,6 +352,7 @@ func run() -> void:
 	check(expedition_events == [["preview_shop",["a"]]],"map preserves expedition command and alias")
 	hud.refresh_map(map_locations,map_people,{"phase":"outbound","location":"preview_shop","title":"Универсам","members":["a"],"remaining":8,"progress":0.5})
 	check(map_panel.depart.disabled and hud._city_map.expedition_progress==0.5,"live expedition blocks new departure and updates map")
+	check("Группа уже в вылазке" in map_panel.feedback.text,"map explains existing expedition")
 	check(map_panel.selected_id=="9e1e2480-a65c-434f-afa8-ed72b63ee4a7","live refresh preserves selection")
 	hud.refresh_map(map_locations,map_people,{},"Выход не подключён")
 	check(map_panel.depart.disabled and "Выход не подключён" in map_panel.feedback.text,"unsupported house displays actual departure blocker")
@@ -365,6 +381,10 @@ func run() -> void:
 	check(requests == [["a","refugee:r:aid",false]] and hud._window_name.is_empty(),"dialogue uses actual order")
 	hud.show_pause()
 	check(hud._overlay.size.x < hud.size.x*.65,"pause window is compact")
+	var modal_close:=hud._overlay.find_child("WindowClose",true,false) as Button
+	var modal_scroll:=hud._overlay.find_child("WindowContentScroll",true,false) as ScrollContainer
+	check(modal_close!=null and modal_close.icon!=null and modal_close.custom_minimum_size.x>=44,"consistent modal dismissal")
+	check(modal_scroll!=null and modal_scroll.follow_focus,"modal scroll follows keyboard focus")
 	hud.show_loading("Загрузка",0.5)
 	hud.close_window()
 	requests.clear()
@@ -375,6 +395,7 @@ func run() -> void:
 	var cook := hud._context.find_child("Recipe_cook_meals",true,false) as Button
 	var boil := hud._context.find_child("Recipe_boil_water",true,false) as Button
 	check(cook != null and not cook.disabled and boil != null and boil.disabled,"recipe costs gate production")
+	check(boil!=null and "Не хватает:" in boil.tooltip_text,"recipe exposes specific shortages")
 	if cook != null: cook.pressed.emit()
 	check(requests == [["a",recipe_action,false]] and not is_instance_valid(hud._context),"production uses original action id")
 	hud.show_station("a","Печь",{"kind":"heater","actor_name":"Алексей","integrity":100,"on":false,"temperature":5.5,"burn":0,"stock":{"wood":2}},[{"id":"heater|switch_on|0","label":"Включить","minutes":1,"enabled":true}],Vector2.ZERO)
