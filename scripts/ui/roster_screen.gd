@@ -13,7 +13,7 @@ static func build(root: VBoxContainer,profiles: Array[Dictionary],selected: int,
 	if profiles.is_empty(): return
 	selected = clampi(selected,0,profiles.size()-1)
 	var profile: Dictionary = profiles[selected]
-	var columns := HBoxContainer.new()
+	var columns := BoxContainer.new()
 	columns.name = "RosterColumns"
 	columns.add_theme_constant_override("separation",16)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -96,7 +96,8 @@ static func build(root: VBoxContainer,profiles: Array[Dictionary],selected: int,
 	right.add_child(tabs)
 	var details_scroll := ScrollContainer.new()
 	details_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	details_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	details_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	details_scroll.follow_focus=true
 	details_scroll.custom_minimum_size.y = 300
 	right.add_child(details_scroll)
 	var details := VBoxContainer.new()
