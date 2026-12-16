@@ -76,6 +76,7 @@ func _ready() -> void:
 	page_scroll = ScrollContainer.new()
 	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	page_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page_scroll.follow_focus=true
 	page_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_margin.add_child(page_scroll)
@@ -151,6 +152,11 @@ func _layout_page() -> void:
 	var vertical := roundi(clampf(size.y*0.04,24.0,48.0))
 	root_margin.add_theme_constant_override("margin_top",vertical)
 	root_margin.add_theme_constant_override("margin_bottom",vertical)
+	if is_instance_valid(page):
+		var settings_columns:=page.find_child("SettingsColumns",true,false) as BoxContainer
+		if settings_columns!=null:settings_columns.vertical=size.x<950
+		var roster_columns:=page.find_child("RosterColumns",true,false) as BoxContainer
+		if roster_columns!=null:roster_columns.vertical=size.x<1150
 
 
 func _heading(v: VBoxContainer,title: String,subtitle: String = "") -> void:
@@ -352,6 +358,7 @@ func show_roster() -> void:
 	var v := _page("roster")
 	_heading(v,"Ваша группа","02 / 03  ·  Состав выживших")
 	RosterScreen.build(v,roster.snapshot(),selected,_roster_view_state,_select_member,_reroll_selected,show_campaign,show_houses,size.y)
+	_layout_page()
 
 func _select_member(slot: int) -> void:
 	if roster == null or slot<0 or slot>=roster.size(): return
@@ -465,7 +472,9 @@ func _finish_intro() -> void:
 func show_settings() -> void:
 	var v := _page("settings")
 	_heading(v,"Настройки","Настройте игру под свой экран, звук и управление.")
-	var columns := HBoxContainer.new()
+	var columns := BoxContainer.new()
+	columns.name="SettingsColumns"
+	columns.vertical=size.x<950
 	columns.add_theme_constant_override("separation",20)
 	v.add_child(columns)
 	var sidebar := VBoxContainer.new()
@@ -503,6 +512,7 @@ func show_settings() -> void:
 			content.add_child(UI.wrap_label("Нажмите на клавишу справа, чтобы переназначить действие.",UI.MUTED))
 			var scroll := ScrollContainer.new()
 			scroll.custom_minimum_size.y=clampf(size.y*.48,230,460)
+			scroll.follow_focus=true
 			scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			content.add_child(scroll)
 			var rows := VBoxContainer.new()
@@ -573,6 +583,7 @@ func _volume(v: VBoxContainer,name: String,value: float,cb: Callable,id: String 
 	slider.custom_minimum_size = Vector2(168,30)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var number := UI.label("%d%%" % roundi(value*100.0),17,UI.TEXT)
+	number.add_theme_font_override("font",UI.numeric_font())
 	number.custom_minimum_size.x = 48
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	slider.value_changed.connect(func(x): number.text="%d%%" % roundi(x*100.0); cb.call(x))
