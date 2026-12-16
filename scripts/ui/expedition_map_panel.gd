@@ -57,6 +57,8 @@ func build(locations: Array,people: Array,current: Dictionary,callback: Callable
 	map_column.add_child(UI.wrap_label("Опасность по карте ориентировочная. Пунктир показывает направление, а не точный путь по улицам.",UI.MUTED,15))
 	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = 320
+	side.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	map_column.size_flags_stretch_ratio=2.0
 	split.add_child(side)
 	UI.section(side,"Место назначения")
 	picker = OptionButton.new()
@@ -231,12 +233,18 @@ func _refresh() -> void:
 	for person in actors:
 		if str(person.get("id","")) in members: free += int(person.get("free",0))
 	var runtime := _runtime()
-	var blocked := not departure_blocker.is_empty() or not active.is_empty() or bool(runtime.get("busy",false))
-	depart.disabled = members.is_empty() or members.size()>4 or runtime.is_empty() or not bool(runtime.get("reachable",false)) or blocked
-	var hint := "\n"+departure_blocker if not departure_blocker.is_empty() else ("\nГруппа уже в вылазке" if blocked else ("\nВыберите место назначения" if runtime.is_empty() else ""))
-	feedback.text = "%d / 4 участников · %.1f кг свободно%s" % [members.size(),float(free)/1000.0,hint]
-	feedback.add_theme_color_override("font_color",UI.AMBER if not departure_blocker.is_empty() else UI.MUTED)
-	depart.tooltip_text = departure_blocker
+	var reason:=departure_blocker
+	if reason.is_empty():
+		if not active.is_empty():reason="Группа уже в вылазке"
+		elif runtime.is_empty():reason="Выберите доступное место назначения"
+		elif bool(runtime.get("busy",false)):reason="Локация занята"
+		elif not bool(runtime.get("reachable",false)):reason="Маршрут недоступен"
+		elif members.is_empty():reason="Выберите хотя бы одного участника"
+		elif members.size()>4:reason="Не более четырёх участников"
+	depart.disabled=not reason.is_empty()
+	feedback.text="%d / 4 участников · %.1f кг свободно\n%s" % [members.size(),float(free)/1000.0,"Группа готова к отправлению" if reason.is_empty() else reason]
+	feedback.add_theme_color_override("font_color",UI.GREEN if reason.is_empty() else UI.AMBER)
+	depart.tooltip_text=reason
 
 func _depart() -> void:
 	if depart.disabled: return
@@ -261,6 +269,7 @@ func _render_trip() -> void:
 		bar.value = clampf(float(active.get("progress",0)),0,1)
 		bar.show_percentage = false
 		bar.custom_minimum_size.y = 7
+		bar.add_theme_stylebox_override("fill",UI.style(UI.COLD,Color.TRANSPARENT,0))
 		trip.add_child(bar)
 	if active.has("cargo_weight"):
 		trip.add_child(UI.label("Груз: %.1f / %.1f кг" % [float(active["cargo_weight"])/1000.0,float(active.get("cargo_capacity",0))/1000.0],17,UI.MUTED))
