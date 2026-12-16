@@ -153,11 +153,15 @@ static func build() -> Theme:
 	t.set_stylebox("tab_unselected","TabContainer",control_style("normal",8))
 	t.set_stylebox("panel","TabContainer",window_style())
 	t.set_stylebox("normal","LineEdit",control_style("disabled",10))
-	t.set_stylebox("focus","LineEdit",style(BG,AMBER))
+	var field_focus:=style(Color.TRANSPARENT,AMBER,10)
+	field_focus.set_border_width_all(2)
+	t.set_stylebox("focus","LineEdit",field_focus)
 	t.set_stylebox("background","ProgressBar",style(BG,BORDER,0))
 	t.set_stylebox("fill","ProgressBar",style(GREEN,GREEN,0))
 	t.set_stylebox("panel","PopupMenu",card_style())
 	t.set_stylebox("hover","PopupMenu",control_style("hover",5))
+	t.set_color("font_hover_color","PopupMenu",Color.WHITE)
+	t.set_color("font_disabled_color","PopupMenu",MUTED)
 	t.set_stylebox("panel","ItemList",card_style())
 	t.set_stylebox("selected","ItemList",control_style("active",4))
 	t.set_stylebox("selected_focus","ItemList",control_style("active",4))
@@ -213,7 +217,15 @@ static func wrap_label(value: String,color: Color = TEXT,size: int = 16) -> Labe
 
 static func accent(b: Button) -> void:
 	b.add_theme_stylebox_override("normal",control_style("active"))
+	var hover:=control_style("active")
+	hover.bg_color=hover.bg_color.lightened(.12)
+	b.add_theme_stylebox_override("hover",hover)
+	b.add_theme_stylebox_override("pressed",control_style("active"))
 
 static func danger(b: Button) -> void:
 	b.add_theme_stylebox_override("normal",control_style("danger"))
+	var hover:=control_style("danger")
+	hover.bg_color=hover.bg_color.lightened(.12)
+	b.add_theme_stylebox_override("hover",hover)
+	b.add_theme_stylebox_override("pressed",control_style("danger"))
 	b.add_theme_color_override("font_color",Color("#e0aaa1"))
