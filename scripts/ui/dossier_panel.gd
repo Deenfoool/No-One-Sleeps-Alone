@@ -24,7 +24,7 @@ static func header(parent:VBoxContainer,profile:Dictionary,extra:Dictionary,inve
 	if extra.get("portrait") is Texture2D:portrait.texture=extra["portrait"]
 	var identity:=VBoxContainer.new()
 	identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(identity)
-	var name:=UI.label(str(profile.get("first_name",""))+" "+str(profile.get("last_name","")),30)
+	var name:=UI.wrap_label(str(profile.get("first_name",""))+" "+str(profile.get("last_name","")),UI.TEXT,30)
 	name.add_theme_font_override("font",UI.heading_font());identity.add_child(name)
 	identity.add_child(UI.wrap_label("%s · %s лет" % [profile.get("profession_name","Выживший"),profile.get("age","—")],UI.MUTED,18))
 	var task:=UI.wrap_label("",UI.TEXT,18);identity.add_child(task)
@@ -61,7 +61,10 @@ static func refresh_overview(parts:Dictionary,head:Dictionary,state:Dictionary,e
 		var cell:Dictionary=parts["vitals"][id]
 		if not state.has(id):
 			cell["value"].text="—";cell["status"].text="Нет данных";cell["bar"].value=0
+			cell["status"].add_theme_color_override("font_color",UI.MUTED)
+			cell["bar"].hide()
 			continue
+		cell["bar"].show()
 		var model:=Model.vital(id,float(state[id]))
 		cell["value"].text=model["value"];cell["status"].text=model["label"]
 		cell["status"].add_theme_color_override("font_color",model["color"])
