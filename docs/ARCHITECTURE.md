@@ -173,3 +173,7 @@ CottageGame создаёт CottageLighting вместе с геометрией 
 
 ### Village cottage — переходы между этажами
 CottageGame определяет этаж по лучу ПКМ в плоскости разреза. CottageRoutes.LEVELS задаёт границы прохода, люки и площадки. HouseActor на сегменте hatch ждёт открытия и пропускает слой пола только на время шага по лестнице. При смене цели маршрут достраивается от ближайшей по направлению площадки. В house_state.travel сохраняются оставшиеся точки выданного маршрута.
+
+
+### 16.12.2026 — UI presentation boundaries
+SurvivalTheme owns common visual styles; ReferenceHudView and HUDStatus consume the controller's actual state. The live tasks body refreshes when its displayed snapshot changes and retains the containing window and duties button. ItemArt exposes item condition and stack-mass presentation helpers from existing Catalog IDs; InventoryPanel and Rules keep the established transaction contract. ConstructionPanel, StationPanel, DutyMatrix and ExpeditionMapPanel display their existing command constraints; no runtime rules or save fields added. MainMenu switches layout direction at narrow logical viewport widths, preserving desktop composition and existing setup state. See docs/UI_RUNTIME.md for verification and tests.
