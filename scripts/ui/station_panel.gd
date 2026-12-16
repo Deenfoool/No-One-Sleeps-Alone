@@ -25,12 +25,14 @@ static func build(root: VBoxContainer,info: Dictionary,actions: Array,request: C
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(description)
 	var integrity := float(info.get("integrity",0))
-	description.add_child(UI.label("Состояние: %.0f%%" % integrity,16,UI.GREEN if integrity>=65 else UI.RED))
+	var integrity_color:=UI.GREEN if integrity>=65 else UI.RED
+	description.add_child(UI.label("Состояние: %.0f%%" % integrity,16,integrity_color))
 	var health := ProgressBar.new()
 	health.max_value = 100
 	health.value = integrity
 	health.show_percentage = false
-	health.custom_minimum_size.y = 6
+	health.custom_minimum_size.y = 8
+	health.add_theme_stylebox_override("fill",UI.style(integrity_color,Color.TRANSPARENT,0))
 	description.add_child(health)
 	if kind == "heater":
 		var stats := HBoxContainer.new()
@@ -97,7 +99,13 @@ static func _recipe(parent: VBoxContainer,action: Dictionary,stock: Dictionary,r
 	if not recipe["cost"].is_empty():model["detail"]+=" · По сырью: %d циклов" % batches
 	if recipe.get("power",false):model["detail"]+=" · Нужно питание"
 	model["enabled"]=bool(action.get("enabled",false)) and enough
-	if not enough:model["reason"]="Не хватает материалов."
+	if not enough:
+		var missing:Array[String]=[]
+		for item in recipe["cost"]:
+			var deficit:=int(recipe["cost"][item])-int(stock.get(item,0))
+			if deficit>0:missing.append("%s × %d" % [Items.ITEMS.get(item,item),deficit])
+		var original:=str(model.get("reason",""))
+		model["reason"]="Не хватает: "+", ".join(missing)+("\n"+original if not original.is_empty() else "")
 	Rows.row(parent,model,request,"Recipe_"+recipe_id)
 
 static func _operation(parent: VBoxContainer,action: Dictionary,request: Callable) -> void:
