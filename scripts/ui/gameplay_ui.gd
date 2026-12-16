@@ -530,7 +530,11 @@ func show_inventory(stock: Dictionary,title: String = "ЗАПАСЫ УБЕЖИЩ
 			col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			row.add_child(col)
 			col.add_child(UI.wrap_label(str(Catalog.ITEMS[id]),UI.TEXT,17))
-			col.add_child(UI.label("×"+str(stock[id]),22))
+			var count:=UI.label("×"+str(stock[id]),22)
+			count.add_theme_font_override("font",UI.numeric_font())
+			col.add_child(count)
+			if not ItemArt.condition(str(id)).is_empty():col.add_child(UI.label(ItemArt.condition(str(id)),14,ItemArt.condition_color(str(id))))
+			row.tooltip_text=ItemArt.item_tooltip(str(id),int(stock[id]))
 	if types==0:v.add_child(UI.wrap_label("Склад пуст.",UI.MUTED,20))
 	v.add_child(UI.wrap_label("Общие запасы убежища. Для переноса откройте личные вещи персонажа рядом со складом.",UI.MUTED,16))
 
@@ -564,9 +568,13 @@ func show_pause(can_save: bool = false,can_load: bool = false,message: String = 
 	v.add_child(UI.button("СОХРАНИТЬ",func(): save_requested.emit(),not can_save))
 	v.add_child(UI.button("ЗАГРУЗИТЬ",func(): load_requested.emit(),not can_load))
 	v.add_child(UI.button("НАСТРОЙКИ",func(): settings_requested.emit()))
-	var shelter_actions:=GridContainer.new();shelter_actions.columns=3;v.add_child(shelter_actions)
+	UI.section(v,"Убежище")
+	var shelter_actions:=GridContainer.new();shelter_actions.columns=2;v.add_child(shelter_actions)
 	for pair in [["Дом",func(): infrastructure_requested.emit()],["Строительство",func(): construction_requested.emit()],["Контакты",func(): factions_requested.emit()],["Совет",func(): council_requested.emit()]]:
-		shelter_actions.add_child(UI.button(pair[0],pair[1]))
+		var action:=UI.button(pair[0],pair[1])
+		action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		shelter_actions.add_child(action)
+	UI.section(v,"Выход из сессии")
 	v.add_child(UI.button("ГЛАВНОЕ МЕНЮ",func(): main_menu_requested.emit()))
 
 func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "") -> void:
@@ -575,14 +583,17 @@ func show_save_slots(infos: Array[Dictionary],saving: bool,message: String = "")
 	for info in infos:
 		var id: String = info["id"]
 		if saving and id in ["legacy","ironman"]: continue
+		var card:=UI.panel(v)
+		card.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 		var row := HBoxContainer.new()
-		v.add_child(row)
+		card.add_child(row)
 		var details := VBoxContainer.new()
 		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(details)
-		details.add_child(UI.label(info["title"],18,UI.AMBER))
+		details.add_child(UI.wrap_label(str(info["title"]),UI.TEXT if info["available"] else UI.MUTED,20))
 		details.add_child(UI.wrap_label(info["detail"],UI.MUTED,14))
 		var b := UI.button("СОХРАНИТЬ" if saving else "ЗАГРУЗИТЬ",_slot_chosen.bind(id,saving),not saving and not info["available"])
+		if not b.disabled:UI.accent(b)
 		row.add_child(b)
 	v.add_child(UI.button("НАЗАД",func(): slot_back_requested.emit()))
 
