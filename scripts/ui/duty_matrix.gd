@@ -22,7 +22,7 @@ func build(data: Dictionary,priority: Callable,autonomy: Callable,reserves: Call
 	_priority=priority;_autonomy=autonomy;_reserves=reserves;_water=water;_dossier=dossier
 	add_theme_constant_override("separation",10)
 	add_child(UI.wrap_label("ЛКМ — следующий приоритет, ПКМ — предыдущий. 1 — высший, 4 — низший, — выключено. Под номером: навык и состояние работы. Навыки, потребности и расстояние влияют на выбор ИИ.",UI.MUTED,17))
-	var legend:=HBoxContainer.new()
+	var legend:=HFlowContainer.new()
 	add_child(legend)
 	for i in [1,2,3,4,0]:
 		var badge:=Label.new()
@@ -32,6 +32,7 @@ func build(data: Dictionary,priority: Callable,autonomy: Callable,reserves: Call
 		legend.add_child(badge)
 	var table:=ScrollContainer.new()
 	table.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	table.follow_focus=true
 	table.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	add_child(table)
 	_grid=GridContainer.new()
@@ -139,6 +140,8 @@ func _paint(button:Button,value:int,blocked:bool)->void:
 	button.add_theme_stylebox_override("hover",hover)
 	button.add_theme_stylebox_override("pressed",hover)
 	button.text="×" if blocked else ("—" if value==0 else str(value))
+	button.add_theme_font_override("font",UI.numeric_font())
+	button.add_theme_font_size_override("font_size",24)
 
 func refresh(data:Dictionary)->void:
 	_updating=true
@@ -164,13 +167,13 @@ func refresh(data:Dictionary)->void:
 			var button:Button=cell["button"]
 			cell["value"]=p
 			button.disabled=blocked or not actor.get("alive",true)
-			var style_key: String=str(p)+":"+str(blocked)
+			var style_key: String=str(p)+":"+str(blocked)+":"+str(button.disabled)
 			if cell["style_key"]!=style_key:
-				cell["style_key"]=style_key;_paint(button,p,blocked)
+				cell["style_key"]=style_key;_paint(button,p,button.disabled)
 			var status:Dictionary=actor.get("jobs",{}).get(key,{})
 			cell["skill"].text="Навык "+str(status.get("skill","—"))
 			var short_state:String=str(status.get("status","—"))
-			cell["state"].text="Не готово" if blocked else short_state
+			cell["state"].text="Недоступно" if button.disabled else short_state
 			cell["state"].add_theme_color_override("font_color",UI.GREEN if status.get("active",false) else (UI.AMBER if short_state in ["Занято","Нет доступа","Нет места"] else UI.MUTED))
 			button.tooltip_text=job[1]+" · "+LEVELS[p]+"\n"+str(status.get("reason","Нет данных"))+"\n"+str(status.get("skill_detail",""))
 	for key in _targets:
@@ -178,5 +181,5 @@ func refresh(data:Dictionary)->void:
 		var current:int=int(data.get("stock",{}).get(key,0))
 		_targets[key].set_value_no_signal(goal)
 		_stock_labels[key].text="В наличии %d / %d" % [current,goal]
-		_stock_labels[key].add_theme_color_override("font_color",UI.AMBER if current<goal else UI.GREEN)
+		_stock_labels[key].add_theme_color_override("font_color",UI.RED if current<=0 and goal>0 else (UI.AMBER if current<goal else UI.GREEN))
 	_updating=false
