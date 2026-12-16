@@ -206,3 +206,7 @@ RigModels, 13.12.2026. Четыре варианта внешности подк
 
 ### 2026-12-13 — погреб и чердак
 Автотесты пройдены. В одноэтажном доме ПКМ по погребу или чердаку даёт приказ перемещения через люк кухни или зала. tests/test_cottage_levels.gd проверяет переходы в обе стороны, блокировку, восстановление маршрута и смену приказа. Визуальная приёмка лестницы остаётся открытой.
+
+
+### 16.12.2026 — consolidated interface pass
+Implemented, not runtime-verified: HUD, tasks, personal/shared inventory, item art, construction, stations, group duty matrix, expedition planner, modal/system/save screens, common theme, main menu/settings/roster, dossier and narrative/journal. Regression cases added to tests/test_ui.gd. Code checkpoint e7d4921. No gameplay balance or save-format change. UI stage is not manually accepted: Godot import/full headless suite and actual FHD, narrow and ultrawide renders/playthrough remain mandatory. No local Godot installation or clone in this execution environment; Actions results not returned for the tested push. Do not schedule more cosmetic iterations before verification. See docs/UI_RUNTIME.md.
