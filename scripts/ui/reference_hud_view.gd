@@ -43,6 +43,8 @@ var warning_icon:TextureRect
 var warning_text:Label
 var warning_count:Label
 var warnings:Array=[]
+var _tasks_body:VBoxContainer
+var _tasks_snapshot:Array=[]
 var previous_selection:Array[String]=[]
 var motion_enabled:bool=true
 var actors:Array=[]
@@ -141,13 +143,14 @@ func layout()->void:
 	panel.offset_top=-RAIL_HEIGHT*scale_factor;panel.offset_bottom=0
 	_rect(resource_panel,Rect2(10,8,432,88))
 	_rect(resource_scroll,Rect2(6,0,420,88))
-	resources.custom_minimum_size.y=88*scale_factor
+	var resource_height:=maxf(0.0,88*scale_factor-(14.0 if scale_factor<MIN_READABLE_SCALE else 0.0))
+	resources.custom_minimum_size.y=resource_height
 	for i in range(1,PRIMARY.size()):
 		var divider:Control=resource_panel.get_node("ResourceDivider"+str(i))
 		divider.visible=scale_factor>=MIN_READABLE_SCALE
 		_rect(divider,Rect2(6+60*i,15,1,58))
 	for id in PRIMARY:
-		resource_cells[id].cell.custom_minimum_size=Vector2(60*resource_scale,88*scale_factor)
+		resource_cells[id].cell.custom_minimum_size=Vector2(60*resource_scale,resource_height)
 		resource_cells[id].cell.add_theme_constant_override("separation",1)
 		resource_cells[id].icon.custom_minimum_size=Vector2(25,25)*scale_factor
 		resource_values[id].add_theme_font_size_override("font_size",maxi(17,roundi(23*resource_scale)))
@@ -323,6 +326,8 @@ func update(stock:Dictionary,roster:Array,clock:String,temperature:float,days:in
 		if not selected.is_empty() and actor_buttons.has(selected.back()):
 			_reveal_selected.call_deferred(selected.back())
 
+	_refresh_tasks()
+
 func _reveal_selected(id: String) -> void:
 	if is_instance_valid(portrait_scroll) and actor_buttons.has(id):portrait_scroll.ensure_control_visible(actor_buttons[id])
 
@@ -370,6 +375,27 @@ func _days_word(value:int)->String:
 
 func show_tasks()->void:
 	var column:VBoxContainer=owner_ui._open_window("tasks","Задачи группы")
+	column.add_child(ThemeSource.button("Назначения группы",func():owner_ui.duties_requested.emit()))
+	_tasks_body=VBoxContainer.new()
+	_tasks_body.name="LiveTasksBody"
+	column.add_child(_tasks_body)
+	_tasks_snapshot=[]
+	_refresh_tasks()
+
+func _refresh_tasks()->void:
+	if not is_instance_valid(_tasks_body) or owner_ui._window_name!="tasks":return
+	if _tasks_body.get_parent()!=owner_ui._window:return
+	var snapshot:Array=[tasks_label.text,warnings.duplicate(true)]
+	for a in actors:
+		snapshot.append([a.get("id"),a.get("name"),roundi(float(a.get("health",0))),a.get("task"),a.get("critical"),a.get("portrait_id"),a.get("portrait"),Status.condition(a),Status.progress(a),Status.task_display(a)])
+	if snapshot==_tasks_snapshot:return
+	_tasks_snapshot=snapshot
+	for child in _tasks_body.get_children():
+		_tasks_body.remove_child(child)
+		child.queue_free()
+	_render_tasks(_tasks_body)
+
+func _render_tasks(column:VBoxContainer)->void:
 	var summary:=HBoxContainer.new()
 	column.add_child(summary)
 	var goal:=ThemeSource.panel(summary)
@@ -377,8 +403,11 @@ func show_tasks()->void:
 	ThemeSource.section(goal,"Цель кампании")
 	goal.add_child(ThemeSource.wrap_label(tasks_label.text,ThemeSource.TEXT,22))
 	var management:=ThemeSource.panel(summary)
-	ThemeSource.section(management,"Управление")
-	management.add_child(ThemeSource.button("Назначения группы",func():owner_ui.duties_requested.emit()))
+	ThemeSource.section(management,"Состав группы")
+	var alive_count:=0
+	for actor in actors:
+		if float(actor.get("health",0))>0:alive_count+=1
+	management.add_child(ThemeSource.label("%d / %d живы" % [alive_count,actors.size()],22,ThemeSource.TEXT))
 	ThemeSource.section(column,"Требуют внимания · %d" % warnings.size())
 	if warnings.is_empty():
 		column.add_child(ThemeSource.wrap_label("Нет активных предупреждений",ThemeSource.GREEN,18))
