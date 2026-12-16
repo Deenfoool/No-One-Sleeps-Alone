@@ -89,6 +89,13 @@ func run() -> void:
 	menu.roster = Roster.new(42)
 	menu.show_roster()
 	check(menu.page_name == "roster" and menu.roster.size() == 4,"roster page")
+	var roster_columns:=menu.page.find_child("RosterColumns",true,false) as BoxContainer
+	var original_menu_size:Vector2=menu.size
+	menu.size=Vector2(900,720);menu._layout_page()
+	check(roster_columns!=null and roster_columns.vertical,"roster stacks in narrow layout")
+	menu.size=Vector2(1920,1080);menu._layout_page()
+	check(roster_columns!=null and not roster_columns.vertical,"roster preserves desktop columns")
+	menu.size=original_menu_size;menu._layout_page()
 	var old: Dictionary = menu.roster.member(1).to_dict()
 	var reroll := menu.page.find_child("RosterReroll",true,false) as Button
 	check(reroll!=null,"roster replacement button")
@@ -128,6 +135,10 @@ func run() -> void:
 		check(menu.page_name == "settings","settings "+id)
 		check(menu.page.find_child("SettingsTab_"+id,true,false) is Button and menu.page.find_child("SettingsApply",true,false) is Button,"settings navigation and apply "+id)
 	menu._select_settings("audio")
+	var settings_columns:=menu.page.find_child("SettingsColumns",true,false) as BoxContainer
+	menu.size=Vector2(900,720);menu._layout_page()
+	check(settings_columns!=null and settings_columns.vertical,"settings stack on narrow viewport")
+	menu.size=original_menu_size;menu._layout_page()
 	var master := menu.page.find_child("MasterVolume",true,false) as HSlider
 	var music := menu.page.find_child("MusicVolume",true,false) as HSlider
 	var effects := menu.page.find_child("EffectsVolume",true,false) as HSlider
@@ -218,6 +229,7 @@ func run() -> void:
 	var health_value:Label=hud._dossier_parts["overview"]["vitals"]["health"]["value"]
 	hud.refresh_dossier("a",{"health":42.0,"body_temperature":34.0},[],{"task":"Отдыхает"})
 	check(health_value.text=="42 / 100" and hud._dossier_parts["overview"]["vitals"]["health"]["value"]==health_value,"dossier live values preserve controls")
+	check(not hud._dossier_parts["overview"]["vitals"]["energy"]["bar"].visible,"unknown vital is not rendered as depleted")
 	hud.refresh_dossier("a",{"health":42.0},[],{"decision":"Приказ игрока · идёт","queue_labels":["Починить печь"],"ai_enabled":true})
 	check(hud._dossier_parts["policy"]["decision"].text=="Приказ игрока · идёт" and hud._dossier_parts["policy"]["queue"].get_child_count()==1,"dossier live decision and queued action")
 	check(hud._window.find_child("DossierTab4",true,false)!=null,"separate history tab")
@@ -362,6 +374,7 @@ func run() -> void:
 	var journal_search := hud._window.find_child("JournalSearch",true,false) as LineEdit
 	var journal_feed := hud._window.find_child("JournalFeed",true,false) as VBoxContainer
 	check(journal_search!=null and journal_feed!=null and journal_feed.get_child_count()==2,"journal displays events")
+	check(journal_search!=null and journal_search.clear_button_enabled,"journal search can be cleared")
 	if journal_search!=null and journal_feed!=null:
 		journal_search.text_changed.emit("вылазка")
 		check(journal_feed.get_child_count()==1,"journal search filters actual events")
